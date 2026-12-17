@@ -8,7 +8,7 @@ import { airports } from './airport'
 import { particles } from './effects'
 import { water } from './water'
 import { stepTime } from './flight'
-import { height, rad, clamp } from './world'
+import { height, rad, clamp, smooth } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -91,15 +91,20 @@ function build() {
     const spread = Math.min(1, wreckTime * 0.73) * Math.min(1, f.frame.damage * 1.8 + f.debris.length * 0.05)
     // Hold the original viewing direction as the wreck rolls underneath.
     const yaw = -(f.frame.headingAtImpact ?? f.hdg) * rad + sim.angle
-    const high = sim.elevation + spread * 0.21
+    // See over the hangars behind the stands and keep taxi turns in view.
+    const taxi = sim.view === 0 && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
+    const lift = taxi ? (1 - smooth(8, 28, f.ias)) * (1 - smooth(6, 16, f.agl)) : 0
+    const high = sim.elevation + spread * 0.21 + 0.17 * lift
     const portrait = camera.aspect <= 1.08
     const previewCessna = sim.menu && f.model === '172'
-    const menuZoom = previewCessna ? 0.98 : 1
+    const planning = sim.menu === 'free'
+    const compact = camera.aspect > 1.08 && window.innerHeight < 500
+    const menuZoom = (previewCessna ? 0.98 : 1) * (planning ? (compact ? 1.45 : 1.15) : 1)
     const distance =
       scale *
       (sim.view === 0 ? 68 - sim.align * 7 : 61) *
       sim.zoom *
-      (1 + spread * 0.38) *
+      (1 + spread * 0.38 + 0.12 * lift) *
       (sim.menu
         ? menuZoom * Math.max(0.81, (portrait ? 1.15 : 1.66) / camera.aspect)
         : Math.max(1, 1.64 / camera.aspect))
@@ -145,8 +150,9 @@ function build() {
     camera.clearViewOffset()
     if (sim.menu) {
       const width = camera.aspect * 1000
-      const center = (portrait ? 0 : 0.178) + (previewCessna ? 0.066 : 0)
-      camera.setViewOffset(width, 1000, -width * center, portrait ? 225 : 0, width, 1000)
+      const center = (portrait ? 0 : sim.menu === 'mode' ? 0.178 : 0.21) + (previewCessna ? 0.066 : 0)
+      const top = portrait ? (planning ? 300 : 225) : planning ? (compact ? 215 : 120) : 0
+      camera.setViewOffset(width, 1000, -width * center, top, width, 1000)
     }
     camera.updateProjectionMatrix()
     if (sim.shake && f.impact > 1)

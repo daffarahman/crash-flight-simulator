@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   Camera,
-  Check,
-  ChevronDown,
   ChevronRight,
   Keyboard,
   Maximize,
@@ -20,12 +19,13 @@ import {
   House,
 } from 'lucide-react'
 import { MainMenu } from './MainMenu'
+import { DeparturePicker } from './DeparturePicker'
+import { AirportChart, TaxiMap } from './AirportChart'
 import { sim, views, type Panel } from './sim'
-import { scenarios } from './flight'
-import { J, nearest, fields, heading, rad, waterAt } from './world'
+import { quickStarts } from './starts'
+import { J, nearest, fields, heading, formatHeading as hdg, rad, waterAt } from './world'
 import { bounds } from './terrain'
 const round = Math.round
-const hdg = (d: number) => String(round(d) % 360).padStart(3, '0')
 const bearing = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(d / 45) % 8]
 const dist = (f: typeof J) => Math.hypot(sim.f.p.x - f.x, sim.f.p.z - f.z)
 const sequence = (n: number) => Array.from({ length: 2 * n + 1 }, (_, i) => i - n)
@@ -77,19 +77,6 @@ function Tape({ alt = false }) {
       </div>
       <div className="tapeLabel">{alt ? 'ALT · FT' : 'IAS · KT'}</div>
       <div className="readout">{round(n)}</div>
-
-      <div className="supplement">
-        {alt ? (
-          <>
-            <b>VS</b> {f.v.y > 0.04 ? '+' : ''}
-            {round(f.v.y * 19.685) * 10} <small>FPM</small>
-          </>
-        ) : (
-          <>
-            <b>GS</b> {round(Math.hypot(f.v.x, f.v.z) * 1.94384)} <small>KTS</small>
-          </>
-        )}
-      </div>
     </section>
   )
 }
@@ -196,6 +183,38 @@ function MapImage({ large = false }) {
     />
   )
 }
+function FlightStats() {
+  const f = sim.f
+  const groundSpeed = round(Math.hypot(f.v.x, f.v.z) * 1.94384)
+  const verticalSpeed = round(f.v.y * 19.685) * 10
+  const radioAltitude = Math.max(0, round((f.agl - f.spec.clearance) * 3.28084))
+  return (
+    <div className="flightStats">
+      <div title="Ground speed">
+        <span>Ground speed</span>
+        <abbr title="Ground speed">GS</abbr>
+        <strong>
+          {groundSpeed} <small>KT</small>
+        </strong>
+      </div>
+      <div title="Vertical speed">
+        <span>Vertical speed</span>
+        <abbr title="Vertical speed">VS</abbr>
+        <strong>
+          {verticalSpeed > 0 ? '+' : ''}
+          {verticalSpeed} <small>FPM</small>
+        </strong>
+      </div>
+      <div title="Radio altitude">
+        <span>Radio alt</span>
+        <abbr title="Radio altitude">RA</abbr>
+        <strong className={f.agl < 360 && !f.crashed ? 'orange' : ''}>
+          {f.crashed ? '—' : radioAltitude} <small>FT</small>
+        </strong>
+      </div>
+    </div>
+  )
+}
 function Systems() {
   const f = sim.f
   const gear = f.wheels.some((w) => w.busted)
@@ -208,23 +227,16 @@ function Systems() {
           ? 'EXT'
           : 'RET'
   return (
-    <div className="systems glass">
-      <div className="thr" title="Throttle · W / S">
-        <label>
-          THR{' '}
-          <strong>
-            {round(f.throttle * 100)}
-            <small>%</small>
-          </strong>
-        </label>
-        <div className="level">
-          <i style={{ width: 100 * f.throttle + '%' }} />
-        </div>
+    <div className="systems glass" role="group" aria-label="Aircraft systems and flight data">
+      <label className="thr" title="Throttle · Drag or use W / S">
+        <span>THR</span>
+        <strong>{round(f.throttle * 100)}%</strong>
         <input
           type="range"
           min="0"
           max="100"
           aria-label="Throttle"
+          aria-valuetext={round(f.throttle * 100) + '%'}
           value={round(f.throttle * 100)}
           onChange={(e) => {
             f.throttle = +e.target.value / 100
@@ -234,7 +246,7 @@ function Systems() {
           }}
           onPointerUp={(e) => e.currentTarget.blur()}
         />
-      </div>
+      </label>
       <button
         title="Flaps · F extends, V retracts"
         onClick={() => {
@@ -244,12 +256,7 @@ function Systems() {
         }}
       >
         <span>FLAPS</span>
-        <strong>
-          <svg viewBox="0 0 26 18">
-            <path d="M1 7 Q1 3 7 4 L16 6 16 9 2 9 Z M18 7 L25 10 24 13 18 10 Z" fill="currentColor" />
-          </svg>
-          {round(sim.running ? f.flaps : f.flapTarget)}°
-        </strong>
+        <strong>{round(sim.running ? f.flaps : f.flapTarget)}°</strong>
       </button>
       <button
         disabled={f.spec.fixedGear}
@@ -258,13 +265,10 @@ function Systems() {
       >
         <span>GEAR</span>
         <strong className={gear === 'DOWN' ? 'green' : gear === 'UP' ? '' : 'orange'}>
-          <svg viewBox="0 0 20 19" stroke="currentColor" fill="none" strokeWidth="1.8">
-            <path d="M4 1h12M10 1v9M7 5l3 3 3-3" />
-            <circle cx="10" cy="13" r="4.5" />
-          </svg>
           {f.spec.fixedGear && gear === 'DOWN' ? 'FIXED' : gear}
         </strong>
       </button>
+      <FlightStats />
     </div>
   )
 }
@@ -299,18 +303,21 @@ const bindings = [
 const titles = {
   controls: 'Flight controls',
   flights: 'Choose a flight',
+  departure: 'Choose departure',
   map: 'Navigation map',
   settings: 'Settings',
   pause: 'Flight paused',
 }
-function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
+function Modal({ panel }: { panel: Panel }) {
   const f = sim.f
+  const nested = sim.panels.length > 1
+  const [departure, setDeparture] = useState(sim.departure)
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen()
     else document.documentElement.requestFullscreen()
   }
   return (
-    <div className="overlay" onPointerDown={() => sim.open('')}>
+    <div className="overlay" onPointerDown={() => sim.close()}>
       <div
         role="dialog"
         aria-label={titles[panel]}
@@ -318,9 +325,12 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
         onPointerDown={(e) => e.stopPropagation()}
       >
         <header>
-          <h2>{titles[panel]}</h2>
-          <button aria-label="Close" onClick={() => sim.open('')}>
-            <X />
+          <div>
+            <h2>{titles[panel]}</h2>
+            {panel === 'pause' && <span className="pausedAircraft">{f.spec.name}</span>}
+          </div>
+          <button aria-label={nested ? 'Back' : 'Close'} onClick={() => sim.close()}>
+            {nested ? <ArrowLeft /> : <X />}
           </button>
         </header>
         {panel === 'controls' && (
@@ -354,10 +364,7 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
                   ? 'The Cessna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
-            <p>
-              Press 1–5 to load a flight, K for controls, or Space to start. Choose Chase view for runway
-              alignment.
-            </p>
+            <p>Press P to pause and choose a flight, or K for controls.</p>
           </>
         )}
         {panel === 'flights' && (
@@ -365,14 +372,16 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
             {f.limit && (
               <p className="orange">You reached the edge of the scenery. Select a flight to return.</p>
             )}
-            {scenarios.map((s, i) => (
-              <button className="option" key={s.title} onClick={() => sim.reset(i)}>
-                <kbd>{i + 1}</kbd>
+            <button className="option active" onClick={() => sim.open('departure')}>
+              <PlaneTakeoff /> Choose airport &amp; start <ChevronRight />
+            </button>
+            {quickStarts.map((s) => (
+              <button className="option" key={s.title} onClick={() => sim.reset(s)}>
                 <div>
                   {s.title}
-                  <small>{s.description}</small>
+                  <small>{'d' in s ? s.field.name + ' · Ready for takeoff' : s.description}</small>
                 </div>
-                <span>{s.code}</span>
+                <span>{s.field.id}</span>
                 <ChevronRight />
               </button>
             ))}
@@ -381,10 +390,19 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
             </button>
           </>
         )}
+        {panel === 'departure' && (
+          <>
+            <AirportChart start={departure} choose={setDeparture} />
+            <DeparturePicker start={departure} choose={setDeparture} model={f.model} />
+            <button className="option active" onClick={() => sim.reset(departure)}>
+              <PlaneTakeoff /> Load start <ChevronRight />
+            </button>
+          </>
+        )}
         {panel === 'pause' && (
           <>
-            <button className="option active" onClick={() => sim.open('')}>
-              <Play /> Resume flight
+            <button className="option active" onClick={() => sim.start()}>
+              <Play /> {sim.running ? 'Resume flight' : 'Start flight'}
             </button>
             <button className="option" onClick={() => sim.reset(f.scenario)}>
               <RotateCcw /> Reset flight
@@ -394,6 +412,9 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
             </button>
             <button className="option" onClick={() => sim.open('controls')}>
               <Keyboard /> Controls
+            </button>
+            <button className="option" onClick={() => sim.open('settings')}>
+              <SlidersHorizontal /> Settings
             </button>
             <button className="option" onClick={() => sim.mainMenu()}>
               <House /> Main menu
@@ -449,7 +470,7 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
                 className="setting"
                 onClick={() => {
                   sim.hidden = true
-                  sim.open('')
+                  sim.close()
                 }}
               >
                 Hide instruments <kbd>H</kbd>
@@ -494,10 +515,6 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
                 </b>
               </div>
             ))}
-            <button className="option active" onClick={() => sim.open('flights')}>
-              <PlaneTakeoff />
-              Choose a flight
-            </button>
           </>
         )}
       </div>
@@ -549,6 +566,11 @@ export function HUD() {
   }, [])
   const f = sim.f,
     field = nearest(f.p.x, f.p.z)
+  const atAirport =
+    f.agl < 8 &&
+    f.ias < 45 &&
+    !f.crashed &&
+    field.weight(field.along(f.p.x, f.p.z), field.across(f.p.x, f.p.z)) > 0.9
   const status = f.crashed
     ? 'Airframe failure'
     : f.stall
@@ -575,111 +597,65 @@ export function HUD() {
     <div
       className="hud"
       onClickCapture={(e) => {
-        if (e.target instanceof Element) (e.target.closest('button') as HTMLElement)?.blur()
+        if (!sim.menu && e.detail && e.target instanceof Element)
+          (e.target.closest('button') as HTMLElement)?.blur()
       }}
     >
       {sim.menu ? (
         <MainMenu step={sim.menu} />
       ) : !sim.hidden ? (
-        <>
+        <div inert={!!sim.panel}>
           <div className="shade" />
-          <button className="aircraft glass" onClick={open('flights')} title="Choose flight · 1–5">
-            <svg viewBox="0 0 40 40" className="aircraftIcon">
-              <path
-                fill="currentColor"
-                d="M19 3Q21 0 22 7L23 15 38 24 38 27 23 22 22 32 27 36 27 38 20 36 13 38 13 36 18 32 17 22 2 27 2 24 17 15 18 7Z"
-              />
-            </svg>
-            <span>
-              {f.spec.name}
-              <small>
-                {field.name} <i /> {field.id}
-              </small>
-            </span>
-            <ChevronDown size={16} />
-          </button>
-          <Compass />
-          <div className="topRight">
-            <button className="glass viewButton" title="Camera · C" onClick={open('camera')}>
-              <Camera />
-              <span>{views[sim.view]}</span>
-              <ChevronDown size={14} />
+          <div className="flightTools" role="group" aria-label="Flight tools">
+            <button
+              className="pauseButton glass"
+              aria-label="Pause menu"
+              aria-haspopup="dialog"
+              title={sim.running ? 'Pause menu · P' : 'Pause menu · Start flight'}
+              onClick={open('pause')}
+            >
+              <Pause fill="currentColor" />
+              {!sim.running && <span>Paused</span>}
             </button>
-            <div className="glass tools">
-              <button title={sim.muted ? 'Enable sound' : 'Mute sound'} onClick={() => sim.toggleSound()}>
-                {sim.muted ? <VolumeX /> : <Volume2 />}
-              </button>
-              <button title="Settings" onClick={open('settings')}>
-                <SlidersHorizontal />
-              </button>
-            </div>
-            {sim.panel === 'camera' && (
-              <div className="viewPicker glass">
-                {views.map((v, i) => (
-                  <button
-                    key={v}
-                    onClick={() => {
-                      sim.camera(i)
-                      sim.open('')
-                    }}
-                  >
-                    {v}
-                    {i === sim.view && <Check size={16} />}
-                  </button>
-                ))}
-              </div>
-            )}
+            <button
+              className="glass"
+              aria-label="Cycle camera"
+              title={`${views[sim.view]} view · Cycle camera (C)`}
+              onClick={() => sim.action('KeyC')}
+            >
+              <Camera />
+            </button>
+            <button
+              className="glass"
+              title={sim.muted ? 'Enable sound' : 'Mute sound'}
+              onClick={() => sim.toggleSound()}
+            >
+              {sim.muted ? <VolumeX /> : <Volume2 />}
+            </button>
           </div>
+          <Compass />
           <Tape />
           <Tape alt />
           <Systems />
           <button title="Navigation map · M" className="minimap" onClick={open('map')}>
-            <MapImage />
+            {atAirport ? <TaxiMap field={field} flight={f} /> : <MapImage />}
             <span>
               <Expand size={15} />
             </span>
           </button>
-          <div className="dock glass">
-            <button title="Controls · K" onClick={open('controls')}>
-              <Keyboard />
-              <span>Controls</span>
-            </button>
-            <button className="primary" onClick={() => sim.pause()}>
-              {sim.running ? (
-                <>
-                  <Pause fill="currentColor" />
-                  Pause <kbd>P</kbd>
-                </>
-              ) : (
-                <>
-                  <Play fill="currentColor" />
-                  Fly <kbd>SPACE</kbd>
-                </>
-              )}
-            </button>
-            <button title="Reset flight · R" onClick={() => sim.reset(f.scenario)}>
-              <RotateCcw />
-              <span>Reset</span>
-            </button>
-          </div>
           {status && (
             <div className="status glass">
               {(f.crashed || f.stall) && <TriangleAlert size={17} />} {status}
             </div>
           )}
-          {sim.running && f.agl < 360 && !f.crashed && (
-            <div className="radioAlt glass">
-              RA <b>{Math.max(0, round((f.agl - f.spec.clearance) * 3.28084))}</b> FT
-            </div>
-          )}
           {sim.flying && <Touch />}
-        </>
+        </div>
       ) : (
         <button className="show glass" title="Show instruments" onClick={() => sim.action('KeyH')}>
           <Eye />
         </button>
       )}
-      {sim.panel && sim.panel !== 'camera' && <Modal panel={sim.panel} />}
+      {sim.panel && <Modal key={sim.panel} panel={sim.panel} />}
     </div>
   )
 }

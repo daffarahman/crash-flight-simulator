@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { B, J, Field, rad, height } from './world'
 import { Flight, obstacles } from './flight'
+import { startsAt } from './starts'
 import { aircraft, type Model } from './aircraft'
 import { makePlane, type PlaneData } from './plane'
 
@@ -37,16 +38,14 @@ function runwayTexture(f: Field) {
       c.translate(w * 0.5, i ? 0 : l)
       if (i) c.rotate(Math.PI)
       c.fillStyle = '#f7f6ef'
-      if (!f.alpine || !i) {
-        for (let j = 0; j < 6; j++)
-          for (const sign of [-1, 1]) c.fillRect(sign * (j * 2.9 + 2.35) - 0.95, -34, 1.9, 29)
-        c.save()
-        c.font = 'bold 18px Arial'
-        c.textAlign = 'center'
-        c.scale(0.78, 1.65)
-        c.fillText(f.alpine ? '22' : i ? '36' : '18', 0, -29)
-        c.restore()
-      }
+      for (let j = 0; j < 6; j++)
+        for (const sign of [-1, 1]) c.fillRect(sign * (j * 2.9 + 2.35) - 0.95, -34, 1.9, 29)
+      c.save()
+      c.font = 'bold 18px Arial'
+      c.textAlign = 'center'
+      c.scale(0.78, 1.65)
+      c.fillText(f.ends[i], 0, -29)
+      c.restore()
       for (const sign of [-1, 1]) {
         if (!f.alpine) {
           c.fillRect(11 * sign - 3, -335, 6, 43)
@@ -183,8 +182,10 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
     road.receiveShadow = true
     zone.add(road)
     const lights: T.BufferGeometry[] = []
+    const exits = startsAt(f, 'Taxiway')
     for (let d = 3; d < f.length; d += f.alpine ? 22 : 45)
       for (const sign of [-1, 1]) {
+        if (exits.some((s) => Math.sign(s.r) === sign && Math.abs(d - s.d) < 12)) continue
         const p = f.at(d, sign * (f.width * 0.5 + 0.6), 0.42)
         lights.push(new T.SphereGeometry(0.29, 6, 5).translate(p.x, p.y, p.z))
       }
@@ -204,10 +205,15 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
       block(489, 0, 148, 0.11, 121, concrete)
       terminal(507, -72, 16, 52, 7)
       terminal(491, 76, 16, 37, 6)
-      tower(452, -68)
-      for (const sign of [-1, 1]) {
-        park(zone, '172', f, 475, sign * 42, sign * 0.75)
-        park(zone, '172', f, 510, sign * 45, -sign * 0.85)
+      tower(439, -68)
+      // Keep both stand exits clear all the way to the runway.
+      for (const { d, r } of exits) {
+        const sign = Math.sign(r)
+        block(d, (r + sign * f.width / 2) / 2, Math.abs(r) - f.width / 2, 0.015, 0.36, paint, 0.12)
+        block(d + 28, r, 0.36, 0.015, 56, paint, 0.12)
+        block(d + 48, r, 9, 0.015, 0.48, paint, 0.12)
+        park(zone, '172', f, 495, sign * 58, sign * 0.75)
+        park(zone, '172', f, 541, sign * 58, -sign * 0.85)
       }
       for (let j = 0; j < 5; j++) {
         const d = 415 - j * 45,
@@ -216,16 +222,18 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
         terminal(d, r, 23, 31, 9, height(p.x, p.z) - p.y - 3)
       }
     } else {
-      block(788, -241, 138, 0.09, 743, concrete)
+      block(788, -234.75, 150.5, 0.09, 743, concrete)
       block(916, -148, 23, 0.09, 1640, concrete)
       for (const d of [113, 710, 1723]) {
         block(d, -80, 143, 0.085, 23, concrete)
         block(d, -80, 142, 0.02, 0.55, paint, 0.096)
+        for (const r of [-58, -57]) block(d, r, 0.35, 0.02, 23, paint, 0.096)
       }
       block(916, -148, 0.54, 0.025, 1621, paint, 0.096)
       for (let j = 0; j < 9; j++) {
         const d = 480 + j * 78
-        block(d, -223, 139, 0.025, 0.52, paint, 0.101)
+        block(d, -220, 144, 0.025, 0.52, paint, 0.101)
+        block(d, -258, 0.52, 0.025, 11, paint, 0.101)
         if (j % 3 === 0) park(zone, '707', f, d, -258, -1.5)
         if (j % 3 === 1) park(zone, '172', f, d, -258, -1.07)
       }

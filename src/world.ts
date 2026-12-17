@@ -8,6 +8,8 @@ export const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t)
 }
 export const heading = (a: number) => (((a / rad) % 360) + 360) % 360
+// Keep half-degree headings consistent after quaternion round trips.
+export const formatHeading = (d: number) => String(Math.round(d + 1e-8) % 360).padStart(3, '0')
 export class Field {
   s: number
   c: number
@@ -20,6 +22,7 @@ export class Field {
     public length: number,
     public width: number,
     public base: number,
+    public ends: [string, string],
   ) {
     this.s = Math.sin(course * rad)
     this.c = Math.cos(course * rad)
@@ -54,7 +57,7 @@ export class Field {
   }
 }
 // Local tangent approximation to the Web Mercator tile grid. +X east, +Z south.
-export const J = new Field('LFLJ', 'Courchevel', 127, -90, 224.5, 537, 40, 1942)
+export const J = new Field('LFLJ', 'Courchevel', 127, -90, 224.5, 537, 40, 1942, ['22', '04'])
 export const B = new Field(
   'LFLB',
   'Chambéry',
@@ -64,6 +67,7 @@ export const B = new Field(
   2020,
   45,
   236,
+  ['18', '36'],
 )
 export const fields = [J, B]
 export const nearest = (x: number, z: number) => (Math.hypot(x, z) < Math.hypot(x - B.x, z - B.z) ? J : B)
@@ -174,13 +178,13 @@ export function surfaceAt(x: number, z: number, normalY = 1): Surface {
   const field = nearest(x, z)
   const d = field.along(x, z),
     r = field.across(x, z)
+  if (field === J && d > 428 && d < 550 && Math.abs(r) < 74) return 'pavement'
   if (d >= 0 && d <= field.length) {
     if (Math.abs(r) <= field.width * 0.5 + 1) return 'pavement'
-    if (field === J && d > 426 && Math.abs(r) < 74) return 'pavement'
     if (
       field === B &&
       r < 0 &&
-      ((Math.abs(r + 241) < 69 && Math.abs(d - 788) < 372) ||
+      ((r > -310 && r < -148 && Math.abs(d - 788) < 372) ||
         (Math.abs(r + 148) < 11.5 && Math.abs(d - 916) < 820) ||
         (r > -150 && Math.min(Math.abs(d - 113), Math.abs(d - 710), Math.abs(d - 1723)) < 12))
     )

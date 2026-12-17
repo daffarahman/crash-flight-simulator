@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronRight,
   Keyboard,
   MapPin,
   MountainSnow,
@@ -16,23 +15,82 @@ import {
   Waves,
 } from 'lucide-react'
 import { aircraft, models } from './aircraft'
-import { scenarios } from './flight'
+import { airborne, type GroundStart } from './starts'
+import { DeparturePicker } from './DeparturePicker'
+import { AirportChart } from './AirportChart'
 import { sim, type MenuStep } from './sim'
 import './menu.css'
-
-const places = [MountainSnow, PlaneTakeoff, PlaneLanding, MountainSnow, Waves]
 
 function go(step: MenuStep) {
   sim.menu = step
   sim.dirty()
 }
 
+function choose(start: GroundStart) {
+  sim.departure = start
+  sim.dirty()
+}
+
+function AircraftPicker() {
+  return (
+    <div className="setup-group" role="group" aria-label="Aircraft">
+      <div className="menu-label">Aircraft</div>
+      <div className="choice-pair aircraft-choices">
+        {models.map((model) => (
+          <button key={model} aria-pressed={sim.f.model === model} onClick={() => sim.preview(model)}>
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d={
+                  model === '707'
+                    ? 'M18 6Q20 -2 22 6L23 15 39 25 39 28 22 22 22 32 28 36 28 38 20 36 12 38 12 36 18 32 18 22 1 28 1 25 17 15Z'
+                    : 'M18 5L22 5 23 13 38 14 39 19 23 19 21 32 27 33 27 36 20 35 13 36 13 33 19 32 17 19 1 19 2 14 17 13Z'
+                }
+              />
+            </svg>
+            <span>
+              {aircraft[model].name}
+              <small>{aircraft[model].category}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ScenarioPicker() {
+  return (
+    <div className="menu-choices" role="group" aria-label="Scenarios">
+      {airborne.map((s) => {
+        const Icon = s.kind === 'water' ? Waves : s.kind === 'cruise' ? MountainSnow : PlaneLanding
+        return (
+          <button
+            key={s.title}
+            aria-pressed={s === sim.airStart}
+            onClick={() => {
+              sim.airStart = s
+              sim.dirty()
+            }}
+          >
+            <Icon />
+            <span>
+              {s.title}
+              <small>{s.description}</small>
+            </span>
+            {s === sim.airStart && <Check />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function MainMenu({ step }: { step: MenuStep }) {
   const content = useRef<HTMLDivElement>(null)
-  const start = scenarios[sim.departure]
-  const f = sim.f
   useEffect(() => {
     content.current?.focus({ preventScroll: true })
+    content.current?.closest('main')?.scrollTo(0, 0)
   }, [step])
 
   return (
@@ -50,7 +108,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
             Main menu
           </div>
         ) : (
-          <button className="menu-back" onClick={() => go(step === 'location' ? 'mode' : 'location')}>
+          <button className="menu-back" onClick={() => go('mode')}>
             <ArrowLeft /> Back
           </button>
         )}
@@ -68,7 +126,6 @@ export function MainMenu({ step }: { step: MenuStep }) {
           </button>
         </div>
       </header>
-
       <div key={step} className="menu-body" tabIndex={-1} ref={content}>
         {step === 'mode' ? (
           <>
@@ -79,78 +136,45 @@ export function MainMenu({ step }: { step: MenuStep }) {
               <span className="speed-bars" aria-hidden="true" />
             </h1>
             <div className="menu-label">Select mode</div>
-            <button className="menu-action" onClick={() => go('location')}>
+            <button className="menu-action" onClick={() => go('free')}>
               <PlaneTakeoff /> Free Flight <ArrowRight />
+            </button>
+            <button className="menu-action secondary" onClick={() => go('scenarios')}>
+              <MountainSnow /> Scenarios <ArrowRight />
             </button>
           </>
         ) : (
           <>
-            <div className="menu-label">Free Flight</div>
-            <h1>{step === 'location' ? 'Start location' : 'Aircraft'}</h1>
-            {step === 'location' ? (
-              <div className="menu-choices">
-                {scenarios.map((item, i) => {
-                  const Icon = places[i]
-                  return (
-                    <button
-                      key={item.title}
-                      onClick={() => {
-                        sim.departure = i
-                        go('aircraft')
-                      }}
-                    >
-                      <Icon />
-                      <span>
-                        {item.title}
-                        <small>{item.description}</small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <>
-                <button className="departure" onClick={() => go('location')} title="Change start location">
-                  <MapPin /> {start.title} · {start.description.split(' · ')[0]}
-                </button>
-                <div className="menu-choices">
-                  {models.map((model) => (
-                    <button key={model} aria-pressed={f.model === model} onClick={() => sim.preview(model)}>
-                      <svg viewBox="0 0 40 40" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d={
-                            model === '707'
-                              ? 'M18 6Q20 -2 22 6L23 15 39 25 39 28 22 22 22 32 28 36 28 38 20 36 12 38 12 36 18 32 18 22 1 28 1 25 17 15Z'
-                              : 'M18 5L22 5 23 13 38 14 39 19 23 19 21 32 27 33 27 36 20 35 13 36 13 33 19 32 17 19 1 19 2 14 17 13Z'
-                          }
-                        />
-                      </svg>
-                      <span>
-                        {aircraft[model].name}
-                        <small>{aircraft[model].category}</small>
-                      </span>
-                      {f.model === model && <Check />}
-                    </button>
-                  ))}
-                </div>
-                <button className="menu-action" onClick={() => sim.launch(f.model)} disabled={!sim.ready}>
-                  <PlaneTakeoff /> Start flight <ArrowRight />
-                </button>
-              </>
-            )}
+            <div className="flight-setup">
+              <h1>{step === 'free' ? 'Free Flight' : 'Scenarios'}</h1>
+              {step === 'free' ? (
+                <DeparturePicker start={sim.departure} choose={choose} model={sim.f.model} />
+              ) : (
+                <ScenarioPicker />
+              )}
+              <AircraftPicker />
+              <button
+                className="menu-action"
+                onClick={() => sim.launch(step === 'free' ? sim.departure : sim.airStart)}
+                disabled={!sim.ready}
+              >
+                <PlaneTakeoff /> Start flight <ArrowRight />
+              </button>
+            </div>
+            {step === 'free' && <AirportChart start={sim.departure} choose={choose} />}
           </>
         )}
       </div>
-      <footer className="menu-footer">
-        <span>
-          <MapPin /> French Alps, France
-        </span>
-        <span>
-          <Plane /> {f.spec.name}
-        </span>
-      </footer>
+      {step === 'mode' && (
+        <footer className="menu-footer">
+          <span>
+            <MapPin /> French Alps, France
+          </span>
+          <span>
+            <Plane /> {sim.f.spec.name}
+          </span>
+        </footer>
+      )}
     </main>
   )
 }

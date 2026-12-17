@@ -1,5 +1,6 @@
 import { Airframe, type Motion } from './crash.ts'
 import { aircraft, type Model } from './aircraft.ts'
+import { quickStarts, type FlightStart } from './starts.ts'
 export { obstacles } from './structure.ts'
 import { Quaternion, Vector3 as V, Euler } from 'three'
 import {
@@ -18,13 +19,6 @@ import {
 
 const gravity = 9.81
 export const stepTime = 1 / 120
-export const scenarios = [
-  { title: 'Alpine flight', description: 'Above the Courchevel valley', code: 'LFLJ' },
-  { title: 'Runway 36', description: 'Chambéry · Ready for takeoff', code: 'LFLB' },
-  { title: 'Final approach', description: 'Chambéry · Runway 18', code: 'LFLB' },
-  { title: 'Mountain approach', description: 'Courchevel · Runway 22', code: 'LFLJ' },
-  { title: 'Water landing', description: 'Lac du Bourget', code: 'LFLB' },
-]
 export type Effect = {
   p: V
   v: V
@@ -97,7 +91,7 @@ export class Flight {
   hdg = 0
   agl = 0
   ias = 0
-  scenario = 0
+  scenario: FlightStart = quickStarts[0]
   fatigue = [0, 0]
 
   report = ''
@@ -116,22 +110,23 @@ export class Flight {
     f.frame.resting = true
     return f
   }
-  reset(scenario: number, model = this.model) {
+  reset(start: FlightStart | number, model = this.model) {
     Object.assign(this, new Flight(model))
     const light = model === '172'
+    const scenario = typeof start === 'number' ? quickStarts[start] : start
     this.scenario = scenario
     let course = 0,
       pitch = 0,
       speed = 0,
       descent = 0
-    if (scenario === 0) {
+    if (scenario.kind === 'cruise') {
       this.p.copy(J.at(-5900, 1000, 1350))
       course = 241
       pitch = light ? 3.58 : 3.65
       speed = light ? 56 : 118
       this.trim = light ? 1.33 : 1.42
       this.throttle = light ? 0.75 : 0.285
-    } else if (scenario === 4) {
+    } else if (scenario.kind === 'water') {
       this.p.copy(B.at(-7500))
       this.p.y = height(this.p.x, this.p.z) + 21
       course = B.course
@@ -143,16 +138,21 @@ export class Flight {
       this.throttle = light ? 0.2 : 0.27
     } else {
       this.gear = this.gearTarget = 1
-      if (scenario === 1) {
-        this.p.copy(B.at(1955, 0, this.spec.clearance))
-        course = B.course + 180
-        this.flaps = this.flapTarget = light ? 10 : 20
+      if ('d' in scenario) {
+        const { field, d, r } = scenario
+        course = scenario.course
+        // Only the runway is sloped. Align both trucks and the nose wheel
+        // with its tangent, measuring gear clearance normal to the surface.
+        const grade = (field.elevation(d + 1) - field.elevation(d - 1)) / 2
+        pitch = Math.atan(grade * Math.cos((course - field.course) * rad)) / rad
+        this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad)))
+        if (scenario.kind === 'Runway') this.flaps = this.flapTarget = light ? 10 : 20
         if (light) this.trim = 1.35
         this.throttle = 0
         this.brake = true
         this.grounded = true
       } else {
-        const f = scenario === 2 ? B : J
+        const f = scenario.field
         const dist = f === B ? 2700 : 2350
         this.p.copy(f.at(-dist, 0, dist * 0.0524 + 17))
         course = f.course
@@ -165,7 +165,7 @@ export class Flight {
       }
     }
     this.power = this.throttle
-    this.q.setFromEuler(new Euler(pitch * rad, -course * rad, scenario === 0 ? -0.12 : 0, 'YXZ'))
+    this.q.setFromEuler(new Euler(pitch * rad, -course * rad, scenario.kind === 'cruise' ? -0.12 : 0, 'YXZ'))
     this.v.set(speed * Math.sin(course * rad), descent, -speed * Math.cos(course * rad))
     this.read()
   }
@@ -420,7 +420,17 @@ export class Flight {
       // Angular momentum of the twin nose tyres or four main tyres.
       // Limit the slip impulse to avoid changing its sign within one step.
       const inertia = light ? (i ? 0.115 : 0.075) : i ? 64 : 11
-      const traction = clamp((slipSpeed * inertia) / (radius * radius * dt), -maxGrip, maxGrip)
+      // Share the downhill load between the two locked mains while the
+      // airframe is rigid. After impact each truck has its own moving mass.
+      const locked = !this.frame.active && braking && i !== 0 && wheel.spin === 0 && speed < 1
+      const limit = locked ? Math.min(maxGrip, load * 0.54) : maxGrip
+      const traction = clamp(
+        locked
+          ? mass * ((0.3 * along) / dt - 0.5 * gravity * dir.y)
+          : (slipSpeed * inertia) / (radius * radius * dt),
+        -limit,
+        limit,
+      )
       if (slipSpeed > 15 && load > 1000 && paved) this.fx(pos, 'rubber', 0.52)
       wheel.spin += (traction * radius * dt) / inertia
       if (braking && i) wheel.spin = approach(wheel.spin, 0, (load * 0.54 * radius) / inertia)

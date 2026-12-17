@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
+import { groundStarts, positions, startsAt } from '../src/starts.ts'
 import { makePlane, parseParts, updateNoseDoors } from '../src/plane.ts'
 import { aircraft, models, type Model } from '../src/aircraft.ts'
 import { loadLand, loadDEM, B, J, height, rad, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
@@ -50,7 +51,50 @@ for (const field of [B, J])
     assert(Math.abs(height(p.x, p.z) - p.y) < 0.01)
   }
 assert(Math.abs(J.elevation(260) - J.elevation(160) - 18.6) < 0.01)
-f.reset(0)
+for (const field of [B, J]) {
+  for (const kind of positions) assert.equal(startsAt(field, kind).length, 2)
+  const [reverse, forward] = startsAt(field, 'Runway')
+  assert(reverse.d > field.length * 0.9 && forward.d < field.length * 0.1)
+  assert(Math.abs(Math.abs(reverse.course - forward.course) - 180) < 1e-6)
+  assert.equal(forward.course, field.course)
+}
+for (const start of groundStarts) {
+  for (const model of models) {
+    f.reset(start, model)
+    const origin = f.p.clone()
+    const { field, d, r, course, kind } = start
+    assert(Math.abs(field.along(f.p.x, f.p.z) - d) < 1e-6)
+    assert(Math.abs(field.across(f.p.x, f.p.z) - r) < 1e-6)
+    assert(Math.abs(f.hdg - course) < 1e-6)
+    assert(f.gear === 1 && f.grounded && f.brake && !f.parked && f.throttle === 0)
+    assert.equal(f.flaps, kind === 'Runway' ? (model === '172' ? 10 : 20) : 0)
+    for (const wheel of f.spec.wheels) {
+      const p = f.at(wheel)
+      assert.equal(surfaceAt(p.x, p.z), 'pavement')
+    }
+    run(3)
+    assert(f.p.distanceTo(origin) < 0.1 && f.wheels.every((w) => w.stroke > 0))
+    f.keys.add('KeyW')
+    run(6)
+    const forward = new Vector3(Math.sin(course * rad), 0, -Math.cos(course * rad))
+    assert(!f.brake && f.p.clone().sub(origin).dot(forward) > 1, model + ' ' + start.title)
+    assert(!f.frame.active && f.integrity === 1)
+    f.reset(f.scenario)
+    assert(f.p.equals(origin) && f.model === model && f.brake && !f.keys.size)
+  }
+}
+console.log('Both aircraft hold, roll and reset at all runway, taxiway and parking starts')
+for (const field of [B, J]) {
+  f.reset(startsAt(field, 'Runway')[field === B ? 1 : 0], '172')
+  f.keys.add('KeyW')
+  run(25, () => {
+    if (f.ias >= 55 && f.agl < 5) f.keys.add('ArrowDown')
+    else f.keys.delete('ArrowDown')
+  })
+  assert(!f.grounded && f.agl > 10 && f.integrity === 1 && !f.wheels.some((w) => w.busted))
+}
+console.log('Cessna takes off on Chambéry 18 and Courchevel 04')
+f.reset(0, '707')
 checkNoseDoors(false)
 const start = f.p.clone()
 run(60)

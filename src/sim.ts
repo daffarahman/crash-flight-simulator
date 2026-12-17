@@ -4,19 +4,24 @@ import { loadDEM, loadLand, clamp } from './world'
 import { photos, type Images } from './terrain'
 import { parseParts, type PlaneData } from './plane'
 import { models, type Model } from './aircraft'
+import { airborne, groundStarts, type FlightStart } from './starts'
 
 export const views = ['Chase', 'Orbit', 'Wing', 'Flyby']
-export type Panel = 'controls' | 'flights' | 'map' | 'settings' | 'camera' | 'pause' | ''
-export type MenuStep = 'mode' | 'location' | 'aircraft'
+export type Panel = 'controls' | 'flights' | 'departure' | 'map' | 'settings' | 'pause'
+export type MenuStep = 'mode' | 'free' | 'scenarios'
 export const sim = {
   f: new Flight(),
   images: {} as Images,
   geos: {} as Record<Model, PlaneData>,
   menu: 'mode' as MenuStep | '',
-  departure: 0,
+  departure: groundStarts[0],
+  airStart: airborne[0],
   ready: false,
   running: false,
-  panel: '' as Panel,
+  panels: [] as Panel[],
+  get panel() {
+    return this.panels.at(-1)
+  },
   view: 1,
   angle: 0.93,
   elevation: 0.132,
@@ -34,26 +39,29 @@ export const sim = {
   sound: () => {},
   notify: () => {},
   mainMenu() {
-    this.departure = this.f.scenario
     this.menu = 'mode'
-    this.reset(0)
+    this.reset(airborne[0])
   },
   preview(model: Model) {
-    if (this.f.model !== model) this.reset(0, model)
+    if (this.f.model !== model) this.reset(airborne[0], model)
   },
-  launch(model: Model) {
+  launch(start: FlightStart) {
     this.menu = ''
-    this.reset(this.departure, model)
-    this.start()
+    this.reset(start)
   },
-  reset(k: number, model?: Model) {
-    this.f.reset(k, model)
+  reset(start: FlightStart, model?: Model) {
+    if (!this.menu) {
+      if ('d' in start) this.departure = start
+      else this.airStart = start
+    }
+    this.f.reset(start, model)
     this.resetId++
     this.running = false
-    this.panel = ''
+    this.panels.length = 0
     this.hidden = false
-    this.camera(k ? 0 : 1)
-    this.intro = k === 0
+    this.camera(start.kind === 'cruise' ? 1 : 0)
+    this.intro = start.kind === 'cruise'
+    if (!this.menu) this.start()
   },
   camera(i: number) {
     this.intro = false
@@ -66,7 +74,7 @@ export const sim = {
     this.dirty()
   },
   get flying() {
-    return !this.menu && this.running && (!this.panel || this.panel === 'camera') && this.ready
+    return !this.menu && this.running && !this.panel && this.ready
   },
   start() {
     if (this.menu) return
@@ -80,18 +88,22 @@ export const sim = {
       this.intro = false
     }
     this.running = true
-    this.panel = ''
+    this.panels.length = 0
     this.sound()
     this.dirty()
   },
   open(p: Panel) {
     this.f.keys.clear()
-    this.panel = this.panel === p ? '' : p
+    this.panels.push(p)
+    this.dirty()
+  },
+  close() {
+    this.panels.pop()
     this.dirty()
   },
   pause() {
     if (this.panel) {
-      this.open('')
+      this.close()
       return
     }
     if (!this.running) this.start()
@@ -149,13 +161,8 @@ export const sim = {
       case 'KeyL':
         f.brake = !f.brake
         break
-      case 'Digit1':
-      case 'Digit2':
-      case 'Digit3':
-      case 'Digit4':
-      case 'Digit5':
-        this.reset(+code[5] - 1)
-        break
+      default:
+        return
     }
     this.dirty()
   },
@@ -190,7 +197,7 @@ export async function init(progress: (n: number) => void) {
       progress(++i)
     }),
   ])
-  sim.reset(0)
+  sim.mainMenu()
 }
 export function keyboard() {
   const flightKeys = [
@@ -213,12 +220,12 @@ export function keyboard() {
   window.onkeydown = (e) => {
     if (!sim.ready || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
     if (e.code === 'Escape' && sim.panel) {
-      sim.open('')
+      if (!e.repeat) sim.close()
       return
     }
     if (sim.menu) {
       if (!sim.panel && e.code === 'Escape' && !e.repeat) {
-        sim.menu = sim.menu === 'aircraft' ? 'location' : 'mode'
+        sim.menu = 'mode'
         sim.dirty()
       }
       return
@@ -227,11 +234,10 @@ export function keyboard() {
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (flightKeys.includes(e.code)) e.preventDefault()
     if (e.repeat) return
-    if (sim.panel && sim.panel !== 'camera') {
-      if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.open('')
-      else if (sim.panel === 'flights' && /^Digit[1-5]$/.test(e.code)) sim.action(e.code)
+    if (sim.panel) {
+      if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.start()
       else if ((e.code === 'KeyK' && sim.panel === 'controls') || (e.code === 'KeyM' && sim.panel === 'map'))
-        sim.open('')
+        sim.close()
       else if (e.code === 'KeyR') sim.reset(sim.f.scenario)
       return
     }
@@ -253,7 +259,7 @@ export function mouse(canvas: HTMLElement) {
   let anchor: number | null = null
   canvas.onpointerdown = (e) => {
     if (sim.panel) {
-      sim.open('')
+      sim.close()
       return
     }
     anchor = e.pointerId

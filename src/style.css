@@ -15,6 +15,7 @@
   color: #fff;
   --ink: rgba(15, 24, 34, 0.79);
   --accent: #ff893e;
+  --pill: 999px;
   --edge: clamp(16px, 2.15vw, 38px);
   --mono: Plex, monospace;
 }
@@ -50,6 +51,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: var(--pill);
   gap: 9px;
   font-weight: 550;
   transition:
@@ -76,116 +78,68 @@ button > svg:not([width='14']):not([width='16']) {
   height: 20px;
 }
 .hud {
+  --button-size: 46px;
+  --map-size: clamp(84px, min(13vw, 24vh), 184px);
   pointer-events: none;
 }
-.hud :is(button, input, .overlay, .viewPicker, select) {
+.hud :is(button, input, .overlay, select) {
   pointer-events: auto;
 }
 .shade {
+  --fade: clamp(150px, 20vw, 300px);
   background:
     linear-gradient(#0d1d354a, transparent 18%, transparent 77%, #07132270),
-    linear-gradient(90deg, #0717242e, transparent 16%, transparent 84%, #07172430);
+    linear-gradient(90deg, #07172480, transparent var(--fade), transparent calc(100% - var(--fade)), #07172480);
 }
 .glass {
   background: var(--ink);
-  box-shadow:
-    0 3px 16px #09142224,
-    inset 0 0 0 1px #f7fdff29;
-  border-radius: 13px;
+  border-radius: var(--pill);
   backdrop-filter: blur(14px);
 }
 button.glass:hover {
   background: #1b2c40ee;
 }
-.aircraft,
-.topRight,
+.flightTools,
 .compass,
 .systems,
-.dock,
 .minimap,
 .show,
 .status {
   position: absolute;
 }
-.aircraft,
-.topRight,
+.flightTools,
+.minimap,
 .show {
   top: var(--edge);
 }
-.aircraft {
+.flightTools {
   left: var(--edge);
-  gap: 14px;
-  text-align: left;
-  padding: 12px 15px;
-  font-weight: 670;
-  letter-spacing: -0.35px;
-  font-size: 17px;
-}
-button.aircraft > svg.aircraftIcon {
-  width: 32px;
-  height: 32px;
-  color: var(--accent);
-  transform: rotate(38deg);
-}
-.aircraft small {
-  display: flex;
-  align-items: center;
-  color: #d8e1e9;
-  font-size: 11.5px;
-  letter-spacing: 0.1px;
-  font-weight: 480;
-  margin-top: 4px;
-  gap: 7px;
-}
-.aircraft i {
-  width: 3px;
-  height: 3px;
-  background: #b1bfce;
-  border-radius: 50%;
-}
-.aircraft > svg:last-child {
-  margin-left: 8px;
-}
-.topRight {
-  right: var(--edge);
   display: flex;
   gap: 10px;
-  height: 46px;
 }
-.tools {
-  display: flex;
+.pauseButton {
+  padding: 0 10px;
+  gap: 6px;
 }
-.tools button,
+.pauseButton svg {
+  color: var(--accent);
+}
+.flightTools button,
 .show {
-  width: 48px;
-  height: 46px;
-  border-radius: 12px;
+  min-width: var(--button-size);
+  height: var(--button-size);
 }
-.tools:before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 13px;
-  height: 20px;
-  border-left: 1px solid #ffffff38;
+.flightTools button,
+.systems {
+  box-shadow: inset 0 0 0 1px #ffffff14, 0 3px 12px #0716261c;
 }
-.viewButton {
-  padding: 0 15px;
-  gap: 11px;
-}
-.viewPicker {
-  position: absolute;
-  left: 0;
-  top: 53px;
-  width: 138px;
-  overflow: hidden;
-  background: #152230ec;
-  z-index: 5;
-}
-.viewPicker button {
-  justify-content: space-between;
-  width: 100%;
-  padding: 12px 17px;
+@media (hover: hover) {
+  .flightTools button:hover {
+    transform: translateY(-2px);
+  }
+  .flightTools button:active {
+    transform: scale(0.95);
+  }
 }
 .show {
   right: var(--edge);
@@ -193,9 +147,6 @@ button.aircraft > svg.aircraftIcon {
 .compass,
 .tape {
   font: 600 13px var(--mono);
-  text-shadow:
-    0 1px 4px #081120a6,
-    0 1px 1px #08112077;
 }
 .compass {
   left: 50%;
@@ -225,6 +176,9 @@ button.aircraft > svg.aircraftIcon {
   position: absolute;
   bottom: 18px;
   transform: translateX(-51%);
+  text-shadow:
+    0 1px 4px #081120a6,
+    0 1px 1px #08112077;
 }
 .direction {
   font: 700 14px Inter;
@@ -236,7 +190,7 @@ button.aircraft > svg.aircraftIcon {
   transform: translateX(-50%);
   padding: 4px 11px 5px 13px;
   background: #131f2be8;
-  border-radius: 6px;
+  border-radius: var(--pill);
   font-size: 17px;
   letter-spacing: 0.4px;
 }
@@ -250,10 +204,11 @@ button.aircraft > svg.aircraftIcon {
   margin-bottom: 2px;
 }
 .tape {
+  --readout-height: 48px;
   position: absolute;
   top: 49%;
   height: min(40vh, 380px);
-  width: 100px;
+  width: 116px;
   transform: translateY(-50%);
   font-size: 13px;
 }
@@ -264,14 +219,18 @@ button.aircraft > svg.aircraftIcon {
   right: var(--edge);
 }
 .ticks {
-  mask-image: linear-gradient(transparent, #000 19%, #000 81%, transparent);
+  /* Fade the scale out just before it passes behind the current value. */
+  mask:
+    linear-gradient(transparent, #000 19%, #000 81%, transparent),
+    linear-gradient(transparent, #000 12px calc(100% - 12px), transparent) center / 100%
+      calc(var(--readout-height) + 28px) no-repeat;
+  mask-composite: subtract;
 }
 .tick {
   position: absolute;
   width: 9px;
   height: 1.5px;
   background: #fffc;
-  box-shadow: 0 1px 2px #0006;
 }
 .tick.major {
   width: 18px;
@@ -296,40 +255,40 @@ button.aircraft > svg.aircraftIcon {
   left: 27px;
 }
 .readout {
+  --pointer: 12px;
   position: absolute;
   top: 50%;
-  background: #101c29ee;
+  background: #101c29;
+  border-radius: var(--pill);
   font: 600 27px var(--mono);
-  height: 48px;
+  min-width: var(--readout-height);
+  height: var(--readout-height);
   display: flex;
   align-items: center;
+  justify-content: center;
   transform: translateY(-50%);
-  padding: 0 17px;
+  padding: 0 14px;
   letter-spacing: -1px;
 }
 .ias .readout {
-  right: 0;
-  border-radius: 7px 0 0 7px;
-  clip-path: polygon(0 0, 86% 0, 100% 50%, 86% 100%, 0 100%);
-  padding-right: 23px;
+  right: var(--pointer);
 }
 .alt .readout {
-  left: 0;
-  border-radius: 0 7px 7px 0;
-  clip-path: polygon(12% 0, 100% 0, 100% 100%, 12% 100%, 0 50%);
-  padding-left: 20px;
-  padding-right: 12px;
+  left: var(--pointer);
 }
 .readout:after {
   content: '';
   position: absolute;
-  width: 11px;
+  width: 9px;
+  height: 0.65em;
   background: var(--accent);
-  height: 100%;
-  right: 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  right: calc(-1 * var(--pointer));
 }
 .alt .readout:after {
-  left: 0;
+  right: auto;
+  left: calc(-1 * var(--pointer));
+  transform: rotate(180deg);
 }
 .tapeLabel,
 .units {
@@ -346,127 +305,98 @@ button.aircraft > svg.aircraftIcon {
   transform: translateY(-50%);
 }
 .ias :is(.tapeLabel, .units) {
-  right: 103%;
+  right: calc(100% + 4px);
   transform: translateY(-50%) rotate(180deg);
 }
 .alt :is(.tapeLabel, .units) {
-  left: 108%;
+  left: calc(100% + 4px);
 }
 .units {
   display: none;
 }
-.supplement {
-  position: absolute;
-  top: 101%;
-  font-size: 13px;
-  white-space: nowrap;
-  letter-spacing: -0.3px;
-}
-.supplement small,
-.supplement b {
-  font: 680 10px Inter;
-  letter-spacing: 0.56px;
-}
-.ias .supplement {
-  right: 0;
-}
-.alt .supplement {
-  left: 0;
-}
-.systems,
-.minimap,
-.dock {
-  bottom: var(--edge);
-}
 .systems {
-  left: var(--edge);
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--edge);
+  display: grid;
+  grid-template-columns: 76px 76px 88px auto;
+  align-items: center;
+  padding: 5px 14px;
+  background: rgba(15, 25, 37, 0.88);
+  white-space: nowrap;
+}
+.thr,
+.systems button,
+.flightStats > div {
   display: flex;
   align-items: center;
-  padding: 6px;
+  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
 }
 .systems button,
 .thr {
-  padding: 7px 16px;
-  border-radius: 8px;
-  flex-direction: column;
-  gap: 6px;
+  height: 54px;
+  border-radius: var(--pill);
 }
 .thr {
   position: relative;
-  width: 122px;
-  padding: 10px 15px;
 }
 .thr input {
   position: absolute;
-  left: 10px;
-  top: 0;
-  width: calc(100% - 20px);
+  inset: 0;
+  margin: 0;
+  width: 100%;
   height: 100%;
+  cursor: ew-resize;
   opacity: 0;
+}
+.thr:hover {
+  background: #ffffff26;
 }
 .thr:focus-within {
   outline: 2px solid var(--accent);
-  border-radius: 5px;
 }
-.systems label,
-.systems span {
-  font: 650 10px Inter;
-  letter-spacing: 1px;
-  color: #c0c9d3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.systems span,
+.systems abbr {
+  font: 670 10px/12px Inter;
+  text-transform: uppercase;
+  letter-spacing: 0.85px;
+  color: #bfcedc;
 }
 .systems strong {
-  font: 600 15px var(--mono);
+  font: 600 16px/20px var(--mono);
   display: flex;
   align-items: center;
   gap: 5px;
   color: white;
 }
-.systems button {
-  position: relative;
-  min-width: 76px;
+.flightStats {
+  display: grid;
+  grid-template-columns: 108px 116px 94px;
 }
-.systems button:before {
-  position: absolute;
-  left: 0;
-  top: 16%;
-  height: 68%;
-  content: '';
-  border-left: 1px solid #ffffff2e;
+.flightStats abbr {
+  display: none;
+  text-decoration: none;
 }
-.systems strong small {
-  margin-left: -5px;
+.flightStats strong {
+  align-items: baseline;
 }
-.systems svg {
-  width: 19px;
-  height: 17px;
-}
-.level {
-  height: 10px;
-  margin-top: 6px;
-  background: #ffffff42;
-  mask: repeating-linear-gradient(90deg, black 0 4px, transparent 4px 6px);
-}
-.level i {
-  height: 100%;
-  display: block;
-  background: var(--accent);
+.flightStats small {
+  font: 650 10px/1 Inter;
+  letter-spacing: 0.4px;
+  color: #bfcedc;
 }
 .minimap {
-  background: #18232e;
   right: var(--edge);
-  width: clamp(147px, 13vw, 198px);
+  width: var(--map-size);
   aspect-ratio: 1;
-  border-radius: 100%;
-  padding: 5px;
-  box-shadow:
-    0 2px 13px #08101b66,
-    inset 0 0 0 1px #fff7;
+  background: #14263b;
+  box-shadow: 0 0 0 2px #132332b3, 0 3px 12px #07162630;
 }
-.minimap:hover {
-  background: #1b2c40;
+.minimap:hover span {
+  background: var(--accent);
+  color: #141b24;
 }
 .minimap canvas {
   width: 100%;
@@ -483,34 +413,6 @@ button.aircraft > svg.aircraftIcon {
   position: absolute;
   right: 2px;
   bottom: 3px;
-  border: 1px solid #fff5;
-}
-.dock {
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  padding: 6px;
-  gap: 4px;
-  align-items: center;
-}
-.dock button {
-  padding: 0 14px;
-  border-radius: 9px;
-  height: 44px;
-  font-size: 13px;
-}
-.dock .primary {
-  color: #141b24;
-  background: var(--accent);
-  font-weight: 750;
-  font-size: 15px;
-  min-width: 125px;
-}
-.dock .primary:hover {
-  background: #ffab69;
-}
-.dock .primary svg {
-  width: 15px !important;
 }
 kbd {
   display: inline-flex;
@@ -519,17 +421,9 @@ kbd {
   min-width: 22px;
   height: 22px;
   font: 600 12px var(--mono);
-  border-radius: 5px;
-  background: #ffffff14;
-  box-shadow: inset 0 0 0 1px #ffffff26;
+  border-radius: var(--pill);
+  background: #ffffff1f;
   padding: 0 6px;
-}
-.primary kbd {
-  font: 740 10px Inter;
-  height: 20px;
-  letter-spacing: 0.6px;
-  background: #5a1a001c;
-  box-shadow: inset 0 0 0 1px #40180045;
 }
 .status {
   top: calc(var(--edge) + 90px);
@@ -553,14 +447,12 @@ kbd {
 }
 .panel {
   background: #121e2bf7;
-  border: 1px solid #ffffff29;
   border-radius: 20px;
-  max-width: 94%;
+  max-width: 94vw;
   width: 452px;
   max-height: 94dvh;
   overflow: auto;
   padding: 23px 26px;
-  box-shadow: 0 22px 50px #0004;
   touch-action: pan-y;
 }
 .panel header,
@@ -571,7 +463,6 @@ kbd {
   justify-content: space-between;
 }
 .panel header button {
-  border-radius: 10px;
   width: 36px;
   height: 36px;
 }
@@ -580,6 +471,12 @@ kbd {
   letter-spacing: -0.7px;
   margin: 0;
   font-weight: 650;
+}
+.pausedAircraft {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #aabad0;
 }
 .panel header {
   margin-bottom: 18px;
@@ -620,8 +517,8 @@ kbd {
 .option,
 .setting {
   width: 100%;
-  padding: 16px;
-  border-radius: 10px;
+  padding: 16px 20px;
+  border-radius: var(--pill);
   justify-content: flex-start;
   background: #ffffff09;
   gap: 14px;
@@ -642,6 +539,9 @@ kbd {
 .option span {
   margin-left: auto;
 }
+.option > div {
+  flex: 1;
+}
 .option small {
   margin-top: 3px;
 }
@@ -655,8 +555,8 @@ kbd {
 }
 select {
   background: #2a394c;
-  border-radius: 6px;
-  padding: 6px;
+  border-radius: var(--pill);
+  padding: 6px 10px;
 }
 input {
   accent-color: var(--accent);
@@ -694,65 +594,19 @@ input {
   display: none;
 }
 @media (max-width: 1120px) {
-  .dock button:not(.primary) span {
-    display: none;
-  }
-  .dock button {
-    padding: 0 11px;
-  }
-  .aircraft {
-    gap: 9px;
-  }
-  .systems button {
-    min-width: 60px;
-    padding: 6px 10px;
-  }
-  .thr {
-    width: 101px;
-    padding: 7px;
-  }
   .compass {
     width: 33vw;
   }
 }
 @media (max-width: 850px), (max-height: 610px) {
-  .aircraft {
-    font-size: 14px;
-    padding: 9px;
+  .hud {
+    --button-size: 44px;
   }
-  .aircraft small {
-    font-size: 10px;
-  }
-  button.aircraft > svg.aircraftIcon {
-    width: 25px;
-    height: 25px;
-  }
-  .viewButton {
-    gap: 4px;
-    padding: 0 9px;
-  }
-  .viewButton span,
-  .dock kbd,
   .tapeLabel {
     display: none;
   }
-  .dock .primary {
-    min-width: 76px;
-  }
-  .dock button {
-    height: 38px;
-  }
-  .dock {
-    gap: 1px;
-    padding: 4px;
-  }
-  .topRight {
-    gap: 5px;
-    height: 40px;
-  }
-  .tools button {
-    width: 41px;
-    height: 40px;
+  .flightTools {
+    gap: 8px;
   }
   .compass {
     width: 32vw;
@@ -762,43 +616,40 @@ input {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
   }
   .systems {
-    padding: 2px;
+    grid-template-columns: 56px 60px 72px auto;
+    padding: 4px 10px;
   }
-  .systems button {
-    min-width: 53px;
-    padding: 6px;
+  .systems button,
+  .thr {
+    height: 46px;
   }
   .systems strong {
-    font-size: 13px;
+    font-size: 14px;
+    gap: 3px;
   }
-  .systems strong svg {
-    width: 14px;
+  .flightStats {
+    grid-template-columns: 62px 94px 68px;
   }
-  .thr {
-    width: 87px;
+  .flightStats span {
+    display: none;
   }
-  .minimap {
-    width: 115px;
+  .flightStats abbr {
+    display: block;
   }
   .minimap span {
     width: 25px;
     height: 25px;
   }
   .tape {
-    width: 76px;
+    --readout-height: 34px;
+    width: 84px;
   }
   .tick span {
     font-size: 12px;
   }
   .readout {
     font-size: 19px;
-    height: 34px;
-  }
-  .supplement {
-    font-size: 11px;
-  }
-  .supplement small {
-    display: none;
+    padding: 0 10px;
   }
   .bindings {
     grid-template-columns: 1fr;
@@ -808,29 +659,11 @@ input {
   :root {
     --edge: 12px;
   }
-  .compass {
-    top: 80px;
-    width: min(70vw, 320px);
-  }
   .hdg {
     top: 38px;
     font-size: 14px;
   }
-  .minimap,
-  .systems {
-    bottom: 80px;
-  }
-  .minimap {
-    width: 110px;
-  }
-  .dock {
-    bottom: 14px;
-  }
-  .dock .primary {
-    min-width: 100px;
-  }
   .status {
-    top: 146px;
     font-size: 12px;
   }
   .tape {
@@ -839,20 +672,17 @@ input {
   .panel {
     padding: 18px;
   }
-  .option {
+  .option,
+  .setting {
     gap: 8px;
-    padding: 12px;
+    padding: 12px 16px;
   }
   .option span {
     display: none;
   }
 }
 @media (max-height: 500px) {
-  .minimap {
-    width: 85px;
-  }
-  .minimap span,
-  .supplement {
+  .minimap span {
     display: none;
   }
   .status {
@@ -868,14 +698,79 @@ input {
     font-size: 13px;
   }
 }
+@media (max-width: 620px) and (min-height: 501px) {
+  .compass {
+    top: calc(var(--edge) + var(--map-size) + 6px);
+    width: min(72vw, 320px);
+  }
+  .status {
+    top: calc(var(--edge) + var(--map-size) + 82px);
+  }
+}
+@media (max-width: 470px) {
+  .systems {
+    width: min(400px, 100% - 2 * var(--edge));
+    grid-template-columns: repeat(3, minmax(44px, 1fr)) 3.6fr;
+    padding: 2px 8px;
+  }
+  .flightStats {
+    grid-template-columns: 1fr 1.4fr 1.2fr;
+  }
+  .systems button,
+  .thr,
+  .flightStats > div {
+    gap: 3px;
+  }
+  .systems span,
+  .systems abbr {
+    font-size: 9px;
+    letter-spacing: 0.5px;
+  }
+  .systems strong {
+    font-size: 13px;
+    line-height: 16px;
+    gap: 2px;
+  }
+  .flightStats small {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 620px) and (max-height: 500px) {
+  .pauseButton span {
+    display: none;
+  }
+  .compass,
+  .status {
+    left: 56%;
+  }
+}
+@media (max-height: 500px) and (min-width: 500px) {
+  .panel.pause {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 520px;
+    padding: 16px 20px;
+  }
+  .pause header {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+  .pause .option {
+    margin: 0;
+    padding: 12px 16px;
+  }
+}
 @media (pointer: coarse) {
   .touch {
     position: absolute;
     display: flex;
-    width: 100%;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: calc(var(--edge) + 80px);
     justify-content: space-between;
-    bottom: 114px;
-    padding: 0 13px;
+    align-items: flex-end;
   }
   .touch div {
     display: flex;
@@ -887,63 +782,30 @@ input {
     pointer-events: auto;
     touch-action: none;
   }
-  .minimap {
-    display: none;
-  }
 }
-@media (pointer: coarse) and (orientation: portrait) {
+@media (pointer: coarse) and (max-width: 799px) and (max-height: 400px) {
   .touch {
-    bottom: 185px;
+    bottom: calc(var(--edge) + 64px);
   }
-  .systems {
-    left: 50%;
-    transform: translateX(-50%);
+  .touch span {
+    display: flex;
   }
 }
-
-.radioAlt {
-  position: absolute;
-  bottom: calc(var(--edge) + 70px);
-  padding: 6px 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  font: 600 11px var(--mono);
-  border-radius: 7px;
-}
-.radioAlt b {
-  font-size: 16px;
-  color: #ffa568;
-  margin: 0 3px;
+@media (pointer: coarse) and (min-width: 980px), (pointer: coarse) and (min-width: 800px) and (max-height: 610px) {
+  .touch {
+    bottom: var(--edge);
+    align-items: center;
+  }
 }
 @media (max-width: 380px) {
-  .aircraft > svg:last-child {
-    display: none;
-  }
-  .aircraft {
-    gap: 4px;
-  }
-  .topRight {
-    gap: 3px;
-  }
-  .tools button {
-    width: 35px;
-  }
-  .systems svg {
-    display: none;
-  }
-  .minimap {
-    width: 94px;
+  .flightStats small {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .tape {
-    width: 68px;
+    width: 75px;
   }
   .readout {
     font-size: 16px;
-  }
-}
-
-@media (max-width: 680px) {
-  .radioAlt {
-    bottom: 145px;
   }
 }
