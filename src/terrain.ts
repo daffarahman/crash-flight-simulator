@@ -27,7 +27,8 @@ export const skyShader = `
     vec3 c=cloud * vec3(.81,1.04,1.25);
     c=mix(c,vec3(.22,.48,.74),.22);
     c=mix(c,vec3(.82,.89,.98),.39*haze*haze);
-    return c+vec3(1.,.86,.59)*(.48*pow(max(dot(d,sun),0.),22.)+1.2*pow(max(dot(d,sun),0.),450.));
+    float light=clamp(dot(d,sun),0.,1.);
+    return c+vec3(1.,.86,.59)*(.17*pow(light,22.)+.25*pow(light,600.)+1.3*pow(light,8000.));
   }`
 export function environment(textures: Images) {
   const sky = new T.Mesh(

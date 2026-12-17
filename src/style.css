@@ -97,9 +97,9 @@ button > svg:not([width='14']):not([width='16']) {
   container-type: size;
 }
 .shade {
-  --fade: clamp(150px, 20vw, 300px);
+  --fade: clamp(78px, 20vw, 300px);
   background:
-    linear-gradient(#0d1d354a, transparent 18%, transparent 77%, #07132270),
+    linear-gradient(transparent 77%, #07132270),
     linear-gradient(90deg, #07172480, transparent var(--fade), transparent calc(100% - var(--fade)), #07172480);
 }
 .glass {

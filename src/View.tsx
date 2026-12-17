@@ -6,6 +6,7 @@ import { landscape, environment, woods, sunlight } from './terrain'
 import { makePlane } from './plane'
 import { airports } from './airport'
 import { particles } from './effects'
+import { sunFlare, vignette } from './lens'
 import { water } from './water'
 import { stepTime } from './flight'
 import { height, rad, clamp, smooth } from './world'
@@ -21,6 +22,8 @@ function build() {
     lakes = water(sim.images.sky),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
+    shade = vignette(),
+    flare = sunFlare(),
     sun = new T.DirectionalLight(0xffecd1, 2.05)
   const ambient = new T.HemisphereLight(0xd5e6ff, 0x968674, 1.7)
   sun.castShadow = true
@@ -36,6 +39,8 @@ function build() {
   )
   scene.add(
     sky,
+    shade,
+    flare,
     terrain.group,
     lakes.group,
     forest,
@@ -166,6 +171,7 @@ function build() {
     lakes.update(f, camera, sim.quality)
     fx.update(camera)
     sky.position.copy(camera.position)
+    flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
     sun.position.copy(f.p).addScaledVector(sunlight, 160)
     sun.target.position.copy(f.p)
     lastTime += delta
@@ -179,7 +185,14 @@ function build() {
       lastTime = 0
     }
   }
-  return { scene, tick, dispose: lakes.dispose }
+  function dispose() {
+    lakes.dispose()
+    shade.geometry.dispose()
+    shade.material.dispose()
+    flare.dispose()
+    if (!Array.isArray(flare.material)) flare.material.dispose()
+  }
+  return { scene, tick, dispose }
 }
 function Scene() {
   const { scene, tick, dispose } = useMemo(build, [])

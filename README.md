@@ -93,6 +93,7 @@ The compass shows aircraft heading, including in orbit view. The side scales sho
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
 - `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. There is no cockpit view.
+- `src/lens.ts` darkens the upper edge of the scene and adds a lens flare when the sun is in view. In **Alpine flight**, drag up and left on the scenery to orbit below the aircraft and look toward the sun.
 
 ## Impact examples
 
