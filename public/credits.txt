@@ -1,4 +1,4 @@
-707 Flight Simulator / French Alps
+Crash Flight Sim / French Alps
 Asset credits
 
 Aircraft
@@ -6,7 +6,13 @@ Aircraft
 https://sketchfab.com/3d-models/boeing-707-98277cafde184981a02c11388468b2aa
 https://creativecommons.org/licenses/by/4.0/
 Changes include optimization, rescaling, division into moving and deformable
-parts, procedural materials and a fictional Alpine livery.
+parts and plain white paint with separate component materials.
+
+“Cessna 172 (WIP)” by Meee, supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3
+https://creativecommons.org/licenses/by/4.0/
+Changes include rescaling, inset window glass, separate component materials,
+moving gear, propeller and control surfaces, and cuts for structural damage.
 
 Scenery
 Aerial photography © IGN France and partners, ORTHOIMAGERY.ORTHOPHOTOS
@@ -34,5 +40,5 @@ Poly Haven, CC0. Resized tonemapped panorama.
 https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
 
 Fonts
-Inter and IBM Plex Mono, SIL Open Font License 1.1.
-See /inter-license.txt and /plex-license.txt.
+Inter, IBM Plex Mono and Barlow Condensed, SIL Open Font License 1.1.
+See /inter-license.txt, /plex-license.txt and /barlow-license.txt.

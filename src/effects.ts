@@ -98,6 +98,12 @@ export function particles() {
   let prev = 0,
     id = -1
   const spawn = (e: Effect, k: number, count: number, spd: number, r: number, life: number) => {
+    // A single collision can emit particles from two different aircraft.
+    if (e.kind === 'burst' || e.kind === 'smoke' || e.kind === 'sparks') {
+      r *= e.scale
+      spd *= Math.sqrt(e.scale)
+      if (k === 3) life *= Math.sqrt(e.scale)
+    }
     for (let i = 0; i < count; i++) {
       const p = e.p.clone().add(new T.Vector3(rand(), 0.5 + rand(), rand()).multiplyScalar(r * 0.74))
       const v = new T.Vector3(rand() * 1.5, Math.random(), rand() * 1.5).multiplyScalar(spd).add(e.v)
@@ -139,8 +145,8 @@ export function particles() {
         spawn(e, 2, 36, 23, 0.65, 1.25)
         spawn(e, 1, 9, 8, 2.24, 6.2)
         flash.position.copy(e.p)
-        flash.position.y += 2
-        flash.intensity = 1700 * e.power
+        flash.position.y += 2 * e.scale
+        flash.intensity = 1700 * e.power * e.scale ** 2
       }
     }
     sound.update(f.effects)
@@ -248,13 +254,17 @@ class Sound {
       f = sim.f,
       thrust = f.power
     this.master.gain.setTargetAtTime(sim.muted || !sim.flying ? 0 : sim.volume, t, 0.05)
-    const engines = f.health.reduce((a, h) => a + h, 0) / 4
+    const engines = f.health.reduce((a, h) => a + h, 0) / f.health.length
     this.engine.gain.setTargetAtTime(f.crashed ? 0 : engines * (0.009 + 0.022 * thrust), t, 0.16)
     this.wind.gain.setTargetAtTime(0.05 + clamp(f.ias / 380) * 0.43 + thrust * 0.55, t, 0.18)
     const spray = fx.reduce((a, e) => (e.kind === 'spray' ? Math.max(a, e.power) : a), 0)
     this.splash.gain.setTargetAtTime(spray * 0.48, t, spray ? 0.045 : 0.32)
     for (const [i, o] of this.voices.entries())
-      o.frequency.setTargetAtTime([51, 53, 103, 108, 483, 489][i] * (0.55 + thrust), t, 0.1)
+      o.frequency.setTargetAtTime(
+        (f.model === '172' ? [45, 46, 90, 135, 180, 225] : [51, 53, 103, 108, 483, 489])[i] * (0.55 + thrust),
+        t,
+        0.1,
+      )
     if (fx.length && t - this.last > 0.17) {
       const boom = fx.some((e) => e.kind === 'burst')
       if (!boom && !fx.some((e) => e.kind === 'rubber' || e.kind === 'sparks')) return

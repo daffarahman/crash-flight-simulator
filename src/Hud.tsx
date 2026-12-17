@@ -17,7 +17,9 @@ import {
   Expand,
   SlidersHorizontal,
   Eye,
+  House,
 } from 'lucide-react'
+import { MainMenu } from './MainMenu'
 import { sim, views, type Panel } from './sim'
 import { scenarios } from './flight'
 import { J, nearest, fields, heading, rad, waterAt } from './world'
@@ -236,7 +238,7 @@ function Systems() {
       <button
         title="Flaps · F extends, V retracts"
         onClick={() => {
-          if (f.flapTarget === 40) f.flapTarget = 0
+          if (f.flapTarget === f.spec.maxFlaps) f.flapTarget = 0
           else f.lever(1)
           sim.dirty()
         }}
@@ -249,14 +251,18 @@ function Systems() {
           {round(sim.running ? f.flaps : f.flapTarget)}°
         </strong>
       </button>
-      <button title="Landing gear · G" onClick={() => sim.action('KeyG')}>
+      <button
+        disabled={f.spec.fixedGear}
+        title={f.spec.fixedGear ? 'Fixed landing gear' : 'Landing gear · G'}
+        onClick={() => sim.action('KeyG')}
+      >
         <span>GEAR</span>
         <strong className={gear === 'DOWN' ? 'green' : gear === 'UP' ? '' : 'orange'}>
           <svg viewBox="0 0 20 19" stroke="currentColor" fill="none" strokeWidth="1.8">
             <path d="M4 1h12M10 1v9M7 5l3 3 3-3" />
             <circle cx="10" cy="13" r="4.5" />
           </svg>
-          {gear}
+          {f.spec.fixedGear && gear === 'DOWN' ? 'FIXED' : gear}
         </strong>
       </button>
     </div>
@@ -323,22 +329,30 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
               {bindings.map(([title, ...items]) => (
                 <div key={title}>
                   <h3>{title}</h3>
-                  {items.map(([text, ...keys]) => (
-                    <div key={text}>
-                      {text}
-                      <span>
-                        {keys.map((k) => (
-                          <kbd key={k}>{k}</kbd>
-                        ))}
-                      </span>
-                    </div>
-                  ))}
+                  {items
+                    .filter(([, key]) => sim.menu || f.model === '707' || !['G', 'X', 'T'].includes(key))
+                    .map(([text, ...keys]) => (
+                      <div key={text}>
+                        {text}
+                        <span>
+                          {keys.map((k) => (
+                            <kbd key={k}>{k}</kbd>
+                          ))}
+                        </span>
+                      </div>
+                    ))}
                 </div>
               ))}
             </div>
             <p>
-              For takeoff, hold W and gently pull back with ↓ at 140 kt. For landing, extend the gear and
-              flaps. Ease the nose up near the runway, then press X and hold B after touchdown.
+              Hold W for takeoff and gently pull back with ↓ at{' '}
+              {sim.menu ? '55 kt in the Cessna or 140 kt in the 707' : f.spec.rotate + ' kt'}. Hold B to brake
+              after touchdown.{' '}
+              {sim.menu
+                ? 'Gear, speed brakes and reverse thrust are available on the 707.'
+                : f.spec.fixedGear
+                  ? 'The Cessna has fixed landing gear.'
+                  : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
             <p>
               Press 1–5 to load a flight, K for controls, or Space to start. Choose Chase view for runway
@@ -362,10 +376,9 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
                 <ChevronRight />
               </button>
             ))}
-            <p>
-              Courchevel’s 537 m strip is a challenge for the 707. Use Chambéry’s 2,020 m runway for normal
-              operations.
-            </p>
+            <button className="option" onClick={() => sim.mainMenu()}>
+              <House /> Main menu
+            </button>
           </>
         )}
         {panel === 'pause' && (
@@ -381,6 +394,9 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
             </button>
             <button className="option" onClick={() => sim.open('controls')}>
               <Keyboard /> Controls
+            </button>
+            <button className="option" onClick={() => sim.mainMenu()}>
+              <House /> Main menu
             </button>
           </>
         )}
@@ -428,15 +444,17 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
                 Fullscreen <Maximize />
               </button>
             )}
-            <button
-              className="setting"
-              onClick={() => {
-                sim.hidden = true
-                sim.open('')
-              }}
-            >
-              Hide instruments <kbd>H</kbd>
-            </button>
+            {!sim.menu && (
+              <button
+                className="setting"
+                onClick={() => {
+                  sim.hidden = true
+                  sim.open('')
+                }}
+              >
+                Hide instruments <kbd>H</kbd>
+              </button>
+            )}
             <p>
               707 by{' '}
               <a
@@ -445,11 +463,18 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
               >
                 1883
               </a>{' '}
+              · Cessna 172 by{' '}
+              <a
+                href="https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3"
+                target="_blank"
+              >
+                Meee
+              </a>{' '}
               ·{' '}
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">
                 CC BY 4.0
               </a>{' '}
-              · Modified geometry and livery. Terrain © IGN France, Mapzen &amp; contributors. Sky by Poly
+              · Modified geometry and materials. Terrain © IGN France, Mapzen &amp; contributors. Sky by Poly
               Haven.{' '}
               <a href="/credits.txt" target="_blank">
                 Credits
@@ -540,7 +565,7 @@ export function HUD() {
                 ? 'Reverse thrust'
                 : f.spoiler
                   ? 'Speed brakes'
-                  : f.grounded && f.ias >= 137
+                  : f.grounded && f.ias >= f.spec.rotate - 1
                     ? 'Rotate'
                     : f.integrity < 0.9
                       ? 'Airframe damage'
@@ -553,7 +578,9 @@ export function HUD() {
         if (e.target instanceof Element) (e.target.closest('button') as HTMLElement)?.blur()
       }}
     >
-      {!sim.hidden ? (
+      {sim.menu ? (
+        <MainMenu step={sim.menu} />
+      ) : !sim.hidden ? (
         <>
           <div className="shade" />
           <button className="aircraft glass" onClick={open('flights')} title="Choose flight · 1–5">
@@ -564,7 +591,7 @@ export function HUD() {
               />
             </svg>
             <span>
-              Boeing 707
+              {f.spec.name}
               <small>
                 {field.name} <i /> {field.id}
               </small>
@@ -642,7 +669,7 @@ export function HUD() {
           )}
           {sim.running && f.agl < 360 && !f.crashed && (
             <div className="radioAlt glass">
-              RA <b>{Math.max(0, round((f.agl - 3.6) * 3.28084))}</b> FT
+              RA <b>{Math.max(0, round((f.agl - f.spec.clearance) * 3.28084))}</b> FT
             </div>
           )}
           {sim.flying && <Touch />}

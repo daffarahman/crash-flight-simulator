@@ -3,13 +3,17 @@ import { Flight } from './flight'
 import { loadDEM, loadLand, clamp } from './world'
 import { photos, type Images } from './terrain'
 import { parseParts, type PlaneData } from './plane'
+import { models, type Model } from './aircraft'
 
 export const views = ['Chase', 'Orbit', 'Wing', 'Flyby']
 export type Panel = 'controls' | 'flights' | 'map' | 'settings' | 'camera' | 'pause' | ''
+export type MenuStep = 'mode' | 'location' | 'aircraft'
 export const sim = {
   f: new Flight(),
   images: {} as Images,
-  geos: {} as PlaneData,
+  geos: {} as Record<Model, PlaneData>,
+  menu: 'mode' as MenuStep | '',
+  departure: 0,
   ready: false,
   running: false,
   panel: '' as Panel,
@@ -29,8 +33,21 @@ export const sim = {
   dirty: () => {},
   sound: () => {},
   notify: () => {},
-  reset(k: number) {
-    this.f.reset(k)
+  mainMenu() {
+    this.departure = this.f.scenario
+    this.menu = 'mode'
+    this.reset(0)
+  },
+  preview(model: Model) {
+    if (this.f.model !== model) this.reset(0, model)
+  },
+  launch(model: Model) {
+    this.menu = ''
+    this.reset(this.departure, model)
+    this.start()
+  },
+  reset(k: number, model?: Model) {
+    this.f.reset(k, model)
     this.resetId++
     this.running = false
     this.panel = ''
@@ -42,15 +59,17 @@ export const sim = {
     this.intro = false
     this.align = 0
     this.view = i
-    this.angle = i === 1 ? 0.93 : 0
-    this.elevation = i === 1 ? 0.132 : 0.165
+    const showPropeller = this.menu && this.f.model === '172'
+    this.angle = showPropeller ? 2.26 : i === 1 ? 0.93 : 0
+    this.elevation = showPropeller ? 0.05 : i === 1 ? 0.132 : 0.165
     this.zoom = 1
     this.dirty()
   },
   get flying() {
-    return this.running && (!this.panel || this.panel === 'camera') && this.ready
+    return !this.menu && this.running && (!this.panel || this.panel === 'camera') && this.ready
   },
   start() {
+    if (this.menu) return
     if (this.f.limit) {
       this.open('flights')
       return
@@ -117,9 +136,11 @@ export const sim = {
         f.lever(-1)
         break
       case 'KeyX':
+        if (f.model === '172') return f.message('No speed brakes')
         f.spoiler = !f.spoiler
         break
       case 'KeyT':
+        if (f.model === '172') return f.message('No reverse thrust')
         if (f.grounded) {
           f.throttle = 0
           f.reverse = !f.reverse
@@ -160,11 +181,12 @@ export async function init(progress: (n: number) => void) {
         loadDEM(b)
         progress(++i)
       }),
-    Promise.all([
-      fetch('/707.json').then((r) => r.json()),
-      fetch('/707.bin').then((r) => r.arrayBuffer()),
-    ]).then(([meta, b]) => {
-      sim.geos = parseParts(meta, b)
+    ...models.map(async (model) => {
+      const [meta, b] = await Promise.all([
+        fetch('/' + model + '.json').then((r) => r.json()),
+        fetch('/' + model + '.bin').then((r) => r.arrayBuffer()),
+      ])
+      sim.geos[model] = parseParts(meta, b)
       progress(++i)
     }),
   ])
@@ -192,6 +214,13 @@ export function keyboard() {
     if (!sim.ready || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
     if (e.code === 'Escape' && sim.panel) {
       sim.open('')
+      return
+    }
+    if (sim.menu) {
+      if (!sim.panel && e.code === 'Escape' && !e.repeat) {
+        sim.menu = sim.menu === 'aircraft' ? 'location' : 'mode'
+        sim.dirty()
+      }
       return
     }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Flight } from './flight'
+import { aircraft, type Model } from './aircraft'
 import { buildStructure, type Seam, type Section } from './structure'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, smooth } from './world'
@@ -29,34 +30,12 @@ export function parseParts(meta: Record<string, number[]>, bin: ArrayBuffer) {
   }
   return geometries
 }
-function paint() {
-  const c = document.createElement('canvas')
-  c.width = 2048
-  c.height = 512
-  const g = c.getContext('2d')!
-  g.fillStyle = '#f3f5f7'
-  g.fillRect(0, 0, c.width, c.height)
-  g.fillStyle = '#112d52'
-  g.font = 'italic 800 215px Arial'
-  g.fillText('ALPINE', 42, 220)
-  g.fillStyle = '#ea4d15'
-  g.fillText('707', 858, 220)
-  g.fillStyle = '#122643'
-  g.font = '700 110px Arial'
-  g.fillText('F-BJTR', 1435, 220)
-  const t = new T.CanvasTexture(c)
-  t.anisotropy = 8
-  return t
-}
 // Each skin vertex follows its local frame and, near a seam, the adjacent
 // frame. The two sides of the exact cut receive identical weights until the
 // last load path fails. After that each lip moves with its own fragment.
-const layout = buildStructure()
-const byId = new Map(layout.parts.map((s) => [s.id, s]))
-const count = layout.parts.length
-function skin(id: string, g: T.BufferGeometry) {
-  const name = id.startsWith('root') ? 'hull4' : id
-  const self = byId.get(name)
+type Layout = ReturnType<typeof buildStructure>
+function skin(id: string, g: T.BufferGeometry, layout: Layout) {
+  const self = id.startsWith('root') ? layout.core : layout.parts.find((s) => s.id === id)
   const p = g.getAttribute('position')
   const weights = new T.BufferAttribute(new Float32Array(p.count * 4), 4)
   const seamDistance = new T.BufferAttribute(new Float32Array(p.count), 1)
@@ -78,10 +57,11 @@ function skin(id: string, g: T.BufferGeometry) {
       y = p.getY(i),
       z = p.getZ(i)
     for (const s of links) {
-      if (s.b.kind === 'engine') continue
+      if (s.b.kind === 'engine' && s.b.id !== 'engine') continue
       if (s.b.kind === 'wing' && self.kind !== 'wing' && !id.startsWith('root')) continue
       if (id.startsWith('root') && s.b.kind !== 'wing') continue
-      if (s.b.kind === 'tail' && self.kind === 'hull' && s.b.id !== 'fin' && z < 18) continue
+      if (s.b.kind === 'tail' && self.kind === 'hull' && s.b.id !== 'fin' && z < (self.scale < 1 ? 3.9 : 18))
+        continue
       const d = Math.abs(cut(s, x, y, z))
       if (d < distance) {
         distance = d
@@ -89,7 +69,7 @@ function skin(id: string, g: T.BufferGeometry) {
         child = s.b.index
       }
     }
-    const radius = self.kind === 'hull' && !id.startsWith('root') ? 1.6 : 1.05
+    const radius = self.kind === 'hull' && !id.startsWith('root') ? 1.6 * self.scale : 1.05 * self.scale
     weights.setXYZW(i, self.index, neighbor, 0.5 * (1 - smooth(0, radius, distance)), child)
     seamDistance.setX(i, distance)
   }
@@ -102,7 +82,7 @@ function bulkhead(seam: Seam, part: Section) {
     surfaces: number[] = []
   const wing = seam.b.kind === 'wing',
     fin = seam.b.id === 'fin',
-    hull = seam.b.kind === 'hull'
+    hull = seam.b.kind === 'hull' || seam.b.id === 'engine'
   const center = seam.center.clone(),
     dir = part === seam.a ? 1 : -1
   const normal = fin ? new T.Vector3(0, 1, 0) : hull ? new T.Vector3(0, 0, 1) : new T.Vector3(1, 0, 0)
@@ -111,14 +91,14 @@ function bulkhead(seam: Seam, part: Section) {
   const u = fin || hull ? new T.Vector3(extent.x, 0, 0) : new T.Vector3(0, 0, extent.z)
   const v = fin ? new T.Vector3(0, 0, extent.z) : new T.Vector3(0, extent.y, 0)
   const n = hull ? 32 : 16
-  const inset = center.clone().addScaledVector(normal, -0.2)
+  const inset = center.clone().addScaledVector(normal, -0.2 * part.scale)
   function ring(i: number, scale: number) {
     const a = (i / n) * Math.PI * 2
     return center
       .clone()
       .addScaledVector(u, Math.cos(a) * scale * (wing ? 1.45 : 1.38))
       .addScaledVector(v, Math.sin(a) * scale * (wing ? 0.98 : 1.32))
-      .addScaledVector(normal, -0.04 + scale * 0.095 * Math.sin(i * 2.3))
+      .addScaledVector(normal, part.scale * (-0.04 + scale * 0.095 * Math.sin(i * 2.3)))
   }
   const add = (point: T.Vector3, s: number) => {
     xyz.push(...point.toArray())
@@ -148,23 +128,58 @@ function bulkhead(seam: Seam, part: Section) {
   return geo
 }
 
-const deformation = `
+// The tapered nose bay's hinges run between its forward and aft corners.
+const noseHinges = [-1, 1].map((side) => ({
+  side,
+  hinge: new T.Vector3(0.00416 + side * 0.44323, -2.2378, -16.60033),
+  axis: new T.Vector3(side * 0.05957, -0.1113, 1.553).normalize(),
+}))
+const hingeOffset = new T.Vector3()
+export function updateNoseDoors(f: Flight, left: T.Matrix4, right: T.Matrix4) {
+  // The tyres clear the opening before the last 30% of retraction.
+  const angle = (f.wheels[0].busted ? 1 : smooth(0, 0.3, f.gear)) * 1.7
+  for (const { side, hinge, axis } of noseHinges) {
+    const matrix = side < 0 ? left : right
+    matrix.makeRotationAxis(axis, side * angle)
+    matrix.setPosition(hingeOffset.copy(hinge).applyMatrix4(matrix).negate().add(hinge))
+  }
+}
+
+const deformationFor = (count: number, model: Model) => `
+    const float unitScale = ${aircraft[model].scale.toFixed(3)};
     attribute vec4 frame;
     attribute float surface,edgeDistance;
     uniform mat4 pose[${count}];
+    uniform mat4 noseDoorL,noseDoorR;
     // Pack seam strain and scorching into the two unused position components.
     uniform vec4 dent[${count * 2}],pressure[${count * 2}];
     float failure(int id){return dent[id*2].w;}
-    uniform float flap,ailerons,pitch,rudder,flex;
+    uniform float flap,ailerons,pitch,rudder,flex,propAngle;
     mat4 skinTransform(){
       float blend=frame.z*(1.-step(.999,failure(int(frame.w))));
-      return pose[int(frame.x)]*(1.-blend)+pose[int(frame.y)]*blend;
+      mat4 skin=pose[int(frame.x)]*(1.-blend)+pose[int(frame.y)]*blend;
+      #if LIGHT_PLANE
+      if(surface==11.){
+        float c=cos(propAngle),s=sin(propAngle);
+        return skin*mat4(c,s,0.,0.,-s,c,0.,0.,0.,0.,1.,0.,-.045*s,.045*(c-1.),0.,1.);
+      }
+      #endif
+      if(surface==24.)return skin*noseDoorL;
+      if(surface==25.)return skin*noseDoorR;
+      return skin;
     }
     vec3 deform(vec3 a,mat4 skin){
       if(frame.x<0.)return a;
       int id=int(frame.x);
       float x=abs(a.x);
       float torn=failure(int(frame.w));
+      #if LIGHT_PLANE
+      if(surface==14.)a.y-=flap*max(0.,a.z-.83);
+      if(surface==15.)a.y-=sign(a.x)*ailerons*.36*max(0.,a.z-.78+.10*(x-2.6));
+      if(surface==12.)a.y-=pitch*.36*max(0.,a.z-4.78);
+      if(surface==13.)a.x+=rudder*.48*max(0.,a.z-4.76-.39*a.y);
+      if(a.y>.45 && a.z<1.2)a.y+=x*x*flex;
+      #else
       float span=max(0.,x-2.45);
       if(x>2.14 && a.z<13. && a.y>-2.1 && (surface==1.||surface==20.||surface==3.)){
         float edge=a.z-(.48*x+1.65);
@@ -174,35 +189,40 @@ const deformation = `
         if(a.z>19.&&x>1.)a.y-=pitch*.22*clamp(a.z-22.,0.,1.);
         if(a.y>3.)a.x+=rudder*.45*clamp(a.z-21.-a.y*.22,0.,1.);
       }else if(x>6.)a.y+=span*span*flex;
-      float crease=dot(a,vec3(5.1,2.8,3.7))+1.6*sin(a.z*2.+a.x);
-      float edge=1.-smoothstep(.02,.64,edgeDistance);
+      #endif
+      float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
+      float edge=1.-smoothstep(.02,.64,edgeDistance/unitScale);
       for(int i=0;i<2;i++){
         int site=id*2+i;
         if(pressure[site].w<=0.)continue;
-        vec3 delta=a-dent[site].xyz;
+        vec3 delta=(a-dent[site].xyz)/unitScale;
         vec3 axis=pressure[site].xyz;
         float crush=pressure[site].w*(1.-smoothstep(.12,3.1,length(delta)));
-        a+=axis*crush*(1.-smoothstep(.1,1.4,dot(delta,axis)))*(1.-edge*(1.-step(.999,torn)))*(1.+.22*cos(crease));
+        a+=unitScale*axis*crush*(1.-smoothstep(.1,1.4,dot(delta,axis)))*(1.-edge*(1.-step(.999,torn)))*(1.+.22*cos(crease));
       }
       if(torn>.12 && surface<30.){
         float fold=edge*torn*step(.999,torn);
-        a+=vec3(.115*cos(crease),.17*sin(crease*1.74),.14*cos(crease*.74))*fold;
+        a+=vec3(.115*cos(crease),.17*sin(crease*1.74),.14*cos(crease*.74))*fold*unitScale;
       }
       return (skin*vec4(a,1.)).xyz;
     }
 `
 
-const labels = () => paint()
-function finish(sky: T.Texture) {
+function finish(sky: T.Texture, count: number, deformation: string, light: boolean) {
   return new T.ShaderMaterial({
+    defines: { LIGHT_PLANE: +light },
     side: T.DoubleSide,
     uniforms: {
       sun: { value: sunlight },
       sky: { value: sky },
-      decal: { value: labels() },
+      propAngle: { value: 0 },
       pose: { value: Array.from({ length: count }, () => new T.Matrix4()) },
-      dent: { value: Array.from({ length: count * 2 }, () => new T.Vector4()) },
-      pressure: { value: Array.from({ length: count * 2 }, () => new T.Vector4()) },
+      noseDoorL: { value: new T.Matrix4() },
+      noseDoorR: { value: new T.Matrix4() },
+      // Parked meshes never receive a flight update. Explicitly zero W,
+      // which otherwise starts at 1 (full scorch, strain and dent depth).
+      dent: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
+      pressure: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
       flex: { value: 0 },
       flap: { value: 0 },
       ailerons: { value: 0 },
@@ -222,10 +242,10 @@ function finish(sky: T.Texture) {
           int base=int(frame.x)*2;
           for(int i=0;i<2;i++){
             float d=distance(position,dent[base+i].xyz);
-            damage=max(damage,pressure[base+i].w*(1.-smoothstep(.2,3.5,d)));
+            damage=max(damage,pressure[base+i].w*(1.-smoothstep(.2,3.5,d/unitScale)));
           }
           soot=dent[base+1].w;
-          damage=max(damage,step(.999,failure(int(frame.w)))*(1.-smoothstep(.05,.88,edgeDistance)));
+          damage=max(damage,step(.999,failure(int(frame.w)))*(1.-smoothstep(.05,.88,edgeDistance/unitScale)));
         }
         vec3 a=deform(position,skin);
         n=normalize(mat3(modelMatrix)*mat3(skin)*normal);
@@ -238,7 +258,7 @@ function finish(sky: T.Texture) {
       varying vec3 p,n,viewDir;
       varying float mat;
       uniform vec3 sun;
-      uniform sampler2D sky,decal;
+      uniform sampler2D sky;
       varying float damage,soot;
       float grain(vec3 p){
         vec3 h=fract(p*.1031);
@@ -263,64 +283,42 @@ function finish(sky: T.Texture) {
         vec3 N=normalize(n),eye=normalize(viewDir);
         if(dot(N,eye)<0.)N=-N;
         vec3 R=reflect(-eye,N);
-        vec3 navy=vec3(.045,.135,.25),orange=vec3(1.,.315,.053),white=vec3(.93,.95,.98);
-        vec3 c=vec3(.65,.68,.71);
-        float metal=.24;
+        vec3 white=vec3(.955,.965,.98);
+        vec3 c=white;
+        float metal=.085;
+        #if LIGHT_PLANE
+        if(m==10){c=vec3(.055,.108,.15);metal=.52;}
+        if(m==2)c=vec3(.18,.19,.21);
+        if(m==3){c=vec3(.59,.64,.68);metal=.52;}
+        if(m==6){c=vec3(.048,.054,.062);metal=.02;}
+        if(m==11){c=vec3(.075,.081,.09);metal=.24;}
+        if(m==14||m==15||m==12||m==13)c*=.95;
+        if(x>.72&&y>.59&&z<1.2)c*=1.-.09*line(x,.66,.004);
+        if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
+        #else
         if(x<2.14 && y>-2.2 && z<23.8){
-          c=white;metal=.085;
-          if(y<-.42)c=vec3(.65,.69,.75);
-          if(y>-.49&&y<.69)c=navy;
-          if(y>-.42&&y<-.23)c=orange;
           if(m==10||(z< -16.&&y>.52&&y<1.38&&m==16)){c=vec3(.033,.08,.12);metal=.48;}
-          if(y>.79&&y<1.73&&abs(z+10.3)<5.6 && x>1.){
-            float a=(z+15.9)/11.2;
-            c=texture2D(decal,vec2((p.x>0.?1.-a:a)*.635,.505+(y-.79)*.48)).rgb;
-          }
-          if(y>.81&&y<1.48&&abs(z-12.)<1.65&&x>1.){
-            float a=(z-10.35)/3.3;
-            c=texture2D(decal,vec2(.69+(p.x>0.?1.-a:a)*.31,.505+(y-.81)*.48)).rgb;
-          }
           c*=1.-.08*line(z,2.2,.008);
-        }
-        if(abs(y-.39)<.29&&x>1.85&&z<15.01&&z>-15.9 && abs(z+1.4)>1. && abs(z-10.6)>.65){
-            vec2 pane=vec2(mod(z+.4,.79)-.395,y-.389);
-            float glass=length(max(abs(pane)-vec2(.072,.128),0.));
-            c=mix(c,vec3(.62,.7,.77),1.-smoothstep(.092,.137,glass));
-            c=mix(c,vec3(.038,.063,.095),1.-smoothstep(.063,.09,glass));
-        }
-        if(z>10.&&y>1.85&&x<.6){
-          float s=z-.54*y;
-          c=navy;metal=.08;
-          if(s<15.14)c=orange;
-          if(s<14.42)c=white; if(y>8.5&&s<13.5)discard;
-          float u=z-19.82;
-          float peak=max(6.7-abs(u)*1.3,5.91-abs(u-1.5)*1.1);
-          if(y>4.25&&y<peak)c=white;
-          if(y>4.25&&y<peak-.92)c=navy;
-          if(y>7.98+.09*u)c=orange;
-          if(y>8.57+.07*u)c=vec3(.55,.61,.65);
         }
         if(x>2.13&&z>14.||x>2.13&&z<13.&&(m==1||m==3||m==20)){
           float sweep=z-x*.72;
-          c=vec3(.673,.705,.744);metal=.32;
+          metal=.17;
 
           if(sweep< -4.8){c=vec3(.56,.63,.68);metal=.55;}
           c*=1.-.13*line(x,2.1,.017)-.12*line(sweep,1.18,.015);
-          if(x>19.9)c=navy;
-          if(x>20.44)c=orange;
         }
         if(x>6.9&&z<8.&&(m!=1&&m!=3&&m!=20)){
           float inlet=z+(x<11.?5.19:.53);
           c=vec3(.74,.78,.83);metal=.44;
           if(inlet>.24&&inlet<3.95)c=white;
-          if(inlet>.63&&inlet<.92)c=orange;
-          if(inlet>.92&&inlet<1.52)c=navy;
           if(m==16||m==23||m==2){c=vec3(.105,.12,.15);metal=.13;}
         }
         if(y< -2.23&&x<4.4){
           c=vec3(.48,.51,.55);
           if(m==6||m==9){c=vec3(.06,.066,.072);metal=.01;}
         }
+        if(m==24||m==25)c*=.96-.28*(1.-smoothstep(.003,.009,abs(p.x-.00416)));
+        #endif
         if(m>=30){c=m==31?vec3(.064,.07,.08):m==32?vec3(.18,.20,.22):vec3(.39,.34,.28);metal=.2;}
         float direct=max(dot(N,sun),0.);
         vec3 light=mix(vec3(.43,.413,.45),vec3(.76,.85,.99),N.y*.5+.5);
@@ -339,12 +337,17 @@ function finish(sky: T.Texture) {
       }`,
   })
 }
-export function makePlane(geos: PlaneData, sky: T.Texture) {
+export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707') {
+  const layout = buildStructure(model)
+  const count = layout.parts.length
+  const deformation = deformationFor(count, model)
+  const light = model === '172'
   const group = new T.Group(),
-    mat = finish(sky),
+    mat = finish(sky, count, deformation, light),
     parts: Record<string, T.Mesh> = {}
   for (const [name, geo] of Object.entries(geos)) {
-    skin(name, geo)
+    // Instances share the rest mesh and skin weights, never damage uniforms.
+    if (!geo.hasAttribute('frame')) skin(name, geo, layout)
     const mesh = new T.Mesh(geo, mat)
     mesh.castShadow = true
     mesh.frustumCulled = false
@@ -352,7 +355,7 @@ export function makePlane(geos: PlaneData, sky: T.Texture) {
     group.add(mesh)
   }
   const caps = layout.seams.map((s) => {
-    if (s.b.kind === 'engine') return
+    if (s.b.kind === 'engine' && !light) return
     const mesh = new T.Mesh(mergeGeometries([bulkhead(s, s.a), bulkhead(s, s.b)]), mat)
     mesh.visible = false
     mesh.frustumCulled = false
@@ -360,9 +363,11 @@ export function makePlane(geos: PlaneData, sky: T.Texture) {
     return mesh
   })
   const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
+  depth.customProgramCacheKey = () => model
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, mat.uniforms)
     shader.vertexShader =
+      `#define LIGHT_PLANE ${+light}\n` +
       deformation +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -371,9 +376,9 @@ export function makePlane(geos: PlaneData, sky: T.Texture) {
   }
   for (const mesh of Object.values(parts)) mesh.customDepthMaterial = depth
   const legs = ['N', 'L', 'R'].map((id, i) => {
-    const pivot = new T.Group(),
-      x = i === 0 ? 0 : i === 1 ? -3.43 : 3.43
-    const joint = new T.Vector3(x, -1.4, i ? 1.65 : -15.82)
+    const pivot = new T.Group()
+    const { x, z } = aircraft[model].wheels[i]
+    const joint = light ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z) : new T.Vector3(x, -1.4, z)
     group.add(pivot)
     const strut = parts['gear' + id]
     pivot.add(strut)
@@ -382,7 +387,9 @@ export function makePlane(geos: PlaneData, sky: T.Texture) {
       const mesh = parts['gear' + id + 'tyre' + s]
       if (!mesh) return []
       const axle = new T.Group(),
-        center = new T.Vector3(x, i ? -3.205 : -3.365, i ? (j ? 2.375 : 0.937) : -15.82)
+        center = light
+          ? new T.Vector3(x, i ? -1.043 : -1.083, z)
+          : new T.Vector3(x, i ? -3.205 : -3.365, i ? (j ? 2.375 : 0.937) : -15.82)
       axle.position.copy(center).sub(joint)
       axle.add(mesh)
       mesh.position.copy(center).negate()
@@ -395,7 +402,8 @@ export function makePlane(geos: PlaneData, sky: T.Texture) {
     group.position.copy(f.p)
     group.quaternion.copy(f.q)
     const u = mat.uniforms
-    u.flap.value = f.flaps / 65
+    u.propAngle.value = f.propAngle
+    u.flap.value = f.flaps / (light ? 49 : 65)
     u.ailerons.value = f.rollInput
     u.pitch.value = f.pitchInput
     u.rudder.value = f.yawInput
@@ -425,23 +433,39 @@ export function makePlane(geos: PlaneData, sky: T.Texture) {
     caps.forEach((m, i) => {
       if (m) m.visible = f.frame.rig.seams[i].broken
     })
+    if (!light) updateNoseDoors(f, u.noseDoorL.value, u.noseDoorR.value)
     legs.forEach(({ pivot, tyres, joint }, i) => {
       const w = f.wheels[i],
         retract = w.busted ? 0 : 1 - f.gear
       pivot.visible = retract < 0.97
       pivot.position.copy(joint)
-      pivot.position.y += w.stroke + retract * 0.86 + w.fold * 0.23
+      pivot.position.y += w.stroke + retract * 0.86 + w.fold * (light ? 0.05 : 0.23)
       pivot.rotation.set(
         w.busted ? -1.47 * w.fold : i ? 0 : -1.57 * retract,
         i ? 0 : -f.steer,
         w.busted ? w.skew * w.fold : i ? (i === 1 ? 1 : -1) * 1.53 * retract : 0,
       )
-      const mount = i ? f.frame.rig.wings[i - 1][0] : f.frame.rig.hull[1]
+      // Keep the axle inside the bay as the nose strut folds aft.
+      if (!i && !w.busted) pivot.position.z += 1.75 * Math.sin(pivot.rotation.x)
+      const mount = f.frame.rig.gear[i]
       const m = u.pose.value[mount.index]
       pivot.position.applyMatrix4(m)
       pivot.quaternion.premultiply(new T.Quaternion().setFromRotationMatrix(m))
       for (const a of tyres) a.rotation.x = -w.angle
     })
   }
-  return { group, update }
+  // One draw per parked aircraft. Reuse the exact cut meshes and finish,
+  // with independent uniforms so flying, retracting and crashing stay local.
+  function parkedMesh() {
+    const material = finish(sky, count, deformation, light)
+    if (!light) {
+      const parked = new Flight(model)
+      parked.gear = 1
+      updateNoseDoors(parked, material.uniforms.noseDoorL.value, material.uniforms.noseDoorR.value)
+    }
+    const mesh = new T.Mesh(mergeGeometries(Object.values(geos)), material)
+    mesh.castShadow = true
+    return mesh
+  }
+  return { group, update, parkedMesh }
 }

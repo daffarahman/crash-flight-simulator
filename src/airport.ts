@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { B, J, Field, rad, height } from './world'
-import { obstacles } from './flight'
+import { Flight, obstacles } from './flight'
+import { aircraft, type Model } from './aircraft'
+import { makePlane, type PlaneData } from './plane'
 
 function surface(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -89,55 +91,48 @@ function facade() {
     c.fillRect(0, 224, 512, 32)
   })
 }
-function apronJet(target: T.Group, f: Field, d: number, r: number, yaw: number, scale: number) {
-  const p = f.at(d, r, 0.23),
-    rot = -f.course * rad + yaw,
-    parts: T.BufferGeometry[] = []
-  function add(g: T.BufferGeometry, color: number, x: number, y: number, z: number) {
-    const rgb = new T.Color(color),
-      attr = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
-    for (let j = 0; j < attr.count; j++) attr.setXYZ(j, rgb.r, rgb.g, rgb.b)
-    g.setAttribute('color', attr)
-    parts.push(g.translate(x, y, z))
-  }
-  const box = (w: number, h: number, l: number, c: number, x: number, y: number, z: number, a = 0) =>
-    add(new T.BoxGeometry(w, h, l).rotateY(a), c, x, y, z)
-  const stripe = yaw > 0 ? 0x14375e : 0xb93927
-  add(new T.SphereGeometry(1, 18, 12).scale(1.03, 1.08, 8.9), 0xf5f3eb, 0, 1.7, 0)
-  add(new T.SphereGeometry(1, 16, 8).scale(0.78, 0.42, 2.05), 0x223245, 0, 1.99, -6.08)
-  for (const sign of [-1, 1]) {
-    box(8, 0.19, 1.88, 0xd5dadd, sign * 4, 1.39, 1, -sign * 0.26)
-    box(3.43, 0.15, 1.28, 0xe1e6e8, sign * 1.63, 3.55, 7, -sign * 0.22)
-    box(0.27, 0.74, 0.36, 0x24262b, 1.1 * sign, 0.39, 0.5)
-    for (let i = 0; i < 8; i++)
-      box(
-        0.09,
-        0.31,
-        0.38,
-        0x172536,
-        sign * Math.sqrt(1 - ((i * 0.82 - 3.6) / 8.9) ** 2),
-        1.93,
-        i * 0.82 - 3.6,
-      )
-    add(new T.CylinderGeometry(0.59, 0.64, 2.44, 12).rotateX(Math.PI / 2), stripe, sign * 1.37, 2, 4.5)
-  }
-  box(0.2, 2.5, 2, stripe, 0, 2.85, 6.8)
-  box(0.25, 0.93, 0.43, 0x262728, 0, 0.48, -5.6)
-  const mesh = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true }))
-  mesh.rotation.y = rot
-  mesh.position.copy(p)
-  mesh.scale.setScalar(scale)
-  mesh.castShadow = true
-  target.add(mesh)
-  parts.forEach((g) => g.dispose())
-  obstacles.push({
-    p: p.clone().add(new T.Vector3(0, scale * 1.5, 0)),
-    yaw: rot,
-    size: new T.Vector3(2, 1.6, 7).multiplyScalar(scale),
-  })
-}
-export function airports() {
+export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, PlaneData>, sky: T.Texture) {
   const group = new T.Group()
+  const traffic: Flight[] = []
+  const spots: { lod: T.LOD; yaw: number; plane?: ReturnType<typeof makePlane> }[] = []
+
+  function park(target: T.Group, model: Model, f: Field, d: number, r: number, angle: number) {
+    const mesh = parked[model].clone()
+    const yaw = -f.course * rad + angle
+    mesh.rotation.y = yaw
+    const lod = new T.LOD()
+    lod.position.copy(f.at(d, r, -aircraft[model].wheels[1].y + (f.alpine ? 0.11 : 0.09)))
+    lod.addLevel(mesh, 0)
+    lod.addLevel(new T.Object3D(), model === '172' ? 1400 : 3100)
+    target.add(lod)
+    spots.push({ lod, yaw })
+    traffic.push(Flight.parkedAt(model, lod.position, yaw))
+  }
+
+  function reset() {
+    spots.forEach(({ lod, yaw, plane }, i) => {
+      if (!traffic[i].frame.active) return
+      traffic[i] = Flight.parkedAt(traffic[i].model, lod.position, yaw)
+      lod.visible = true
+      if (plane) plane.group.visible = false
+    })
+  }
+
+  function update() {
+    spots.forEach((spot, i) => {
+      const f = traffic[i]
+      if (!f.frame.active) return
+      // Keep the one-draw static version until contact. Reuse this aircraft's
+      // independent deformable renderer on subsequent flights.
+      if (!spot.plane) {
+        spot.plane = makePlane(geos[f.model], sky, f.model)
+        group.add(spot.plane.group)
+      }
+      spot.lod.visible = false
+      spot.plane.group.visible = true
+      spot.plane.update(f)
+    })
+  }
   obstacles.length = 0
   const wall = new T.MeshStandardMaterial({ map: facade() })
   const roof = new T.MeshStandardMaterial({ color: 0x606267 })
@@ -211,8 +206,8 @@ export function airports() {
       terminal(491, 76, 16, 37, 6)
       tower(452, -68)
       for (const sign of [-1, 1]) {
-        apronJet(zone, f, 475, sign * 42, sign * 0.75, 0.73)
-        apronJet(zone, f, 510, sign * 45, -sign * 0.85, 0.65)
+        park(zone, '172', f, 475, sign * 42, sign * 0.75)
+        park(zone, '172', f, 510, sign * 45, -sign * 0.85)
       }
       for (let j = 0; j < 5; j++) {
         const d = 415 - j * 45,
@@ -231,7 +226,8 @@ export function airports() {
       for (let j = 0; j < 9; j++) {
         const d = 480 + j * 78
         block(d, -223, 139, 0.025, 0.52, paint, 0.101)
-        if (j % 3 !== 2) apronJet(zone, f, d, -258, j % 2 ? 1.5 : 1.07, j % 2 ? 1.62 : 1.14)
+        if (j % 3 === 0) park(zone, '707', f, d, -258, -1.5)
+        if (j % 3 === 1) park(zone, '172', f, d, -258, -1.07)
       }
       terminal(848, -326, 42, 227, 11)
       for (let i = 0; i < 4; i++) terminal(491 + i * 63, -325, 37, 57, 13)
@@ -239,5 +235,5 @@ export function airports() {
       for (let i = 0; i < 5; i++) terminal(1190 + i * 89, -259, 45, 61, 12)
     }
   }
-  return group
+  return { group, traffic, reset, update }
 }

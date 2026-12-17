@@ -14,7 +14,10 @@ function build() {
   const scene = new T.Group(),
     fx = particles()
   scene.add(fx.mesh, fx.flash)
-  const plane = makePlane(sim.geos, sim.images.sky),
+  const planes = {
+      '707': makePlane(sim.geos['707'], sim.images.sky, '707'),
+      '172': makePlane(sim.geos['172'], sim.images.sky, '172'),
+    },
     lakes = water(sim.images.sky),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
@@ -26,7 +29,23 @@ function build() {
   sun.shadow.bias = -0.00025
   sun.shadow.normalBias = 0.08
   const forest = woods(sim.images)
-  scene.add(sky, terrain.group, lakes.group, forest, plane.group, airports(), ambient, sun, sun.target)
+  const fields = airports(
+    { '707': planes['707'].parkedMesh(), '172': planes['172'].parkedMesh() },
+    sim.geos,
+    sim.images.sky,
+  )
+  scene.add(
+    sky,
+    terrain.group,
+    lakes.group,
+    forest,
+    planes['707'].group,
+    planes['172'].group,
+    fields.group,
+    ambient,
+    sun,
+    sun.target,
+  )
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
   let accumulator = 0,
@@ -35,10 +54,20 @@ function build() {
     first = true
   function tick(camera: T.PerspectiveCamera, delta: number) {
     const f = sim.f
+    const scale = f.spec.scale
+    const fresh = lastId !== sim.resetId
+    if (fresh) {
+      lastId = sim.resetId
+      fly.set(0, 0, 0)
+      accumulator = 0
+      fields.reset()
+      planes['707'].group.visible = f.model === '707'
+      planes['172'].group.visible = f.model === '172'
+    }
     if (sim.flying) {
       accumulator += Math.min(0.16, delta)
       while (accumulator >= stepTime) {
-        f.step()
+        f.step(stepTime, fields.traffic)
         accumulator -= stepTime
         if (f.limit) {
           sim.running = false
@@ -47,15 +76,11 @@ function build() {
         }
       }
     }
-    plane.update(f)
+    planes[f.model].update(f)
+    fields.update()
     forest.visible = sim.quality >= 1
     sun.castShadow = f.agl < 95
     terrain.update(f.p)
-    const fresh = lastId !== sim.resetId
-    if (fresh) {
-      lastId = sim.resetId
-      fly.set(0, 0, 0)
-    }
     if (sim.align > 0 && sim.flying) {
       sim.align = Math.max(0, sim.align - delta * 0.65)
       const t = sim.align * sim.align * (3 - 2 * sim.align)
@@ -67,29 +92,36 @@ function build() {
     // Hold the original viewing direction as the wreck rolls underneath.
     const yaw = -(f.frame.headingAtImpact ?? f.hdg) * rad + sim.angle
     const high = sim.elevation + spread * 0.21
+    const portrait = camera.aspect <= 1.08
+    const previewCessna = sim.menu && f.model === '172'
+    const menuZoom = previewCessna ? 0.98 : 1
     const distance =
+      scale *
       (sim.view === 0 ? 68 - sim.align * 7 : 61) *
       sim.zoom *
       (1 + spread * 0.38) *
-      Math.max(1, 1.64 / camera.aspect)
+      (sim.menu
+        ? menuZoom * Math.max(0.81, (portrait ? 1.15 : 1.66) / camera.aspect)
+        : Math.max(1, 1.64 / camera.aspect))
     const offset = new T.Vector3(
       Math.sin(yaw) * Math.cos(high),
       Math.sin(high),
       Math.cos(yaw) * Math.cos(high),
     ).multiplyScalar(distance)
     const target = f.p.clone()
-    target.y += 1.05 + (f.crashed ? 1.25 : 0)
-    if (sim.view === 1 || sim.align > 0) {
-      target.x -= Math.cos(yaw) * 4.6 * Math.sin(sim.angle * 2)
-      target.z += Math.sin(yaw) * 4.6 * Math.sin(sim.angle * 2)
+    target.y += scale * (1.05 + (f.crashed ? 1.25 : 0))
+    if (!previewCessna && (sim.view === 1 || sim.align > 0)) {
+      target.x -= Math.cos(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
+      target.z += Math.sin(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
     }
     if (sim.view === 2) {
-      camera.position.copy(f.at(new T.Vector3(2.37, 1, -5.1)))
-      target.copy(f.at(new T.Vector3(18, -0.38, 3.1)))
+      const light = f.model === '172'
+      camera.position.copy(f.at(light ? new T.Vector3(0.61, 0.32, -0.32) : new T.Vector3(2.37, 1, -5.1)))
+      target.copy(f.at(light ? new T.Vector3(4.2, 0.65, 0.43) : new T.Vector3(18, -0.38, 3.1)))
     } else if (sim.view === 3) {
-      if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750) {
-        fly.copy(f.at(new T.Vector3(66, 5, -315)))
-        fly.y = Math.max(fly.y, height(fly.x, fly.z) + 6)
+      if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
+        fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))
+        fly.y = Math.max(fly.y, height(fly.x, fly.z) + 6 * scale)
       }
       camera.position.copy(fly)
     } else {
@@ -98,13 +130,24 @@ function build() {
         offset.y -= (1 - sim.align) * clamp(f.pitch * rad, -0.23, 0.12) * distance * 0.72
       camera.position.copy(target).add(offset)
     }
-    camera.position.y = Math.max(height(camera.position.x, camera.position.z) + 1.7, camera.position.y)
+    camera.position.y = Math.max(
+      height(camera.position.x, camera.position.z) + 1.7 * scale,
+      camera.position.y,
+    )
     camera.fov =
       sim.view === 3
-        ? clamp(2600 / (sim.zoom * camera.position.distanceTo(target)), 12, 52)
+        ? clamp((2600 * scale) / (sim.zoom * camera.position.distanceTo(target)), 12, 52)
         : sim.view === 2
           ? 64
           : 42
+    // Shift the optical centre so the aircraft stays clear of the menu
+    // without rotating or distorting the horizon.
+    camera.clearViewOffset()
+    if (sim.menu) {
+      const width = camera.aspect * 1000
+      const center = (portrait ? 0 : 0.178) + (previewCessna ? 0.066 : 0)
+      camera.setViewOffset(width, 1000, -width * center, portrait ? 225 : 0, width, 1000)
+    }
     camera.updateProjectionMatrix()
     if (sim.shake && f.impact > 1)
       target.addScaledVector(

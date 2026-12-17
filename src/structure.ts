@@ -1,13 +1,10 @@
 import { Vector3 as V, Quaternion } from 'three'
 import cuts from './cuts.json'
+import lightCuts from './172-cuts.json'
+import { aircraft, type Model } from './aircraft.ts'
 import { clamp } from './world.ts'
 
-export const engines = [
-  new V(-14.57, -1.22, 2.7),
-  new V(-8.57, -1.77, -1.91),
-  new V(8.57, -1.77, -1.91),
-  new V(14.57, -1.22, 2.7),
-]
+const engines = aircraft['707'].engines
 export const mounts = ['engineL2', 'engineL1', 'engineR1', 'engineR2']
 export const spanWeights = [0.32, 0.25, 0.17, 0.13, 0.08, 0.05]
 export const obstacles: { p: V; size: V; yaw: number }[] = []
@@ -38,6 +35,7 @@ export class Section {
     public center: V,
     public mass: number,
     gyration: number,
+    public scale = 1,
   ) {
     this.invMass = 1 / mass
     // Isotropic estimate about the section centroid. The much larger lever
@@ -53,7 +51,7 @@ export class Section {
     const local = inverse.copy(this.q).invert()
     const point = tmp.copy(arm).applyQuaternion(local)
     const dent =
-      this.dents.find((d) => d.depth > 0 && d.at.distanceToSquared(point) < 2.8) ??
+      this.dents.find((d) => d.depth > 0 && d.at.distanceToSquared(point) < 2.8 * this.scale ** 2) ??
       this.dents.find((d) => !d.depth)
     if (!dent) return
     if (!dent.depth) {
@@ -162,11 +160,12 @@ export class Seam {
 
 // Shape and mass distribution in the original aircraft reference frame.
 // Cutting planes in cuts.json also drive scripts/plane.py.
-export function buildStructure() {
+function builder(model: Model) {
   const parts: Section[] = [],
     seams: Seam[] = []
   function part(...args: ConstructorParameters<typeof Section>) {
     const s = new Section(...args)
+    s.scale = aircraft[model].scale
     s.index = parts.length
     parts.push(s)
     return s
@@ -174,6 +173,28 @@ export function buildStructure() {
   function connect(...args: ConstructorParameters<typeof Seam>) {
     seams.push(new Seam(...args))
   }
+  function finish(
+    hull: Section[],
+    core: Section,
+    wings: Section[][],
+    fin: Section,
+    nacelles: Section[],
+    gear: Section[],
+  ) {
+    const ratio = aircraft[model].mass / parts.reduce((m, s) => m + s.mass, 0)
+    for (const s of parts) {
+      s.mass *= ratio
+      s.invMass /= ratio
+      s.invI /= ratio
+    }
+    return { parts, seams, core, hull, wings, fin, nacelles, gear }
+  }
+  return { part, connect, finish }
+}
+
+export function buildStructure(model: Model = '707') {
+  if (model === '172') return buildCessna()
+  const { part, connect, finish } = builder(model)
   const hull: Section[] = []
   const f = cuts.fuselage
   for (let i = 0; i < 9; i++) {
@@ -278,12 +299,90 @@ export function buildStructure() {
       0.45,
     )
   })
-  // Match the flying mass exactly, retaining relative section masses.
-  const ratio = 85000 / parts.reduce((m, s) => m + s.mass, 0)
-  for (const s of parts) {
-    s.mass *= ratio
-    s.invMass /= ratio
-    s.invI /= ratio
+  return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
+}
+
+// The Cessna's engine sits ahead of the firewall. The main gear loads the
+// cabin floor, and the high wing attaches to the roof instead of the belly.
+function buildCessna() {
+  const { part, connect, finish } = builder('172')
+  const f = lightCuts.fuselage
+  // Match the longitudinal CG of the intact flight model. The empty tail
+  // cone must not tip the cabin behind its main axle on solver handoff.
+  const hull = [164, 309, 80, 28, 17, 10].map((mass, i) => {
+    const y = [0, 0, -0.06, -0.12, -0.12, -0.06][i]
+    const r = [0.53, 0.55, 0.47, 0.38, 0.26, 0.16][i]
+    const s = part(
+      'hull' + i,
+      'hull',
+      new V(0, y, i === 1 ? 0 : (f[i] + f[i + 1]) / 2),
+      mass,
+      i < 3 ? 0.49 : 0.45,
+    )
+    for (const t of [0.15, 0.5, 0.85]) {
+      const z = f[i] + (f[i + 1] - f[i]) * t
+      s.probe(0, y, z, r)
+      if (i < 3) s.probe(0, y - 0.26, z, r * 0.84)
+    }
+    return s
+  })
+  const core = hull[1]
+  for (let i = 1; i < hull.length; i++) {
+    const r = [0, 0.42, 0.39, 0.32, 0.23, 0.15][i]
+    connect(
+      i === 1 ? core : hull[i - 1],
+      i === 1 ? hull[0] : hull[i],
+      new V(0, hull[i].center.y, f[i]),
+      new V(r, 0, 0),
+      new V(0, r, 0),
+      [0, 145, 125, 76, 44, 28][i] * 1000,
+      i < 3 ? 0.23 : 0.16,
+    )
   }
-  return { parts, seams, core, hull, wings, fin, nacelles }
+  const engine = part('engine', 'engine', aircraft['172'].engines[0].clone(), 188, 0.46)
+  for (const z of [-1.84, -1.45]) engine.probe(0, -0.15, z, 0.44)
+  engine.probe(0, -0.04, -2.29, 0.16)
+  connect(hull[0], engine, new V(0, -0.1, f[0]), new V(0.35, 0, 0), new V(0, 0.32, 0), 92000, 0.2)
+  const tail = hull.at(-1)!
+  const fin = part('fin', 'tail', new V(0, 0.86, 5.1), 8, 0.52)
+  for (const y of [0.48, 0.93, 1.34])
+    for (const z of [4.06 + y * 0.65, 5.19 + y * 0.32]) fin.probe(0, y, z, 0.1)
+  connect(tail, fin, new V(0, lightCuts.fin, 4.66), new V(0, 0, 0.55), new V(0.05, 0, 0), 9500, 0.11)
+  const wings = [-1, 1].map((dir) => {
+    const side = dir < 0 ? 'L' : 'R'
+    const stab = part('stab' + side, 'tail', new V(dir, 0.015, 4.64), 6, 0.47)
+    for (const x of [0.52, 1.12, 1.6]) for (const z of [4.21, 4.98]) stab.probe(x * dir, 0.02, z, 0.08)
+    connect(
+      tail,
+      stab,
+      new V(dir * lightCuts.stabilizer, 0.02, 4.61),
+      new V(0, 0, 0.43),
+      new V(0, 0.055, 0),
+      9000,
+      0.11,
+    )
+    const wing: Section[] = []
+    const station = (x: number) => new V(dir * x, 0.63 + 0.039 * x, 0.34 - 0.06 * Math.max(0, x - 2.5))
+    for (let i = 0; i < 6; i++) {
+      const a = lightCuts.wing[i],
+        b = lightCuts.wing[i + 1]
+      const s = part('wing' + side + i, 'wing', station((a + b) / 2), [39, 32, 21, 16, 11, 7][i], 0.48)
+      for (const d of [a + 0.05, b - 0.05]) {
+        const { x, y, z } = station(d)
+        for (const edge of [-1, 0, 1]) s.probe(x, y, z + edge * (d < 3 ? 0.64 : 0.51), 0.105)
+      }
+      connect(
+        wing.at(-1) ?? core,
+        s,
+        station(a),
+        new V(0, 0, 0.54 - 0.025 * a),
+        new V(0, 0.095, 0),
+        [115, 84, 43, 27, 15, 8][i] * 1000,
+        0.205 - i * 0.022,
+      )
+      wing.push(s)
+    }
+    return wing
+  })
+  return finish(hull, core, wings, fin, [engine], [engine, core, core])
 }

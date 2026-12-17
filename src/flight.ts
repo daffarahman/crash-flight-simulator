@@ -1,5 +1,5 @@
-import { Airframe } from './crash.ts'
-import { engines } from './structure.ts'
+import { Airframe, type Motion } from './crash.ts'
+import { aircraft, type Model } from './aircraft.ts'
 export { obstacles } from './structure.ts'
 import { Quaternion, Vector3 as V, Euler } from 'three'
 import {
@@ -16,24 +16,21 @@ import {
   waterAt,
 } from './world.ts'
 
-const gravity = 9.81,
-  mass = 85000,
-  area = 283,
-  inertia = new V(9.4e6, 14e6, 5.1e6)
+const gravity = 9.81
 export const stepTime = 1 / 120
 export const scenarios = [
   { title: 'Alpine flight', description: 'Above the Courchevel valley', code: 'LFLJ' },
   { title: 'Runway 36', description: 'Chambéry · Ready for takeoff', code: 'LFLB' },
   { title: 'Final approach', description: 'Chambéry · Runway 18', code: 'LFLB' },
-  { title: 'Mountain approach', description: 'Courchevel · Short, steep runway 22', code: 'LFLJ' },
-  { title: 'Water landing', description: 'Lac du Bourget · Gear up', code: 'LFLB' },
+  { title: 'Mountain approach', description: 'Courchevel · Runway 22', code: 'LFLJ' },
+  { title: 'Water landing', description: 'Lac du Bourget', code: 'LFLB' },
 ]
-const wheels = [new V(0, -3.768, -15.82), new V(-3.43, -3.768, 1.65), new V(3.43, -3.768, 1.65)]
 export type Effect = {
   p: V
   v: V
   kind: 'burst' | 'smoke' | 'sparks' | 'rubber' | 'dust' | 'spray'
   power: number
+  scale: number
 }
 const axis = new V()
 const rotate = (q: Quaternion, w: V, t: number) => {
@@ -43,6 +40,16 @@ const rotate = (q: Quaternion, w: V, t: number) => {
 }
 
 export class Flight {
+  frame: Airframe
+  health: number[]
+  constructor(public model: Model = '707') {
+    this.frame = new Airframe(model)
+    this.health = this.spec.engines.map(() => 1)
+    if (this.spec.fixedGear) this.gear = this.gearTarget = 1
+  }
+  get spec() {
+    return aircraft[this.model]
+  }
   p = new V()
   v = new V()
   q = new Quaternion()
@@ -54,6 +61,7 @@ export class Flight {
   flapTarget = 0
   throttle = 0.46
   power = 0.46
+  propAngle = 0
   trim = 0
   brake = false
   spoiler = false
@@ -61,18 +69,24 @@ export class Flight {
   rollInput = 0
   pitchInput = 0
   yawInput = 0
-  wheels = wheels.map(() => ({ spin: 0, angle: 0, stroke: 0, busted: false, fold: 0, skew: 0 }))
-  frame = new Airframe()
+  wheels = Array.from({ length: 3 }, () => ({
+    spin: 0,
+    angle: 0,
+    stroke: 0,
+    busted: false,
+    fold: 0,
+    skew: 0,
+  }))
   get debris() {
     return this.frame.separated
   }
-  health = [1, 1, 1, 1]
   integrity = 1
   crashed = false
 
   effects: Effect[] = []
   impact = 0
   grounded = false
+  parked = false
   stall = false
   load = 1
   aoa = 0
@@ -91,8 +105,20 @@ export class Flight {
   lastTouch = -100
   limit = false
   airTime = 0
-  reset(scenario: number) {
-    Object.assign(this, new Flight())
+  static parkedAt(model: Model, position: V, yaw: number) {
+    const f = new Flight(model)
+    f.p.copy(position)
+    f.q.setFromAxisAngle(new V(0, 1, 0), yaw)
+    f.gear = f.gearTarget = 1
+    f.throttle = f.power = 0
+    f.brake = f.grounded = f.parked = true
+    f.frame.align(f)
+    f.frame.resting = true
+    return f
+  }
+  reset(scenario: number, model = this.model) {
+    Object.assign(this, new Flight(model))
+    const light = model === '172'
     this.scenario = scenario
     let course = 0,
       pitch = 0,
@@ -101,26 +127,27 @@ export class Flight {
     if (scenario === 0) {
       this.p.copy(J.at(-5900, 1000, 1350))
       course = 241
-      pitch = 3.65
-      speed = 118
-      this.trim = 1.42
-      this.throttle = 0.285
+      pitch = light ? 3.58 : 3.65
+      speed = light ? 56 : 118
+      this.trim = light ? 1.33 : 1.42
+      this.throttle = light ? 0.75 : 0.285
     } else if (scenario === 4) {
       this.p.copy(B.at(-7500))
       this.p.y = height(this.p.x, this.p.z) + 21
       course = B.course
-      pitch = 3.2
-      speed = 69
+      pitch = light ? 2.7 : 3.2
+      speed = light ? 31 : 69
       descent = -2
-      this.flaps = this.flapTarget = 40
-      this.trim = 2.65
-      this.throttle = 0.27
+      this.flaps = this.flapTarget = this.spec.maxFlaps
+      this.trim = light ? 4.15 : 2.65
+      this.throttle = light ? 0.2 : 0.27
     } else {
       this.gear = this.gearTarget = 1
       if (scenario === 1) {
-        this.p.copy(B.at(1955, 0, 3.56))
+        this.p.copy(B.at(1955, 0, this.spec.clearance))
         course = B.course + 180
-        this.flaps = this.flapTarget = 20
+        this.flaps = this.flapTarget = light ? 10 : 20
+        if (light) this.trim = 1.35
         this.throttle = 0
         this.brake = true
         this.grounded = true
@@ -129,12 +156,12 @@ export class Flight {
         const dist = f === B ? 2700 : 2350
         this.p.copy(f.at(-dist, 0, dist * 0.0524 + 17))
         course = f.course
-        this.flaps = this.flapTarget = 40
-        pitch = 0.65
-        speed = f === B ? 73 : 80
+        this.flaps = this.flapTarget = this.spec.maxFlaps
+        pitch = light ? 2.7 : 0.65
+        speed = light ? (f === B ? 32 : 35) : f === B ? 73 : 80
         descent = -speed * 0.0524
-        this.trim = 1.52
-        this.throttle = f === B ? 0.215 : 0.255
+        this.trim = light ? 3.45 : 1.52
+        this.throttle = light ? (f === B ? 0.255 : 0.32) : f === B ? 0.215 : 0.255
       }
     }
     this.power = this.throttle
@@ -156,6 +183,7 @@ export class Flight {
     this.reportTime = this.elapsed + time
   }
   toggleGear() {
+    if (this.spec.fixedGear) return this.message('Fixed landing gear')
     if (this.grounded) {
       this.message('Weight on wheels')
       return
@@ -163,15 +191,34 @@ export class Flight {
     this.gearTarget = 1 - this.gearTarget
   }
   lever(dir: number) {
-    this.flapTarget = clamp(this.flapTarget + 10 * dir, 0, 40)
+    this.flapTarget = clamp(this.flapTarget + 10 * dir, 0, this.spec.maxFlaps)
   }
   at(local: V) {
     return local.clone().applyQuaternion(this.q).add(this.p)
   }
   fx(p: V, kind: Effect['kind'], power = 1, v = new V()) {
-    if (this.effects.length < 180) this.effects.push({ p: p.clone(), v, kind, power })
+    if (this.effects.length < 180) this.effects.push({ p: p.clone(), v, kind, power, scale: this.spec.scale })
   }
-  step(dt = stepTime) {
+  step(dt = stepTime, traffic: readonly Flight[] = []) {
+    const flights = [this, ...traffic]
+    const hits = Airframe.strikes(flights, dt / 2)
+    const motions: Motion[] = []
+    for (const f of flights) {
+      if (f.parked && !f.frame.active) continue
+      const motion = f.prepare(dt)
+      if (motion) motions.push(motion)
+    }
+    if (motions.length) Airframe.advance(motions, hits, dt)
+    for (const f of traffic) {
+      if (!f.effects.length) continue
+      this.effects.push(...f.effects)
+      f.effects.length = 0
+    }
+  }
+  private prepare(dt: number): Motion | undefined {
+    const { mass, area, inertia, engines, wheels, scale, controlPressure } = this.spec
+    const light = this.model === '172'
+    const massScale = mass / aircraft['707'].mass
     this.elapsed += dt
     this.read()
     if (this.frame.resting) {
@@ -199,7 +246,9 @@ export class Flight {
       this.pitchInput = approach(this.pitchInput, down('ArrowDown') - down('ArrowUp'), 3.5)
       this.yawInput = approach(this.yawInput, down('KeyE') - down('KeyQ'), 3)
     }
-    this.power = approach(this.power, this.reverse ? 0.8 : this.throttle, 0.23)
+    this.power = approach(this.power, this.reverse ? 0.8 : this.throttle, light ? 0.85 : 0.23)
+    if (light && !this.parked)
+      this.propAngle = (this.propAngle + (58 + this.power * 194) * this.health[0] * dt) % (Math.PI * 2)
     this.flaps = approach(this.flaps, this.flapTarget, 5)
     this.gear = approach(this.gear, this.gearTarget, 0.18)
     const inv = this.q.clone().invert(),
@@ -211,7 +260,7 @@ export class Flight {
     const alpha = Math.atan2(-air.y, Math.max(1, -air.z)) / rad
     const slip = Math.asin(clamp(air.x / Math.max(speed, 1), -1, 1))
     this.aoa = alpha
-    const flap = this.flaps / 40
+    const flap = this.flaps / this.spec.maxFlaps
     const stall = smooth(14 - flap, 24, Math.abs(alpha))
     this.stall = stall > 0.14 && !this.grounded && this.agl > 6
     const fwd = clamp(-air.z / Math.max(1, speed))
@@ -223,7 +272,7 @@ export class Flight {
     const cd =
       0.022 +
       0.049 * cl * cl +
-      0.018 * this.gear +
+      (light ? 0.012 : 0.018) * this.gear +
       0.035 * flap ** 2 +
       0.43 * stall +
       0.24 * slip * slip +
@@ -234,7 +283,8 @@ export class Flight {
     this.load = lift / (mass * gravity)
     const overload = [0, 0]
     for (let side = 0; side < 2; side++) {
-      const localLoad = this.load + ((side === 0 ? 1 : -1) * this.rollInput * pressure) / 8200
+      const localLoad =
+        this.load + ((side === 0 ? 1 : -1) * this.rollInput * pressure) / (light ? 1480 : 8200)
       this.fatigue[side] = clamp(
         this.fatigue[side] + Math.max(localLoad - 3.4, -localLoad - 1.95, -0.12) * dt,
       )
@@ -250,20 +300,19 @@ export class Flight {
     force.addScaledVector(new V(0, -air.z, air.y).normalize(), lift)
     force.x -= qS * slip * 0.85
     const torque = new V()
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < engines.length; i++) {
       const thrust =
         (this.reverse ? -0.44 : 1) *
         this.power *
-        81000 *
+        (light ? Math.min(3100, 135000 / (speed + 16)) : 81000) *
         this.health[i] *
         (rho / 1.225) *
-        clamp(1 - speed * 0.0013, 0.5, 1)
+        (light ? 1 : clamp(1 - speed * 0.0013, 0.5, 1))
       force.z -= thrust
       torque.y += engines[i].x * thrust
     }
     force.applyQuaternion(this.q)
-    force.y -= mass * gravity
-    const authority = clamp(pressure / 3600, 0, 1.6),
+    const authority = clamp(pressure / controlPressure, 0, 1.6),
       running = this.crashed ? 0 : 1
     const target = 2.25 + this.trim + this.pitchInput * 10
     const rollLoss = loss[0] - loss[1]
@@ -271,6 +320,10 @@ export class Flight {
       inertia.x *
       authority *
       (running * clamp((target - alpha) * 0.032 - stall * 0.32, -0.65, 0.65) - this.w.x * 1.9)
+    // Propwash over the elevator helps unload the nose wheel at rotation.
+    if (light && this.grounded)
+      torque.x +=
+        running * this.power * smooth(35, 56, this.ias) * this.pitchInput * 1950 * (1 - smooth(2, 8, alpha))
     torque.z +=
       inertia.z *
       authority *
@@ -289,10 +342,13 @@ export class Flight {
       torque.add(p.clone().cross(f.clone().applyQuaternion(inv)))
     }
     this.steer = this.yawInput * clamp(9 / (speed + 6), 0.08, 0.52)
+    // Both Cessna main struts load the same cabin section. Sample them at
+    // the same velocity before either impulse can roll the cabin.
+    const suspension: { i: number; arm: V; impulse: V }[] = []
     for (let i = 0; i < 3; i++) {
       const wheel = this.wheels[i],
         wp = wheels[i],
-        mount = i ? this.frame.rig.wings[i - 1][0] : this.frame.rig.hull[1],
+        mount = this.frame.rig.gear[i],
         offset = wp.clone().sub(mount.center),
         pos = this.frame.active ? mount.point(offset) : this.at(wp)
       wheel.stroke = 0
@@ -311,9 +367,9 @@ export class Flight {
         this.frame.engage(this)
         const arm = pos.clone().sub(mount.p)
         const v = mount.velocity(arm, new V())
-        const drag = 500 * (i ? 1.15 : 0.46) * clamp(depth / 0.9) * v.lengthSq()
+        const drag = 500 * (light ? 0.075 : i ? 1.15 : 0.46) * clamp(depth / (0.9 * scale)) * v.lengthSq()
         mount.impulse(arm, v.normalize().multiplyScalar(-drag * dt))
-        if (drag > (i ? 520000 : 190000)) {
+        if (drag > (i ? 520000 : 190000) * massScale) {
           wheel.busted = true
           this.integrity = Math.max(0, this.integrity - 0.08)
           this.fx(pos, 'spray', 1, this.v.clone().multiplyScalar(0.22))
@@ -325,8 +381,10 @@ export class Flight {
         surface = surfaceAt(pos.x, pos.z, normal.y),
         vel = this.frame.active ? mount.velocity(pos.clone().sub(mount.p), new V()) : velocityAt(wp),
         sink = -normal.dot(vel)
-      const load = clamp(depth * (i ? 2.05e6 : 6e5) + sink * (i ? 265000 : 92000), 0, i ? 2.2e6 : 8e5)
-      if (depth > 0.71 || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
+      const load = light
+        ? clamp(depth * (i ? 86000 : 24000) + sink * (i ? 6200 : 2400), 0, i ? 29000 : 12000)
+        : clamp(depth * (i ? 2.05e6 : 6e5) + sink * (i ? 265000 : 92000), 0, i ? 2.2e6 : 8e5)
+      if (depth > (light ? 0.23 : 0.71) || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
         this.frame.engage(this)
         wheel.busted = true
         wheel.skew = clamp(
@@ -336,7 +394,7 @@ export class Flight {
         )
         const transmitted = normal
           .clone()
-          .multiplyScalar(Math.min(load * dt, (i ? 450 : 160) * Math.max(sink, 0)))
+          .multiplyScalar(Math.min(load * dt, (i ? 450 : 160) * massScale * Math.max(sink, 0)))
         mount.impulse(pos.clone().sub(mount.p), transmitted)
         this.integrity = Math.max(0, this.integrity - 0.11)
         this.fx(pos, surface === 'pavement' ? 'sparks' : 'dust')
@@ -353,7 +411,7 @@ export class Flight {
       const side = dir.clone().cross(normal)
       const along = vel.dot(dir),
         cross = vel.dot(side),
-        radius = i ? 0.565 : 0.405
+        radius = this.spec.radii[i]
       const paved = surface === 'pavement'
       const braking = !!(this.brake || down('KeyB', 'Space'))
       const rolling = paved ? 0.015 : 0.083
@@ -361,17 +419,18 @@ export class Flight {
       const maxGrip = (paved ? 0.69 : 0.37) * load
       // Angular momentum of the twin nose tyres or four main tyres.
       // Limit the slip impulse to avoid changing its sign within one step.
-      const inertia = i ? 64 : 11
+      const inertia = light ? (i ? 0.115 : 0.075) : i ? 64 : 11
       const traction = clamp((slipSpeed * inertia) / (radius * radius * dt), -maxGrip, maxGrip)
       if (slipSpeed > 15 && load > 1000 && paved) this.fx(pos, 'rubber', 0.52)
       wheel.spin += (traction * radius * dt) / inertia
       if (braking && i) wheel.spin = approach(wheel.spin, 0, (load * 0.54 * radius) / inertia)
       const grip = normal.clone().multiplyScalar(load)
-      const longitudinal = traction + clamp(along * 1.1e6, -load * rolling, load * rolling)
+      const longitudinal = traction + clamp(along * 1.1e6 * massScale, -load * rolling, load * rolling)
       const lateral = Math.sqrt(Math.max(0, maxGrip ** 2 - traction ** 2))
       grip.addScaledVector(dir, -longitudinal)
-      grip.addScaledVector(side, -clamp(cross * (i ? 3.4e5 : 1.6e5), -lateral, lateral))
-      if (this.frame.active) mount.impulse(pos.clone().sub(mount.p), grip.multiplyScalar(dt))
+      grip.addScaledVector(side, -clamp(cross * (i ? 3.4e5 : 1.6e5) * massScale, -lateral, lateral))
+      if (this.frame.active)
+        suspension.push({ i, arm: pos.clone().sub(mount.p), impulse: grip.multiplyScalar(dt) })
       else apply(wp, grip)
       if (i && !this.grounded && this.airTime > 0.7 && this.elapsed - this.lastTouch > 1.5) {
         this.lastTouch = this.elapsed
@@ -379,13 +438,19 @@ export class Flight {
         this.fx(pos, 'rubber')
       }
     }
+    for (const { i, arm, impulse } of suspension) this.frame.rig.gear[i].impulse(arm, impulse)
     this.grounded = contact
     this.airTime = contact ? 0 : this.airTime + dt
     if (this.airTime > 1 || speed < 2) this.reverse = false
-    if (this.frame.check(this)) {
-      this.frame.advance(this, dt, force, torque, overload)
-      return
-    }
+    // The section solver adds gravity to both attached and detached parts.
+    if (this.frame.check(this))
+      return {
+        f: this,
+        acc: force.divideScalar(mass),
+        angular: torque.divide(inertia).applyQuaternion(this.q),
+        overload,
+      }
+    force.y -= mass * gravity
     this.v.addScaledVector(force, dt / mass)
     this.p.addScaledVector(this.v, dt)
     this.w.addScaledVector(torque.divide(inertia), dt).clampLength(0, 3.5)

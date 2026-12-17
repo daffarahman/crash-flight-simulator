@@ -1,13 +1,41 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
+import { makePlane, parseParts, updateNoseDoors } from '../src/plane.ts'
+import { aircraft, models, type Model } from '../src/aircraft.ts'
 import { loadLand, loadDEM, B, J, height, rad, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
 import { obstacles } from '../src/structure.ts'
-import { Euler, Vector3 } from 'three'
+import { Box3, Euler, Matrix4, Texture, Vector3, Vector4 } from 'three'
 
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 const f = new Flight()
+const boeing = parseParts(
+  JSON.parse(readFileSync('public/707.json', 'utf8')),
+  readFileSync('public/707.bin').buffer,
+)
+const nose = boeing.hull1
+const leftDoor = new Matrix4(),
+  rightDoor = new Matrix4()
+function checkNoseDoors(open: boolean) {
+  updateNoseDoors(f, leftDoor, rightDoor)
+  const { position, surface } = nose.attributes
+  const doors = [new Box3(), new Box3()]
+  for (let i = 0; i < position.count; i++) {
+    const p = new Vector3().fromBufferAttribute(position, i)
+    const panel = surface.getX(i) - 24
+    if (panel === 0 || panel === 1)
+      doors[panel].expandByPoint(p.applyMatrix4(panel === 0 ? leftDoor : rightDoor))
+    else assert(p.y > -2.45, 'Fixed nose skin protrudes below the belly')
+  }
+  const [left, right] = doors
+  assert(left.min.x < -0.4 && right.max.x > 0.4)
+  if (open) assert(left.max.x < -0.4 && right.min.x > 0.4)
+  else {
+    assert(Math.abs(left.max.x - right.min.x) < 0.01, 'Nose doors must meet along the centre line')
+    assert(left.min.y > -2.45 && right.min.y > -2.45)
+  }
+}
 function run(seconds: number, control = () => {}) {
   for (let j = 0; j < Math.round(seconds / stepTime); j++) {
     control()
@@ -23,6 +51,7 @@ for (const field of [B, J])
   }
 assert(Math.abs(J.elevation(260) - J.elevation(160) - 18.6) < 0.01)
 f.reset(0)
+checkNoseDoors(false)
 const start = f.p.clone()
 run(60)
 assert(Math.abs(f.p.y - start.y) < 35 && Math.abs(f.ias - 194) < 5 && !f.crashed)
@@ -35,8 +64,10 @@ f.keys.clear()
 f.toggleGear()
 run(3)
 assert(f.gear > 0.4 && f.gear < 0.6)
+checkNoseDoors(true)
 run(3)
 assert.equal(f.gear, 1)
+checkNoseDoors(true)
 f.reset(1)
 run(2)
 f.toggleGear()
@@ -54,6 +85,7 @@ assert(B.along(f.p.x, f.p.z) > 0)
 f.toggleGear()
 run(6)
 assert.equal(f.gear, 0)
+checkNoseDoors(false)
 console.log('Runway 36 takeoff, wheel spin, suspension, gear interlock and retraction passed')
 f.reset(2)
 let touch = -1
@@ -253,3 +285,153 @@ assert(
   !f.crashed && f.frame.rig.seams.every((s) => !s.broken) && f.debris.length === 0 && f.effects.length === 0,
 )
 console.log('Clean reset passed')
+
+// The lighter aircraft shares the flight and soft-body solvers. Check that
+// the section names, geometry, mass and moving parts agree across both.
+const cessna = parseParts(
+  JSON.parse(readFileSync('public/172.json', 'utf8')),
+  readFileSync('public/172.bin').buffer,
+)
+f.reset(0, '172')
+const rig = f.frame.rig
+assert.equal(rig.parts.length, 22)
+assert.equal(rig.seams.length, rig.parts.length - 1)
+assert(rig.seams.every((s) => s.links.length === 4))
+assert(Math.abs(rig.parts.reduce((sum, p) => sum + p.mass, 0) - f.spec.mass) < 1e-6)
+for (const p of rig.parts) {
+  assert(cessna[p.id]?.index?.count, 'missing Cessna mesh for ' + p.id)
+  assert(p.probes.length > 0)
+}
+assert.equal(f.health.length, 1)
+f.toggleGear()
+assert.equal(f.gearTarget, 1)
+run(60)
+assert(!f.frame.active && Math.abs(f.p.y - start.y) < 10 && f.ias > 88 && f.ias < 96)
+assert(f.propAngle !== 0)
+f.reset(1)
+run(2)
+assert(f.grounded && f.wheels.every((w) => w.stroke > 0))
+f.keys.add('KeyW')
+run(22, () => {
+  if (f.ias >= 55 && f.agl < 5) f.keys.add('ArrowDown')
+  else f.keys.delete('ArrowDown')
+})
+assert(!f.grounded && f.agl > 10 && f.integrity === 1 && f.gear === 1)
+f.reset(2)
+run(114, () => {
+  if (f.agl < 4) {
+    f.throttle = 0
+    if (!f.grounded && f.pitch < 4) f.keys.add('ArrowDown')
+    else f.keys.delete('ArrowDown')
+    if (f.grounded) f.keys.add('KeyB')
+  }
+})
+assert(f.grounded && !f.crashed && f.integrity === 1 && f.ias < 1 && B.along(f.p.x, f.p.z) > 0)
+console.log('Cessna section mapping, cruise, fixed gear, takeoff and landing passed')
+f.reset(3)
+run(73)
+assert(f.frame.active && f.wheels.some((w) => w.busted) && f.frame.rig.seams.some((s) => s.strain > 0))
+f.reset(4)
+run(14)
+assert(f.frame.ditchTime > 0 && f.frame.surfaces.has('water') && f.effects.some((e) => e.kind === 'spray'))
+assert(f.wheels.some((w) => w.busted) && f.health[0] < 1)
+function cessnaImpact() {
+  f.reset(2)
+  f.p.copy(B.at(310, 0, 6))
+  f.q.setFromEuler(new Euler(-0.45, -B.course * rad, 0, 'YXZ'))
+  f.v.set(B.s * 45, -29, -B.c * 45)
+  f.throttle = f.power = 0
+  run(1)
+  const { parts, seams } = f.frame.rig
+  assert(f.crashed && f.health[0] === 0 && f.frame.damage > 0.4)
+  assert(seams.some((s) => s.broken) && seams.some((s) => !s.broken && s.strain > 0))
+  assert(parts.some((s) => s.dents.some((d) => d.depth > 0)))
+  assert(f.debris.some((s) => s.kind === 'engine') && f.debris.some((s) => s.kind === 'hull'))
+  return {
+    poses: parts.map((s) => [...s.p, ...s.q, ...s.v, ...s.w]),
+    wear: seams.map((s) => s.links.map((l) => l.wear)),
+  }
+}
+assert.deepEqual(cessnaImpact(), cessnaImpact())
+f.reset(0)
+assert.equal(f.model, '172')
+assert(!f.frame.active && !f.debris.length && f.integrity === 1)
+assert.deepEqual(f.health, [1])
+f.reset(0, '707')
+assert.equal(f.health.length, 4)
+assert.equal(f.frame.rig.parts.length, 28)
+assert.equal(f.gear, 0)
+console.log('Cessna uphill and water contact, repeatable soft-body breakup, reset and aircraft swap passed')
+
+for (const model of models) {
+  const plane = makePlane(model === '707' ? boeing : cessna, new Texture(), model)
+  const parked = plane.parkedMesh()
+  f.reset(0, model)
+  f.frame.rig.core.scorched = true
+  f.frame.rig.core.dents[0].depth = 0.9
+  plane.update(f)
+  for (const key of ['dent', 'pressure']) {
+    const values: Vector4[] = parked.material.uniforms[key].value
+    assert(
+      values.every((v) => v.w === 0),
+      model + ' parked with damage in ' + key,
+    )
+  }
+}
+console.log('Unstruck parked models remain clean when the player aircraft is damaged')
+
+// Place two aircraft nose-to-nose with the player rolling on the pavement.
+function apronImpact(model: Model, target: Model, speed: number, offset = 0) {
+  const player = new Flight(model)
+  player.reset(1)
+  const yaw = -B.course * rad
+  const pos = B.at(800, 0, 0.09 - aircraft[target].wheels[1].y)
+  const parked = Flight.parkedAt(target, pos, yaw + Math.PI)
+  const bystander = Flight.parkedAt('172', B.at(800, -60, 1.32), yaw)
+  const traffic = [parked, bystander]
+  const nose = { '172': 2.45, '707': 21 }
+  player.p.copy(B.at(800 - nose[model] - nose[target] - 1, offset, player.spec.clearance))
+  player.q.setFromEuler(new Euler(0, yaw, 0))
+  player.v.set(B.s, 0, -B.c).multiplyScalar(speed)
+  player.flaps = player.flapTarget = 0
+  player.brake = false
+  const duration = speed === 1 ? 4 : 1
+  for (let i = 0; i < duration / stepTime; i++) player.step(stepTime, traffic)
+  assert(!bystander.frame.active && bystander.elapsed === 0)
+  return { player, parked, pos }
+}
+const clear = apronImpact('172', '172', 24, 15)
+assert(!clear.player.frame.active && !clear.parked.frame.active && clear.parked.p.equals(clear.pos))
+const bump = apronImpact('172', '172', 1)
+assert(B.along(bump.parked.p.x, bump.parked.p.z) > 800.1)
+for (const plane of [bump.player, bump.parked]) {
+  assert(plane.frame.active && plane.grounded && plane.integrity === 1)
+  assert(Math.abs(plane.pitch) < 2 && Math.abs(plane.bank) < 2 && !plane.debris.length)
+}
+for (const model of models) {
+  const speed = model === '172' ? 22 : 36
+  const { player, parked } = apronImpact(model, model, speed)
+  for (const plane of [player, parked]) {
+    assert(plane.frame.surfaces.has('structure') && plane.frame.damage > 0)
+    assert(plane.frame.rig.parts.some((s) => s.dents.some((d) => d.depth > 0)))
+    assert(plane.frame.rig.seams.some((s) => s.strain > 0))
+  }
+  assert(B.along(parked.p.x, parked.p.z) > 801)
+  const repeat = apronImpact(model, model, speed)
+  const poses = (plane: Flight) => plane.frame.rig.parts.map((s) => [...s.p, ...s.q])
+  assert.deepEqual(poses(parked), poses(repeat.parked))
+}
+const mixed = apronImpact('707', '172', 48)
+assert(mixed.parked.frame.damage > mixed.player.frame.damage && mixed.parked.debris.length > 0)
+
+// Send a detached engine from a struck aircraft into another parked plane,
+// far beyond the collision radius of either original fuselage.
+const engine = mixed.parked.debris.find((s) => s.kind === 'engine')!
+const next = Flight.parkedAt('172', B.at(1000, 0, 1.32), -B.course * rad + Math.PI)
+engine.p.copy(B.at(995, 0, 1.24))
+engine.q.setFromEuler(new Euler(0, -B.course * rad, 0))
+engine.v.set(B.s, 0, -B.c).multiplyScalar(40)
+engine.w.setScalar(0)
+for (let i = 0; i < 30; i++) mixed.player.step(stepTime, [mixed.parked, next])
+assert(next.frame.active && next.frame.damage > 0 && next.v.length() > 0)
+console.log('Parked aircraft near miss, gentle bump, repeatable two-way damage and debris impact passed')
