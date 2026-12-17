@@ -4,7 +4,7 @@ import { aircraft, type Model } from './aircraft'
 import { buildStructure, type Seam } from './structure'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, smooth } from './world'
-import { sunlight } from './terrain'
+import { skyShader, sunlight } from './terrain'
 import { glassShader } from './cockpit/glass'
 
 export type PlaneData = Record<string, T.BufferGeometry>
@@ -107,6 +107,18 @@ const deformationFor = (count: number, model: Model) => `
       float blend=frame.z*(1.-step(.999,failure(int(frame.w))));
       mat4 skin=pose[int(frame.x)]*(1.-blend)+pose[int(frame.y)]*blend;
       #if LIGHT_PLANE
+      // This slice of the original 172 interior contains just the two
+      // yokes and the pilot ends of their pushrods. Leave the sockets fixed.
+      if(surface==2. && position.z>-.58 && position.z<-.50 && position.y>.05 && position.y<.215){
+        vec2 hub=position.x<0. ? vec2(-.21635,.1039) : vec2(.21145,.1072);
+        vec2 offset=position.xy-hub;
+        // Slide the shaft end without twisting the cylinder.
+        float roll=dot(offset,offset)<.000225 ? 0. : -1.22*ailerons;
+        float c=cos(roll),s=sin(roll);
+        mat2 wheel=mat2(c,s,-s,c);
+        vec2 shift=hub-wheel*hub;
+        return skin*mat4(c,s,0.,0.,-s,c,0.,0.,0.,0.,1.,0.,shift,.059*pitch,1.);
+      }
       if(surface==11.){
         float c=cos(propAngle),s=sin(propAngle);
         return skin*mat4(c,s,0.,0.,-s,c,0.,0.,0.,0.,1.,0.,-.045*s,.045*(c-1.),0.,1.);
@@ -116,29 +128,41 @@ const deformationFor = (count: number, model: Model) => `
       if(surface==25.)return skin*noseDoorR;
       return skin;
     }
-    vec3 deform(vec3 a,mat4 skin){
+    // Keep highlights on a moving control aligned with its slope. The
+    // rudder uses the same swept hinge with the X and Y axes exchanged.
+    void deflect(inout vec3 a,inout vec3 n,float hinge,float sweep,float slope){
+      float arm=a.z-hinge-sweep*a.x;
+      if(arm<=0.)return;
+      a.y+=slope*min(arm,1.);
+      n.xz+=n.y*slope*vec2(sweep,-1.);
+    }
+    vec3 deform(vec3 a,mat4 skin,inout vec3 norm){
       if(frame.x<0.)return a;
       int id=int(frame.x);
       float x=abs(a.x);
+      float side=sign(a.x);
       float torn=failure(int(frame.w));
+      // +Y is up. Pull raises both elevators, right roll raises the
+      // right aileron and lowers the left. Flaps always travel down.
       #if LIGHT_PLANE
       // The left push-pull knob and its stem are already in the 172 mesh.
       if(surface==2. && abs(a.x+.0033)<.017 && abs(a.y-.0067)<.018 && a.z>-.679)
         a.z+=.036*(1.-throttle)*smoothstep(-.679,-.665,a.z);
-      if(surface==14.)a.y-=flap*max(0.,a.z-.83);
-      if(surface==15.)a.y-=sign(a.x)*ailerons*.36*max(0.,a.z-.78+.10*(x-2.6));
-      if(surface==12.)a.y-=pitch*.36*max(0.,a.z-4.78);
-      if(surface==13.)a.x+=rudder*.48*max(0.,a.z-4.76-.39*a.y);
+      if(surface==14.)deflect(a,norm,.83,0.,-flap);
+      if(surface==15.)deflect(a,norm,1.04,-.10*side,side*ailerons*.36);
+      if(surface==12.)deflect(a,norm,4.78,0.,pitch*.36);
+      if(surface==13.)deflect(a.yxz,norm.yxz,4.76,.39,rudder*.48);
       if(a.y>.45 && a.z<1.2)a.y+=x*x*flex;
       #else
       float span=max(0.,x-2.45);
       if(x>2.14 && a.z<13. && a.y>-2.1 && (surface==1.||surface==20.||surface==3.)){
-        float edge=a.z-(.48*x+1.65);
-        a.y-=(x<12.?flap:sign(a.x)*ailerons*.35)*clamp(edge,0.,1.);
+        // The outboard hinge follows the sweep about a metre ahead of the trailing edge.
+        if(x<12.)deflect(a,norm,1.65,.48*side,-flap);
+        else deflect(a,norm,.78,.48*side,side*ailerons*.35);
         a.y+=span*span*flex;
       }else if(a.z>14.){
-        if(a.z>19.&&x>1.)a.y-=pitch*.22*clamp(a.z-22.,0.,1.);
-        if(a.y>3.)a.x+=rudder*.45*clamp(a.z-21.-a.y*.22,0.,1.);
+        if(x>1.)deflect(a,norm,21.5,.52*side,pitch*.26);
+        if(a.y>3.)deflect(a.yxz,norm.yxz,21.,.22,rudder*.45);
       }else if(x>6.)a.y+=span*span*flex;
       #endif
       float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
@@ -186,10 +210,12 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
     },
     vertexShader: `
       ${deformation}
-      varying float mat,damage,soot;
+      varying float mat,damage,soot,cabinFacing;
       varying vec3 p,n,viewDir;
       void main(){
         p=position;mat=surface;
+        // The panel faces aft and the lining faces the cabin centre.
+        cabinFacing=surface==2. ? normal.z : -dot(position.xy,normal.xy);
         mat4 skin=mat4(1.);
         damage=0.;soot=0.;
         if(frame.x>=0.){
@@ -202,8 +228,9 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
           soot=dent[base+1].w;
           damage=max(damage,step(.999,failure(int(frame.w)))*(1.-smoothstep(.05,.88,edgeDistance/unitScale)));
         }
-        vec3 a=deform(position,skin);
-        n=normalize(mat3(modelMatrix)*mat3(skin)*normal);
+        vec3 norm=normal;
+        vec3 a=deform(position,skin,norm);
+        n=normalize(mat3(modelMatrix)*mat3(skin)*norm);
         vec4 world=modelMatrix*vec4(a,1.);
         viewDir=cameraPosition-world.xyz;
         vec4 viewPosition=modelViewMatrix*vec4(a,1.);
@@ -211,9 +238,8 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       }`,
     fragmentShader: `
       varying vec3 p,n,viewDir;
-      varying float mat;
-      uniform vec3 sun;
-      uniform sampler2D sky;
+      varying float mat,cabinFacing;
+      ${skyShader}
       uniform sampler2D panel;
       uniform bool inside;
       uniform float previewTime;
@@ -245,31 +271,30 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         vec3 c=white;
         float metal=.085;
         #if LIGHT_PLANE
+        bool painted=m==0 || (m>=12 && m<=15);
         if(m==11 && (inside || previewTime>0.))discard;
-        if(inside){
+        if(m==2){
           // Project the artwork directly onto the moulded face, recessed
           // dial bottoms and raised radio stack in the supplied model.
-          if(m==2 && z>-.683 && z<-.6665 && y>-.069 && y<.3761){
+          if(cabinFacing>.7 && z>-.683 && z<-.6665 && y>-.069 && y<.3761 && textureSize(panel,0).x>1){
             vec2 uv=vec2(.5+p.x/.94,1.-(.38-y)/.45);
             vec3 ink=texture2D(panel,uv).rgb;
             float light=.64+.36*abs(dot(N,eye));
             gl_FragColor=vec4(pow(ink,vec3(.4545))*light,1.);
             return;
           }
-          if(m==2){
-            vec3 trim=vec3(.135,.146,.16);
-            if(z>-.3)trim=vec3(.34,.30,.265);
-            if(z<-.62&&z>-.678&&abs(y-.0067)<.018&&abs(p.x-.047)<.018)trim=vec3(.69,.12,.07);
-            float shade=.61+.28*N.y+.28*max(0.,dot(N,sun));
-            gl_FragColor=vec4(trim*shade+vec3(.085)*pow(max(dot(R,sun),0.),12.),1.);
-            return;
-          }
-          if(m==0&&z>-.99&&z<1.45&&x<.52&&y<.635){
-            gl_FragColor=vec4(mix(vec3(.145,.14,.13),vec3(.66,.62,.55),smoothstep(-.46,.37,y))*(.91+.18*N.y),1.);
-            return;
-          }
+          vec3 trim=vec3(.135,.146,.16);
+          if(z>-.3)trim=vec3(.34,.30,.265);
+          if(z<-.62&&z>-.678&&abs(y-.0067)<.018&&abs(p.x-.047)<.018)trim=vec3(.69,.12,.07);
+          float shade=.61+.28*N.y+.28*max(0.,dot(N,sun));
+          gl_FragColor=vec4(trim*shade+vec3(.085)*pow(max(dot(R,sun),0.),12.),1.);
+          return;
         }
-        if(m==2)c=vec3(.18,.19,.21);
+        // The cabin lining and white outer shell share one material.
+        if(m==0 && (inside || (cabinFacing>.1 && y>-.51)) && z>-.99&&z<1.45&&x<.52&&y<.635){
+          gl_FragColor=vec4(mix(vec3(.145,.14,.13),vec3(.66,.62,.55),smoothstep(-.46,.37,y))*(.91+.18*N.y),1.);
+          return;
+        }
         if(m==3){c=vec3(.59,.64,.68);metal=.52;}
         if(m==6){c=vec3(.048,.054,.062);metal=.02;}
         if(m==11){c=vec3(.075,.081,.09);metal=.24;}
@@ -277,6 +302,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         if(x>.72&&y>.59&&z<1.2)c*=1.-.09*line(x,.66,.004);
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
         #else
+        bool painted=m==1 || m==3 || (m>=11 && m<=15) || m==20 || m==24 || m==25;
         if((inside || !gl_FrontFacing) && z< -17.5 && m!=10){
           vec3 trim=m==1?vec3(.14,.17,.20):mix(vec3(.09,.10,.12),vec3(.35,.39,.42),smoothstep(-.41,1.34,y));
           gl_FragColor=vec4(trim*(.88+.18*N.y+.17*dot(N,sun)),1.);
@@ -290,7 +316,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
           float sweep=z-x*.72;
           metal=.17;
 
-          if(sweep< -4.8){c=vec3(.56,.63,.68);metal=.55;}
+          if(sweep< -4.8){c=vec3(.56,.63,.68);metal=.55;painted=false;}
           c*=1.-.13*line(x,2.1,.017)-.12*line(sweep,1.18,.015);
         }
         if(x>6.9&&z<8.&&(m!=1&&m!=3&&m!=20)){
@@ -318,6 +344,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
           }
         }
         if(y< -2.23&&x<4.4){
+          painted=false;
           c=vec3(.48,.51,.55);
           if(m==6||m==9){c=vec3(.06,.066,.072);metal=.01;}
         }
@@ -327,9 +354,18 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         float direct=max(dot(N,sun),0.);
         vec3 light=mix(vec3(.43,.413,.45),vec3(.76,.85,.99),N.y*.5+.5);
         vec3 rgb=c*(light+direct*vec3(.48,.414,.312));
-        vec3 env=texture2D(sky,vec2(fract(atan(R.z,R.x)*.159155+.229),.5+asin(clamp(R.y,-1.,1.))*.31831)).rgb;
-        if(R.y<0.)env=mix(vec3(.19,.235,.275),env,smoothstep(-.4,0.,R.y));
-        rgb=mix(rgb,env,metal*(.24+.76*pow(1.-abs(dot(eye,N)),2.)));
+        float grazing=1.-clamp(dot(eye,N),0.,1.);
+        if(painted){
+          // Keep the white paint opaque. Its clear coat reflects the same
+          // sky as the windshield, most visibly at shallow angles.
+          vec3 ground=mix(vec3(.16,.19,.22),vec3(.26,.30,.33),smoothstep(-.55,0.,R.y));
+          vec3 env=mix(ground,1.18*skyColor(R),smoothstep(-.035,.05,R.y));
+          rgb=mix(min(rgb,vec3(1.02)),env,.20+.24*grazing*grazing*grazing);
+        }else{
+          vec3 env=texture2D(sky,vec2(fract(atan(R.z,R.x)*.159155+.229),.5+asin(clamp(R.y,-1.,1.))*.31831)).rgb;
+          if(R.y<0.)env=mix(vec3(.19,.235,.275),env,smoothstep(-.4,0.,R.y));
+          rgb=mix(rgb,env,metal*(.24+.76*grazing*grazing));
+        }
         rgb+=pow(max(dot(R,sun),0.),86.)*(.33+metal)*vec3(1.,.93,.81);
         if(damage+soot>0.){
           float ash=.68*noiseAt(p*1.45)+.32*noiseAt(p*4.7);
@@ -406,7 +442,7 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
       deformation +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        'mat4 skin=mat4(1.); if(frame.x>=0.)skin=skinTransform(); vec3 transformed=deform(position,skin);',
+        'mat4 skin=mat4(1.); if(frame.x>=0.)skin=skinTransform(); vec3 norm=normal; vec3 transformed=deform(position,skin,norm);',
       )
   }
   for (const mesh of Object.values(parts)) mesh.customDepthMaterial = depth

@@ -1,12 +1,17 @@
 import { MoveHorizontal } from 'lucide-react'
 import { memo } from 'react'
+import { aircraft, type Model } from './aircraft'
 import { startsAt, type GroundStart } from './starts'
 import { bounds } from './terrain'
 import { formatHeading, type Field } from './world'
 import type { Flight } from './flight'
 
-const planePath =
-  'M18 6Q20 -2 22 6L23 15 39 25 39 28 22 22 22 32 28 36 28 38 20 36 12 38 12 36 18 32 18 22 1 28 1 25 17 15Z'
+export const silhouettes = {
+  '707':
+    'M18 6Q20 -2 22 6L23 15 39 25 39 28 22 22 22 32 28 36 28 38 20 36 12 38 12 36 18 32 18 22 1 28 1 25 17 15Z',
+  '172':
+    'M18 5L22 5 23 13 38 14 39 19 23 19 21 32 27 33 27 36 20 35 13 36 13 33 19 32 17 19 1 19 2 14 17 13Z',
+}
 
 // Local X follows the reference runway, local Y points to its right.
 const AirportSurface = memo(function AirportSurface({ field, scale }: { field: Field; scale: number }) {
@@ -103,7 +108,7 @@ export function TaxiMap({ field, flight }: { field: Field; flight: Flight }) {
       </text>
       <path
         transform={`translate(110 110) rotate(${flight.hdg}) translate(-20 -20)`}
-        d={planePath}
+        d={silhouettes[flight.model]}
         stroke="#0a1929"
         strokeWidth="2"
       />
@@ -111,12 +116,18 @@ export function TaxiMap({ field, flight }: { field: Field; flight: Flight }) {
   )
 }
 
-type Props = { start: GroundStart; choose: (spot: GroundStart) => void }
+type Props = {
+  start: GroundStart
+  model: Model
+  choose?: (spot: GroundStart) => void
+  summary?: { approach: boolean; obstacle?: Model }
+}
 
 // The satellite image, pavement and spawn markers share the field's (d, r)
 // coordinates. Rotate the map so the entire runway fits even on a phone.
-export function AirportChart({ start, choose }: Props) {
+export function AirportChart({ start, model, choose, summary }: Props) {
   const { field, kind } = start
+  const obstacle = summary?.obstacle
   const scale = 380 / field.length
   const y = field.alpine ? 76 : 98
   const north = 90 - field.course
@@ -149,45 +160,80 @@ export function AirportChart({ start, choose }: Props) {
               N
             </text>
           </g>
-        </svg>
-        {spots.map((spot) => (
-          <button
-            key={spot.title}
-            className="chart-spot"
-            style={{
-              left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
-              top:
-                field.alpine && spot.r
-                  ? separate('50%', spot.r * scale)
-                  : `calc(50% + ${chartWidth(y - 76 + spot.r * scale)})`,
-            }}
-            aria-label={'Select ' + spot.title + ' on map'}
-            title={spot.title + ' · ' + formatHeading(spot.course) + '°'}
-            aria-pressed={spot === start}
-            onClick={() => choose(spot)}
-          >
-            <svg
-              viewBox="0 0 40 40"
-              aria-hidden="true"
-              style={{ transform: `rotate(${north + spot.course}deg)` }}
+          {summary && (
+            <g
+              transform={`translate(${70 + start.d * scale} ${y + start.r * scale}) rotate(${north + start.course})`}
             >
-              <path fill="currentColor" d={planePath} />
-            </svg>
-          </button>
-        ))}
+              <circle r="18" fill="var(--accent)" stroke="white" strokeWidth="2" />
+              <path d={silhouettes[model]} transform="scale(.6) translate(-20 -20)" fill="#111c28" />
+            </g>
+          )}
+          {obstacle && (
+            <g transform={`translate(260 ${y})`} className="chart-obstacle">
+              <circle r="19" fill="#aa2639" stroke="white" strokeWidth="2" />
+              <path d={silhouettes[obstacle]} transform="scale(.7) translate(-20 -20)" />
+            </g>
+          )}
+        </svg>
+        {choose &&
+          spots.map((spot) => (
+            <button
+              key={spot.title}
+              className="chart-spot"
+              style={{
+                left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
+                top:
+                  field.alpine && spot.r
+                    ? separate('50%', spot.r * scale)
+                    : `calc(50% + ${chartWidth(y - 76 + spot.r * scale)})`,
+              }}
+              aria-label={'Select ' + spot.title + ' on map'}
+              title={spot.title + ' · ' + formatHeading(spot.course) + '°'}
+              aria-pressed={spot === start}
+              onClick={() => choose(spot)}
+            >
+              <svg
+                viewBox="0 0 40 40"
+                aria-hidden="true"
+                style={{ transform: `rotate(${north + spot.course}deg)` }}
+              >
+                <path fill="currentColor" d={silhouettes[model]} />
+              </svg>
+            </button>
+          ))}
       </div>
-      <div className="chart-data">
-        <strong>{field.id}</strong>
-        <span>
-          <MoveHorizontal /> {field.length.toLocaleString('en-US')} m
-        </span>
-        <span>
-          ELEV <b>{Math.round(field.elevation(start.d) * 3.28084).toLocaleString('en-US')} ft</b>
-        </span>
-        <span>
-          HDG <b>{formatHeading(start.course)}°</b>
-        </span>
-      </div>
+      {summary ? (
+        <div className="chart-summary">
+          <strong>
+            {aircraft[model].name} · {field.name}
+          </strong>
+          <span>
+            {summary.approach ? 'Final approach' : 'Takeoff'} · {start.title}
+          </span>
+          <span className={obstacle ? 'chart-warning' : ''}>
+            {obstacle ? aircraft[obstacle].name + ' parked across the runway' : 'Runway clear'}
+          </span>
+        </div>
+      ) : (
+        <div className="chart-data">
+          <strong>{field.id}</strong>
+          <span>
+            <MoveHorizontal /> {field.length.toLocaleString('en-US')} m
+          </span>
+          <span>
+            ELEV <b>{Math.round(field.elevation(start.d) * 3.28084).toLocaleString('en-US')} ft</b>
+          </span>
+          {choose ? (
+            <span>
+              HDG <b>{formatHeading(start.course)}°</b>
+            </span>
+          ) : (
+            <span>
+              RWY <b>{field.ends.join('/')}</b>
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }

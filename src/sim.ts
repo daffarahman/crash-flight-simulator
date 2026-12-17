@@ -16,7 +16,9 @@ export const sim = {
   images: {} as Images,
   geos: {} as Record<Model, PlaneData>,
   menu: 'mode' as MenuStep | '',
+  freeStep: 0,
   departure: groundStarts[0],
+  runwayObstacle: undefined as Flight | undefined,
   airStart: airborne[0],
   route: routes[0],
   normalFlight: undefined as NormalFlight | undefined,
@@ -44,19 +46,25 @@ export const sim = {
   notify: () => {},
   mainMenu() {
     this.menu = 'mode'
+    this.freeStep = 0
     this.reset(airborne[0])
+  },
+  menuBack() {
+    if (this.menu === 'free' && this.freeStep > 0) this.freeStep--
+    else this.menu = 'mode'
+    this.dirty()
   },
   preview(model: Model) {
     if (this.f.model !== model) this.reset(airborne[0], model)
   },
-  launch(start: FlightStart | Route) {
+  launch(start: FlightStart | Route, obstacle?: Model) {
     this.menu = ''
-    this.reset(start)
+    this.reset(start, this.f.model, obstacle)
   },
   restart() {
-    this.reset(this.normalFlight?.route ?? this.f.scenario)
+    this.reset(this.normalFlight?.route ?? this.f.scenario, this.f.model, this.runwayObstacle?.model)
   },
-  reset(plan: FlightStart | Route, model?: Model) {
+  reset(plan: FlightStart | Route, model?: Model, obstacle?: Model) {
     this.normalFlight = 'gates' in plan ? new NormalFlight(plan) : undefined
     const start = 'gates' in plan ? plan.start : plan
     if (!this.menu && !this.normalFlight) {
@@ -64,6 +72,7 @@ export const sim = {
       else if (airborne.includes(start)) this.airStart = start
     }
     this.f.reset(start, model)
+    this.runwayObstacle = obstacle ? Flight.parkedAcross(start.field, obstacle) : undefined
     this.resetId++
     this.running = false
     this.panels.length = 0
@@ -236,10 +245,7 @@ export function keyboard() {
       return
     }
     if (sim.menu) {
-      if (!sim.panel && e.code === 'Escape' && !e.repeat) {
-        sim.menu = 'mode'
-        sim.dirty()
-      }
+      if (!sim.panel && e.code === 'Escape' && !e.repeat) sim.menuBack()
       return
     }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
@@ -290,8 +296,8 @@ export function mouse(canvas: HTMLElement) {
     y = e.clientY
     if (sim.view === 'Cockpit') {
       const gain = (2.4 * sim.zoom) / Math.min(canvas.clientWidth, canvas.clientHeight)
-      sim.angle = clamp(sim.angle + dx * gain, -2.45, 2.45)
-      sim.elevation = clamp(sim.elevation + dy * gain, -1.22, 1.58)
+      sim.angle = clamp(sim.angle - dx * gain, -2.45, 2.45)
+      sim.elevation = clamp(sim.elevation - dy * gain, -1.22, 1.58)
       sim.redraw()
       return
     }

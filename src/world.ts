@@ -1,7 +1,8 @@
 import { Vector3 as V } from 'three'
 import basins from './lakes.json'
 export const rad = Math.PI / 180,
-  tile = 6855
+  tile = 6855,
+  runwaySurface = 0.14 // Pavement above the terrain mesh, in metres.
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a))
@@ -41,6 +42,9 @@ export class Field {
     // Shallow threshold, steep middle section and a rounded crest onto the apron.
     const ramp = (t: number) => (t < 0 ? 0 : t < 40 ? (t * t) / 80 : t - 20)
     return this.base + 0.125 * ramp(d + 40) + 0.061 * ramp(d - 112) - 0.186 * ramp(d - 382)
+  }
+  grade(d: number) {
+    return (this.elevation(d + 1) - this.elevation(d - 1)) / 2
   }
   at(d: number, r = 0, h = 0) {
     return new V(this.x + d * this.s + r * this.c, this.elevation(d) + h, this.z - d * this.c + r * this.s)

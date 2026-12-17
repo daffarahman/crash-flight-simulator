@@ -2,7 +2,7 @@
 
 Fly a Boeing 707 or a Cessna 172 over the French Alps. Both aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
-![Free Flight departure planner with a preview of the Boeing 707 and the Chambéry airport map](flight-preview.jpg)
+![Free Flight setup with a Boeing 707 ready for takeoff and a Cessna 172 marked across the runway at Chambéry](flight-preview.jpg)
 
 ## Running it
 
@@ -24,7 +24,9 @@ Press **I** to move into the left seat or return to Chase. Drag on the windshiel
 | --- | --- |
 | ![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg) | ![Boeing 707 flight deck over the Alps](docs/cockpit-707.jpg) |
 
-The blue-and-brown attitude indicator shows pitch and bank. Look to its left for indicated airspeed and to its right for altitude in feet. Heading and vertical speed are below. Use the usual keys or touch controls to fly. The radio frequencies and switches are decorative.
+In both aircraft, the yokes follow the keyboard or touch joystick. They turn with roll, pull back when you raise the nose and move forward when you lower it. Release the controls to center both yokes.
+
+The blue-and-brown attitude indicator shows pitch and bank. Look to its left for indicated airspeed and to its right for altitude in feet. Heading and vertical speed are below. The radio frequencies and switches are decorative.
 
 The Cessna retains its original cockpit and fixed gear. Its black throttle knob moves as you adjust power. The 707 has four throttle levers and a landing gear handle. Its three green lights indicate which wheels are down and intact. Engine readings are estimates based on power and engine health. The bearing pointer and the 707's distance readout track the nearest simulator airport.
 
@@ -41,16 +43,23 @@ Fly through the bright green square brackets. The number beside them shows the k
 
 ## Free Flight
 
-**Final Approach** starts you in the air with full flaps and the gear down. Pick an airport and either runway direction. The ridge behind Courchevel 04 requires a short, steep descent. Try Chambéry first for a gentler approach.
+Use **Next** to advance through setup. **Back** or **Esc** returns one step and keeps your choices.
 
-**Takeoff** offers runway, taxiway and parking starts.
+1. **Your aircraft** — Choose the Boeing 707 or Cessna 172.
+2. **Airport** — Pick Chambéry or Courchevel.
+3. **Flight start** — Choose **Takeoff** from a runway, taxiway or parking stand, or **Final Approach** toward either end of the runway. Select your position on the chart or with the buttons.
+4. **Runway obstacle** — Leave **No obstacle** selected for a clear runway, or choose either aircraft to park across the centerline at the runway midpoint. The chart marks the parked plane in red. Press **Start flight** to fly.
+
+The parked plane stays still until impact. **R** restores the same setup, including the parked plane. A new Free Flight starts with a clear runway.
+
+**Final Approach** starts you in the air with full flaps and the gear down. The ridge behind Courchevel 04 requires a short, steep descent. Try Chambéry first for a gentler approach.
 
 | Airport | Runway ends | Taxiways | Parking |
 | --- | --- | --- | --- |
 | Chambéry (LFLB) | 36 north or 18 south | A1 near 36 or A2 near 18 | Stand 01 north or 02 south |
 | Courchevel (LFLJ) | 04 downhill or 22 uphill | A east or B west | Stand 01 east or 02 west |
 
-Pick a position with the buttons or select an aircraft marker on the airport map. The orange marker shows your start and heading. The chart rotates to fit the runway. The north arrow shows its orientation. Taxiway and stand names describe the simplified simulator scenery.
+The orange marker shows your start and heading. The chart rotates to fit the runway. The north arrow shows its orientation. Taxiway and stand names describe the simplified simulator scenery.
 
 Runway starts have takeoff flaps set. Taxiway and parking starts have flaps retracted. Add a little power with **W** to release the parking brake, steer with **Q / E**, reduce power with **S** and brake with **B**. Follow the yellow lines and the north-up moving map. Set flaps with **F** before takeoff.
 
@@ -67,9 +76,9 @@ Choose **Scenarios** from the main menu for any of these airborne starts.
 
 Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the 707 only.
 
-**Try a takeoff** from **Free Flight → Takeoff → Chambéry → Runway 36**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in the 707, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In the 707, press G after liftoff. Retract the flaps in steps with V as speed builds.
+**Try a takeoff** in either aircraft from **Chambéry → Takeoff → Runway 36 → No obstacle**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in the 707, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In the 707, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
-**Try a landing in the 707** with **Free Flight → Final Approach → Chambéry → Runway 18**. Let the airplane follow its initial trim down toward the runway. The radio altitude (RA) readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
+**Try a landing in the 707** with **Chambéry → Final Approach → Runway 18 → No obstacle**. Let the airplane follow its initial trim down toward the runway. The radio altitude (RA) readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
 Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Cessna’s fixed gear can catch on the water and collapse. In the 707, reset with R and try lowering the gear or banking before contact to see how the loads change.
 

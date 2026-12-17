@@ -78,7 +78,7 @@ function build() {
       lastId = sim.resetId
       fly.set(0, 0, 0)
       accumulator = 0
-      fields.reset()
+      fields.reset(sim.runwayObstacle)
       planes['707'].group.visible = f.model === '707'
       planes['172'].group.visible = f.model === '172'
     }
@@ -98,7 +98,9 @@ function build() {
     const plane = planes[f.model]
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
     const previewTime = sim.menu ? preview.time + previewDelta : -1
-    plane.update(f, sim.view === 'Cockpit', previewTime)
+    const inside = sim.view === 'Cockpit'
+    plane.update(f, inside, previewTime)
+    cabin.update(f, inside)
     propeller.visible = previewTime > 0 && f.model === '172'
     if (propeller.visible) propeller.rotation.z = previewTime * 18
     fields.update()
@@ -106,11 +108,11 @@ function build() {
     sun.castShadow = f.agl < 95
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
-      preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight)
-    } else if (sim.view === 'Cockpit') {
+      preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight, sim.freeStep)
+    } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
-      cabin.update(camera, f, sim.angle, sim.elevation, sim.zoom, sim.shake)
+      cabin.placeCamera(camera, f, sim.angle, sim.elevation, sim.zoom, sim.shake)
     } else {
       camera.layers.enable(aircraftLayer)
       exterior(camera, scale, delta)

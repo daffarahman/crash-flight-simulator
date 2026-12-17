@@ -50,7 +50,15 @@ export class MenuFlight {
   private setup = 0
   private target = new Vector3()
 
-  update(f: Flight, plane: Group, camera: PerspectiveCamera, menu: MenuStep, dt: number, height: number) {
+  update(
+    f: Flight,
+    plane: Group,
+    camera: PerspectiveCamera,
+    menu: MenuStep,
+    dt: number,
+    height: number,
+    freeStep = 0,
+  ) {
     const light = f.model === '172'
     const radius = 6500
     const speed = f.v.length()
@@ -75,13 +83,14 @@ export class MenuFlight {
     const high = (light ? 0.065 : 0.135) + 0.11 * Math.sin(t * 0.27) + 0.024 * Math.sin(t * 0.51)
     const portrait = camera.aspect <= 1.08
     const compact = !portrait && height < 500
-    const planning = menu === 'free' || menu === 'normal'
+    const planning = (menu === 'free' && freeStep > 0) || menu === 'normal'
     // Ease away from the aircraft to make room for the planner and chart.
     this.planning = dt ? MathUtils.damp(this.planning, +planning, 8, dt) : +planning
     this.setup = dt ? MathUtils.damp(this.setup, +(menu !== 'mode'), 8, dt) : +(menu !== 'mode')
     // Leave room for the button column on narrow landscape screens.
     const column = portrait ? 0 : MathUtils.clamp(340 / (camera.aspect * height) + 0.04, 0.34, 0.54)
-    const zoom = 1.08 + this.planning * (compact ? 0.34 : 0.12) + 0.035 * Math.sin(t * 0.37)
+    const shortPortrait = portrait && height < 650
+    const zoom = 1.08 + this.planning * (compact || shortPortrait ? 0.34 : 0.12) + 0.035 * Math.sin(t * 0.37)
     const scale = f.spec.scale
     const distance = 61 * scale * zoom * Math.max(0.9, 1.1 / ((1 - column) * camera.aspect))
     const trim = light ? 0 : scale * (2 + 2.6 * Math.sin(2 * angle))
@@ -97,7 +106,9 @@ export class MenuFlight {
 
     const width = camera.aspect * 1000
     const center = column / 2 + (portrait ? 0 : 0.02 * this.setup) + (light ? 0.044 : 0.012)
-    const top = portrait ? 225 + this.planning * 75 : this.planning * (compact ? 215 : 150)
+    const top = portrait
+      ? 225 + this.planning * (shortPortrait ? 105 : 75)
+      : this.planning * (compact ? 215 : 150)
     camera.fov = 42
     camera.setViewOffset(width, 1000, -width * center, top, width, 1000)
   }

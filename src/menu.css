@@ -12,7 +12,7 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   gap: 22px;
   padding: max(var(--my), var(--safe-top)) max(var(--mx), var(--safe-x)) max(var(--my), var(--safe-bottom));
   overflow: auto;
@@ -30,25 +30,14 @@
     linear-gradient(180deg, rgba(5, 16, 32, 0.38), transparent 24%, transparent 64%, rgba(4, 14, 26, 0.72));
 }
 .menu-bar,
-.menu-footer,
-.menu-brand,
-.menu-tools,
-.menu-footer span {
+.menu-tools {
   display: flex;
   align-items: center;
 }
-.menu-bar,
-.menu-footer {
+.menu-bar {
   justify-content: space-between;
 }
 .menu-brand {
-  text-transform: uppercase;
-  font-weight: 750;
-  font-size: 12px;
-  letter-spacing: 0.17em;
-  gap: 16px;
-}
-.menu-brand svg {
   color: var(--accent);
   width: 54px;
 }
@@ -62,8 +51,7 @@
     color 0.16s,
     transform 0.16s;
 }
-.menu-tools button,
-.menu-back {
+.menu-tools button {
   padding: 0 18px;
   background: #0a172887;
   backdrop-filter: blur(12px);
@@ -74,8 +62,7 @@
   width: 44px;
   padding: 0;
 }
-.menu-tools button:hover,
-.menu-back:hover {
+.menu-tools button:hover {
   background: #0a182be0;
 }
 .menu-body {
@@ -109,14 +96,6 @@
 .menu-mode h1 {
   font-size: clamp(74px, 7.9vw, 160px);
   margin: 0 0 clamp(32px, 6vh, 72px) -0.025em;
-}
-.speed-bars {
-  display: inline-block;
-  height: 0.67em;
-  width: 0.235em;
-  margin-left: 0.15em;
-  background: linear-gradient(90deg, var(--accent) 42%, transparent 42% 59%, var(--accent) 59%);
-  transform: skew(-12deg);
 }
 .menu-label {
   margin-bottom: 14px;
@@ -189,18 +168,6 @@
   width: 24px;
   height: 24px;
 }
-.menu-footer {
-  font-weight: 550;
-  font-size: 14px;
-}
-.menu-footer span {
-  gap: 10px;
-}
-.menu-footer svg {
-  color: var(--accent);
-  width: 17px;
-  height: 17px;
-}
 .menu button:active {
   transform: scale(0.97);
 }
@@ -215,7 +182,6 @@
   background: #30475c;
 }
 .menu:not(.menu-mode) {
-  grid-template-rows: auto 1fr;
   --measure: clamp(364px, 31vw, 476px);
   --space: clamp(14px, 2.8vh, 32px);
   gap: var(--space);
@@ -230,10 +196,35 @@
 .flight-setup {
   display: grid;
   gap: var(--space);
+  min-width: 0;
+}
+.flight-actions {
+  display: grid;
+  grid-template-columns: minmax(86px, 32%) 1fr;
+  gap: 10px;
+}
+.flight-actions .menu-back {
+  background: #0a192bd9;
+  box-shadow: inset 0 0 0 1px #ffffff47;
+  backdrop-filter: blur(12px);
+  font-weight: 600;
+  font-size: clamp(14px, 1.15vw, 19px);
+}
+.flight-actions .menu-back:hover {
+  background: #30475c;
+  transform: translateY(-2px);
+}
+.flight-actions .menu-action {
+  gap: 8px;
+  white-space: nowrap;
+  padding-inline: clamp(15px, 1.8vw, 26px);
 }
 .flight-setup h1 {
   margin: 0 0 0 -0.025em;
   font-size: clamp(44px, min(5vw, 8vh), 80px);
+}
+.preflight-heading h1 {
+  font-size: clamp(44px, min(4.7vw, 8vh), 70px);
 }
 .setup-group .menu-label {
   margin-bottom: 9px;
@@ -298,6 +289,100 @@
 }
 .menu-free .flight-types button {
   font-size: clamp(12px, 1vw, 15px);
+}
+.preflight-heading {
+  display: grid;
+  gap: clamp(9px, 1.8vh, 20px);
+}
+.preflight-progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 600 clamp(11px, 0.95vw, 14px) var(--mono);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.preflight-progress span {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+}
+.preflight-progress i {
+  flex: 1;
+  height: 4px;
+  background: #ffffff47;
+  border-radius: 2px;
+}
+.preflight-progress .filled {
+  background: var(--accent);
+}
+.preflight-options {
+  display: grid;
+  align-content: center;
+  gap: calc(var(--space) * 0.7);
+  animation: menu-enter 0.22s ease-out both;
+}
+.preflight-options p {
+  font-size: clamp(13px, 1.05vw, 16px);
+  font-weight: 520;
+  line-height: 1.4;
+  margin: 0;
+}
+.preflight-options > .choice-pair {
+  grid-template-columns: 1fr;
+}
+.preflight-options > .choice-pair button {
+  justify-content: start;
+  text-align: left;
+  padding: 0 clamp(18px, 2vw, 30px);
+  gap: 16px;
+  font-size: clamp(16px, 1.3vw, 21px);
+  min-height: clamp(64px, 9.5vh, 96px);
+}
+.preflight-options > .obstacle-choices button {
+  min-height: clamp(48px, 6.8vh, 70px);
+}
+.preflight-options > .choice-pair small {
+  font-size: clamp(12px, 0.96vw, 15px);
+}
+.preflight-options > .choice-pair button > svg:first-child {
+  width: 1.6em;
+  height: 1.6em;
+}
+.preflight-options > .choice-pair button > .lucide-check {
+  margin-left: auto;
+  min-width: 20px;
+  min-height: 20px;
+  stroke-width: 3;
+}
+.chart-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  gap: 5px 12px;
+  font: 550 clamp(11px, 2.55cqw, 14px) Inter, sans-serif;
+}
+.chart-summary strong {
+  color: #ffa566;
+}
+.chart-summary span:last-child {
+  width: 100%;
+}
+.chart-warning {
+  color: #ffabb1;
+}
+@media (min-aspect-ratio: 108/100) and (min-height: 500px) {
+  .menu-free .menu-body {
+    align-self: stretch;
+  }
+  .menu-free .flight-setup {
+    align-self: center;
+  }
+  .preflight-options {
+    min-height: clamp(200px, 27vh, 280px);
+  }
 }
 .departure-advice {
   display: flex;
@@ -448,11 +533,15 @@
   .airport-chart {
     width: 100%;
   }
-  .menu-footer {
-    font-size: 12px;
+  .menu-free .flight-setup,
+  .menu-normal .flight-setup {
+    display: contents;
   }
-  .menu-footer span {
-    gap: 6px;
+  .flight-actions {
+    order: 1;
+  }
+  .preflight-options > .choice-pair button {
+    min-height: 66px;
   }
 }
 @media (max-width: 680px), (max-height: 540px) {
@@ -467,10 +556,6 @@
     padding: 0;
   }
   .menu-brand {
-    gap: 8px;
-    font-size: 10px;
-  }
-  .menu-brand svg {
     width: 40px;
   }
   .menu {
@@ -534,15 +619,11 @@
   }
 }
 @media (max-aspect-ratio: 108/100) and (max-height: 880px) {
-  .menu-free .menu-body,
   .menu-normal .menu-body {
     margin-top: calc(20dvh + 14vw - 50px - max(0px, var(--safe-top) - 12px));
   }
   .menu-scenarios .menu-body {
     margin-top: calc(27dvh + 16vw - 50px - max(0px, var(--safe-top) - 12px));
-  }
-  .menu:not(.menu-mode).menu-free {
-    --space: 6px;
   }
 }
 @media (max-aspect-ratio: 108/100) and (max-height: 615px) {
@@ -578,7 +659,7 @@
   .flight-setup {
     display: contents;
   }
-  .flight-setup h1 {
+  .flight-setup > h1 {
     position: absolute;
     top: -41px;
     left: 110px;
@@ -593,32 +674,34 @@
   .setup-group:has(.position-types) .menu-label {
     display: none;
   }
-  .flight-setup .menu-action {
+  .menu:not(.menu-free) .flight-actions {
     grid-column: 2;
     grid-row: 3;
   }
-  .menu-free .airport-chart,
-  .menu-normal .airport-chart {
-    grid-column: 2;
-    grid-row: 2;
-    width: min(100%, 80vh);
-    justify-self: center;
+  .menu-free .flight-setup {
+    display: grid;
   }
-  .menu-free .flight-types {
-    grid-column: 1;
+  .preflight-heading {
+    gap: 5px;
   }
-  .menu-free .setup-group .menu-label {
-    display: none;
+  .preflight-heading h1 {
+    font-size: 30px;
   }
-  .menu-free .menu-action {
-    grid-row: 4;
+  .preflight-progress {
+    font-size: 10px;
+    gap: 8px;
+  }
+  .preflight-options > .choice-pair {
+    gap: 5px;
   }
   .menu-free .airport-chart {
-    grid-row: 2 / 4;
+    width: 100%;
   }
   .menu-normal .airport-chart {
+    grid-column: 2;
     grid-row: 1 / 3;
     width: min(100%, 68vh);
+    justify-self: center;
   }
   .menu-scenarios .menu-choices {
     grid-column: 1;
@@ -637,6 +720,30 @@
   .menu-choices small,
   .departure-advice {
     font-size: 11px;
+  }
+}
+@media (max-height: 630px), (max-width: 420px) {
+  .preflight-options > .choice-pair button {
+    font-size: 15px;
+    min-height: 56px;
+  }
+  .preflight-options > .obstacle-choices button {
+    min-height: 44px;
+  }
+  .chart-summary {
+    padding: 8px 12px;
+    gap: 3px 8px;
+  }
+}
+@media (max-height: 615px) and (max-width: 400px), (max-height: 370px) {
+  .preflight-options p {
+    display: none;
+  }
+  .preflight-options > .choice-pair {
+    gap: 5px;
+  }
+  .menu-free .setup-group .menu-label {
+    display: none;
   }
 }
 @media (max-width: 520px) {
@@ -665,17 +772,11 @@
   }
 }
 @media (max-width: 360px) {
-  .menu-brand {
-    font-size: 0;
-  }
-  .menu-footer {
-    font-size: 11px;
-  }
   .menu-choices button {
     gap: 9px;
     padding-inline: 16px;
   }
-  .aircraft-choices svg,
+  .menu:not(.menu-free) .aircraft-choices svg,
   .position-types svg {
     display: none;
   }
@@ -695,13 +796,19 @@
   }
 }
 @media (orientation: landscape) and (max-width: 620px) {
-  .flight-setup .aircraft-choices svg,
+  .menu:not(.menu-free) .flight-setup .aircraft-choices svg,
   .flight-setup .position-types svg {
     display: none;
   }
   .flight-setup .menu-action {
-    padding-inline: 16px;
-    gap: 8px;
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+  .flight-actions {
+    gap: 6px;
+  }
+  .flight-actions .menu-action svg {
+    display: none;
   }
 }
 @container (max-width: 270px) {
@@ -721,7 +828,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .menu-body {
+  .menu-body,
+  .preflight-options {
     animation: none;
   }
   .menu button,

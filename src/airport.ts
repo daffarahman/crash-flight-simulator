@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { B, J, Field, rad, height } from './world'
+import { B, J, Field, rad, height, runwaySurface } from './world'
 import { Flight, obstacles } from './flight'
 import { startsAt } from './starts'
 import { aircraft, type Model } from './aircraft'
@@ -90,12 +90,20 @@ function facade() {
     c.fillRect(0, 224, 512, 32)
   })
 }
-export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, PlaneData>, sky: T.Texture) {
+type Spot = { stationary: T.Object3D; plane?: ReturnType<typeof makePlane> }
+
+export function airportTraffic(parked: Record<Model, T.Mesh>, geos: Record<Model, PlaneData>, sky: T.Texture) {
   const group = new T.Group()
   const traffic: Flight[] = []
-  const spots: { lod: T.LOD; yaw: number; plane?: ReturnType<typeof makePlane> }[] = []
+  const apron: (Spot & { yaw: number })[] = []
+  // Keep one reusable renderer per model. Only the selected aircraft joins
+  // the collision list, and it stays visible from the start of final approach.
+  const runway: Record<Model, Spot> = {
+    '707': { stationary: parked['707'] },
+    '172': { stationary: parked['172'] },
+  }
 
-  function park(target: T.Group, model: Model, f: Field, d: number, r: number, angle: number) {
+  function park(model: Model, f: Field, d: number, r: number, angle: number) {
     const mesh = parked[model].clone()
     const yaw = -f.course * rad + angle
     mesh.rotation.y = yaw
@@ -103,35 +111,55 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
     lod.position.copy(f.at(d, r, -aircraft[model].wheels[1].y + (f.alpine ? 0.11 : 0.09)))
     lod.addLevel(mesh, 0)
     lod.addLevel(new T.Object3D(), model === '172' ? 1400 : 3100)
-    target.add(lod)
-    spots.push({ lod, yaw })
+    group.add(lod)
+    apron.push({ stationary: lod, yaw })
     traffic.push(Flight.parkedAt(model, lod.position, yaw))
   }
 
-  function reset() {
-    spots.forEach(({ lod, yaw, plane }, i) => {
+  function reset(obstacle?: Flight) {
+    apron.forEach(({ stationary, yaw, plane }, i) => {
       if (!traffic[i].frame.active) return
-      traffic[i] = Flight.parkedAt(traffic[i].model, lod.position, yaw)
-      lod.visible = true
+      traffic[i] = Flight.parkedAt(traffic[i].model, stationary.position, yaw)
+      stationary.visible = true
       if (plane) plane.group.visible = false
     })
+    const previous = traffic[apron.length]
+    if (previous) {
+      const { stationary, plane } = runway[previous.model]
+      group.remove(stationary)
+      if (plane) plane.group.visible = false
+      traffic.pop()
+    }
+    if (obstacle) {
+      const { stationary } = runway[obstacle.model]
+      stationary.position.copy(obstacle.p)
+      stationary.quaternion.copy(obstacle.q)
+      stationary.visible = true
+      group.add(stationary)
+      traffic.push(obstacle)
+    }
   }
 
   function update() {
-    spots.forEach((spot, i) => {
-      const f = traffic[i]
+    traffic.forEach((f, i) => {
       if (!f.frame.active) return
+      const spot = apron[i] ?? runway[f.model]
       // Keep the one-draw static version until contact. Reuse this aircraft's
       // independent deformable renderer on subsequent flights.
       if (!spot.plane) {
         spot.plane = makePlane(geos[f.model], sky, f.model)
         group.add(spot.plane.group)
       }
-      spot.lod.visible = false
+      spot.stationary.visible = false
       spot.plane.group.visible = true
       spot.plane.update(f)
     })
   }
+  return { group, traffic, park, reset, update }
+}
+
+export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, PlaneData>, sky: T.Texture) {
+  const { group, traffic, park, reset, update } = airportTraffic(parked, geos, sky)
   obstacles.length = 0
   const wall = new T.MeshStandardMaterial({ map: facade() })
   const roof = new T.MeshStandardMaterial({ color: 0x606267 })
@@ -164,7 +192,7 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
     const strips = new T.PlaneGeometry(f.width, f.length, 1, Math.ceil(f.length / 3)).rotateX(-Math.PI / 2)
     const attr = strips.attributes.position
     for (let i = 0; i < attr.count; i++)
-      attr.setY(i, f.elevation(f.length / 2 - attr.getZ(i)) - f.base + 0.14)
+      attr.setY(i, f.elevation(f.length / 2 - attr.getZ(i)) - f.base + runwaySurface)
     strips.computeVertexNormals()
     const road = new T.Mesh(
       strips,
@@ -212,8 +240,8 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
         block(d, (r + sign * f.width / 2) / 2, Math.abs(r) - f.width / 2, 0.015, 0.36, paint, 0.12)
         block(d + 28, r, 0.36, 0.015, 56, paint, 0.12)
         block(d + 48, r, 9, 0.015, 0.48, paint, 0.12)
-        park(zone, '172', f, 495, sign * 58, sign * 0.75)
-        park(zone, '172', f, 541, sign * 58, -sign * 0.85)
+        park('172', f, 495, sign * 58, sign * 0.75)
+        park('172', f, 541, sign * 58, -sign * 0.85)
       }
       for (let j = 0; j < 5; j++) {
         const d = 415 - j * 45,
@@ -234,8 +262,8 @@ export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, Plan
         const d = 480 + j * 78
         block(d, -220, 144, 0.025, 0.52, paint, 0.101)
         block(d, -258, 0.52, 0.025, 11, paint, 0.101)
-        if (j % 3 === 0) park(zone, '707', f, d, -258, -1.5)
-        if (j % 3 === 1) park(zone, '172', f, d, -258, -1.07)
+        if (j % 3 === 0) park('707', f, d, -258, -1.5)
+        if (j % 3 === 1) park('172', f, d, -258, -1.07)
       }
       terminal(848, -326, 42, 227, 11)
       for (let i = 0; i < 4; i++) terminal(491 + i * 63, -325, 37, 57, 13)

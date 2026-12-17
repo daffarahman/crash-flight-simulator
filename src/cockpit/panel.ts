@@ -78,8 +78,8 @@ export class Panel {
   animate(draw: (c: Context, f: Flight) => void) {
     this.draws.push(draw)
   }
-  update(f: Flight) {
-    if (f.elapsed >= this.last && f.elapsed - this.last < 1 / 24) return
+  update(f: Flight, hz: number) {
+    if (f.elapsed >= this.last && f.elapsed - this.last < 1 / hz) return
     this.last = f.elapsed
     const c = this.live
     c.drawImage(this.c.canvas, -this.width / 2, 0, this.width, this.height)

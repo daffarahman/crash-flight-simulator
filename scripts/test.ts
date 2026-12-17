@@ -9,7 +9,8 @@ import { makePlane, parseParts, splitWindshield, updateNoseDoors } from '../src/
 import { captainEye, flightDeck } from '../src/cockpit/section.ts'
 import { wells } from '../src/cockpit/cessna.ts'
 import { aircraft, models, type Model } from '../src/aircraft.ts'
-import { loadLand, loadDEM, B, J, height, rad, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
+import { airportTraffic } from '../src/airport.ts'
+import { loadLand, loadDEM, B, J, height, rad, runwaySurface, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
 import { obstacles } from '../src/structure.ts'
 import {
   Box3,
@@ -607,6 +608,66 @@ for (const model of models) {
   }
 }
 console.log('Unstruck parked models remain clean when the player aircraft is damaged')
+
+{
+  const meshes = { '707': new Mesh(), '172': new Mesh() }
+  const fields = airportTraffic(meshes, { '707': boeing, '172': cessna }, new Texture())
+  fields.park('172', B, 480, -258, 0)
+  const [bystander] = fields.traffic
+  for (const field of [B, J]) {
+    const [reverse, forward] = startsAt(field, 'Runway')
+    for (const model of models) {
+      sim.launch(finalApproach(reverse), model)
+      fields.reset(sim.runwayObstacle)
+      const target = sim.runwayObstacle!
+      const pos = target.p.clone()
+      const mesh = meshes[model]
+      assert.equal(target.model, model)
+      assert.equal(fields.traffic.length, 2)
+      assert.equal(fields.traffic[1], target)
+      assert(mesh.parent === fields.group && mesh.visible)
+      assert(mesh.position.equals(pos) && mesh.quaternion.equals(target.q))
+      assert(Math.abs(field.along(pos.x, pos.z) - field.length / 2) < 1e-6)
+      assert(Math.abs(field.across(pos.x, pos.z)) < 1e-6)
+      assert(Math.abs(Math.cos((target.hdg - reverse.course) * rad)) < 1e-6)
+      for (const wheel of target.spec.wheels) {
+        const p = target.at(wheel)
+        assert(Math.abs(p.y - height(p.x, p.z) - runwaySurface) < 0.04)
+      }
+      for (let i = 0; i < 240; i++) sim.f.step(stepTime, fields.traffic)
+      assert(target.parked && target.brake && !target.frame.active && target.elapsed === 0)
+      assert(target.p.equals(pos) && target.q.equals(mesh.quaternion))
+
+      sim.launch(forward, model)
+      fields.reset(sim.runwayObstacle)
+      const player = sim.f
+      const parked = sim.runwayObstacle!
+      const slope = Math.atan(field.grade(field.length / 2))
+      player.p.copy(field.at(field.length / 2 - 50, 0, player.spec.clearance / Math.cos(slope)))
+      player.q.setFromEuler(new Euler(slope, -field.course * rad, 0, 'YXZ'))
+      player.v.set(0, 0, -45).applyQuaternion(player.q)
+      player.brake = false
+      for (let i = 0; i < 160; i++) player.step(stepTime, fields.traffic)
+      fields.update()
+      assert(player.frame.surfaces.has('structure') && parked.frame.damage > 0)
+      assert(!mesh.visible && !bystander.frame.active)
+      sim.restart()
+      fields.reset(sim.runwayObstacle)
+      assert(mesh.visible && fields.traffic.length === 2 && fields.traffic[1] !== parked)
+      assert(fields.traffic[1].p.equals(pos) && fields.traffic[1].frame.damage === 0)
+      assert.equal(fields.traffic[1].model, model)
+    }
+  }
+  sim.mainMenu()
+  fields.reset(sim.runwayObstacle)
+  assert.deepEqual(fields.traffic, [bystander])
+  assert(!meshes['707'].parent && !meshes['172'].parent)
+  for (const plan of [groundStarts[0], airborne[0], routes[0]]) {
+    sim.launch(plan)
+    assert.equal(sim.runwayObstacle, undefined)
+  }
+}
+console.log('Optional runway aircraft placement, collision, restart and removal passed at both airports')
 
 // Place two aircraft nose-to-nose with the player rolling on the pavement.
 function apronImpact(model: Model, target: Model, speed: number, offset = 0) {

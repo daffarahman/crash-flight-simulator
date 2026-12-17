@@ -6,6 +6,8 @@ import { Quaternion, Vector3 as V, Euler } from 'three'
 import {
   B,
   J,
+  type Field,
+  runwaySurface,
   clamp,
   rad,
   heading,
@@ -100,15 +102,25 @@ export class Flight {
   lastTouch = -100
   limit = false
   airTime = 0
-  static parkedAt(model: Model, position: V, yaw: number) {
+  static parkedAt(model: Model, position: V, yaw: number, roll = 0) {
     const f = new Flight(model)
     f.p.copy(position)
-    f.q.setFromAxisAngle(new V(0, 1, 0), yaw)
+    f.q.setFromEuler(new Euler(0, yaw, roll, 'YXZ'))
     f.gear = f.gearTarget = 1
     f.throttle = f.power = 0
     f.brake = f.grounded = f.parked = true
     f.frame.align(f)
     f.frame.resting = true
+    return f
+  }
+  static parkedAcross(field: Field, model: Model) {
+    const d = field.length / 2
+    // Nose to the left of the reference runway. The right wing points along
+    // the runway, so its grade becomes roll, even on Courchevel's steep slope.
+    const roll = Math.atan(field.grade(d))
+    const clearance = runwaySurface - aircraft[model].wheels[1].y / Math.cos(roll)
+    const f = Flight.parkedAt(model, field.at(d, 0, clearance), (90 - field.course) * rad, roll)
+    f.read()
     return f
   }
   reset(start: FlightStart | number, model = this.model) {
@@ -144,8 +156,7 @@ export class Flight {
         course = scenario.course
         // Only the runway is sloped. Align both trucks and the nose wheel
         // with its tangent, measuring gear clearance normal to the surface.
-        const grade = (field.elevation(d + 1) - field.elevation(d - 1)) / 2
-        pitch = Math.atan(grade * Math.cos((course - field.course) * rad)) / rad
+        pitch = Math.atan(field.grade(d) * Math.cos((course - field.course) * rad)) / rad
         this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad)))
         if (scenario.kind === 'Runway') this.flaps = this.flapTarget = light ? 10 : 20
         if (light) this.trim = 1.35

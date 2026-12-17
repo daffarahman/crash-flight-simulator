@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Flight } from '../flight'
 import { Panel, label, rect } from './panel'
 import { flightInstruments, meter } from './instruments'
 import { flightDeck } from './section'
+import { boeingYokes } from './yoke'
 import { nearest } from '../world'
 
 function instruments() {
@@ -85,59 +85,113 @@ function instruments() {
   return p
 }
 
-// The throttle slots, numbers and detents are ink on the pedestal itself.
+// Two strips of the same brushed sheet. Only the top gets the throttle
+// markings. The sides and control shafts use the bare strip on the right.
 function pedestalTexture() {
   const el = document.createElement('canvas')
-  el.width = 340
+  el.width = 680
   el.height = 1060
   const c = el.getContext('2d')!
+  const sheet = c.createImageData(el.width, el.height)
+  let seed = 707
+  const noise = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >> 24) / 128
+  for (let y = 0; y < el.height; y++) {
+    // Correlate adjacent samples along the brush direction. Bake this once
+    // so the grain stays attached to the metal as the camera moves.
+    let streak = noise() * 12
+    const line = noise() * 6
+    for (let x = 0; x < el.width; x++) {
+      streak = streak * 0.96 + noise() * 4
+      const i = (y * el.width + x) * 4
+      const value = 94 + line + streak + noise() * 8
+      sheet.data[i] = value
+      sheet.data[i + 1] = value + 7
+      sheet.data[i + 2] = value + 13
+      sheet.data[i + 3] = 255
+    }
+  }
+  c.putImageData(sheet, 0, 0)
+  const finish = c.createLinearGradient(0, 0, 340, 0)
+  finish.addColorStop(0, '#161d25a8')
+  finish.addColorStop(0.3, '#26313d59')
+  finish.addColorStop(1, '#141a22ab')
+  c.fillStyle = finish
+  c.fillRect(0, 0, 340, el.height)
+  c.strokeStyle = '#a8b0b5'
+  c.strokeRect(1.5, 1.5, 337, 1057)
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  c.fillStyle = '#242a30'
-  c.fillRect(0, 0, 340, 1060)
-  rect(c, '#101419', 170, 472, 292, 362, 8)
-  rect(c, '#3b444d', 170, 471, 285, 354, 6)
+  rect(c, '#101419', 170, 472, 292, 362)
+  rect(c, '#aeb7bd', 170, 471, 288, 356)
+  c.putImageData(sheet, 0, 0, 27, 294, 286, 354)
   for (let i = 0; i < 4; i++) {
     const x = 86 + 56 * i
     label(c, String(i + 1), x, 328, 18)
-    rect(c, '#687078', x, 471, 22, 243, 10)
-    rect(c, '#101419', x, 470, 18, 240, 9)
+    rect(c, '#a4aeb5', x, 471, 22, 243, 2)
+    rect(c, '#101419', x, 470, 18, 240, 2)
     for (let j = -5; j <= 5; j++) rect(c, '#cecbbf', x + 19, 470 + j * 22, j % 5 ? 6 : 12, 2)
   }
   label(c, 'I D L E', 170, 615, 14)
   label(c, 'T H R U S T', 170, 256, 14)
   const map = new T.CanvasTexture(el)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = 8
   return map
+}
+
+// Straight upholstery panels with just the two exposed corners clipped.
+function seatPad(length: number, depth: number, cut: number) {
+  const outline = new T.Shape()
+  const h = length / 2
+  outline.moveTo(-0.24, -h)
+  outline.lineTo(-0.24, h - cut)
+  outline.lineTo(-0.24 + cut, h)
+  outline.lineTo(0.24 - cut, h)
+  outline.lineTo(0.24, h - cut)
+  outline.lineTo(0.24, -h)
+  const pad = new T.ExtrudeGeometry(outline, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2)
+  // Shade the crease where the two pads meet without modelling a seam.
+  const pos = pad.attributes.position
+  const shade = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
+  for (let i = 0; i < pos.count; i++) {
+    const value = 0.35 + 0.65 * (pos.getY(i) / length + 0.5)
+    shade.setXYZ(i, value, value, value)
+  }
+  pad.setAttribute('color', shade)
+  return pad
 }
 
 export function boeing(hull: T.BufferGeometry) {
   const root = new T.Group()
   const panel = instruments()
   const { top, front, floor, face, shield, deck, bulkhead } = flightDeck(hull)
+  const sheet = pedestalTexture()
+  const bare = sheet.clone()
+  bare.offset.x = bare.repeat.x = 0.5
+  const metal = new T.MeshPhongMaterial({ map: bare, specular: 0x72777b, shininess: 34 })
+  const yokes = boeingYokes(root, floor, front, metal)
   const pos = face.attributes.position
   const uv = new T.BufferAttribute(new Float32Array(pos.count * 2), 2)
   for (let i = 0; i < pos.count; i++)
     uv.setXY(i, 0.5 + (pos.getX(i) * 1000) / panel.width, 1 - ((top - pos.getY(i)) * 1000) / panel.height)
   face.setAttribute('uv', uv)
   const dark = new T.MeshPhongMaterial({ color: 0x272d32, side: T.DoubleSide, specular: 0x101112 })
-  const cloth = new T.MeshPhongMaterial({ color: 0x49545f, side: T.DoubleSide, specular: 0x060708 })
+  const cloth = new T.MeshPhongMaterial({ color: 0x4e5c6b, vertexColors: true, specular: 0x060708 })
   root.add(
     new T.Mesh(face, new T.MeshBasicMaterial({ map: panel.map, side: T.DoubleSide })),
     new T.Mesh(shield, dark),
     new T.Mesh(deck, dark),
-    new T.Mesh(bulkhead, cloth),
+    new T.Mesh(bulkhead, dark),
   )
 
   // Each seat has a pedestal, a cushion and a back.
-  const base = new RoundedBoxGeometry(0.48, 0.14, 0.5, 1, 0.053)
-  const back = new RoundedBoxGeometry(0.48, 0.9, 0.115, 1, 0.052)
+  const base = seatPad(0.5, 0.14, 0.018).rotateX(-Math.PI / 2)
+  const back = seatPad(0.9, 0.115, 0.034)
   const mount = new T.BoxGeometry(0.32, 0.43, 0.36)
   for (const x of [-0.5, 0.5]) {
     const cushion = new T.Mesh(base, cloth),
       rest = new T.Mesh(back, cloth),
-      support = new T.Mesh(mount, dark)
+      support = new T.Mesh(mount, metal)
     support.position.set(x, floor + 0.215, -18.37)
     cushion.position.set(x, -0.065, -18.37)
     rest.position.set(x, 0.32, -18.126)
@@ -147,21 +201,18 @@ export function boeing(hull: T.BufferGeometry) {
 
   const gear = new T.Group()
   gear.position.set(0.186, top - 0.214, front)
-  const shaft = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.089, 10), cloth)
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.089, 10), metal)
   shaft.rotation.x = Math.PI / 2
   shaft.position.z = 0.044
   const tyre = new T.Mesh(new T.CylinderGeometry(0.023, 0.023, 0.026, 16), dark)
   tyre.rotation.z = Math.PI / 2
   tyre.position.z = 0.089
   gear.add(shaft, tyre)
-  const box = new RoundedBoxGeometry(0.34, 0.65, 1.06, 1, 0.02)
-  const { position, uv: pedestalUV } = box.attributes
-  for (let i = 0; i < position.count; i++) {
-    const u = 0.5 + position.getX(i) / 0.34,
-      v = 0.5 - position.getZ(i) / 1.06
-    pedestalUV.setXY(i, u, position.getY(i) > 0.3 ? v : 0)
-  }
-  const pedestal = new T.Mesh(box, new T.MeshPhongMaterial({ map: pedestalTexture(), specular: 0x101112 }))
+  const box = new T.BoxGeometry(0.34, 0.65, 1.06)
+  const { normal, uv: pedestalUV } = box.attributes
+  for (let i = 0; i < pedestalUV.count; i++)
+    pedestalUV.setX(i, (pedestalUV.getX(i) + (normal.getY(i) === 1 ? 0 : 1)) / 2)
+  const pedestal = new T.Mesh(box, new T.MeshPhongMaterial({ map: sheet, specular: 0x44484c, shininess: 24 }))
   pedestal.position.set(0, -0.225, front + 0.53)
   const throttle = new T.Group()
   throttle.position.set(0, 0.099, -18.65)
@@ -170,7 +221,7 @@ export function boeing(hull: T.BufferGeometry) {
   const handle = new T.CylinderGeometry(0.024, 0.024, 0.052, 16)
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.056
-    const lever = new T.Mesh(arm, cloth),
+    const lever = new T.Mesh(arm, metal),
       grip = new T.Mesh(handle, ivory)
     lever.position.set(x, 0.082, 0)
     grip.position.set(x, 0.17, 0)
@@ -178,10 +229,10 @@ export function boeing(hull: T.BufferGeometry) {
     throttle.add(lever, grip)
   }
   root.add(pedestal, gear, throttle)
-  function update(f: Flight) {
+  function controls(f: Flight) {
+    yokes(f.rollInput, f.pitchInput)
     gear.rotation.x = (f.gearTarget - 0.5) * 0.88
     throttle.rotation.x = 0.48 - f.throttle * 0.96
-    panel.update(f)
   }
-  return { root, update }
+  return { root, controls, panel }
 }

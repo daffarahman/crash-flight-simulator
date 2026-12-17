@@ -3,11 +3,11 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CircleOff,
   Flag,
   Keyboard,
   MapPin,
   MountainSnow,
-  Plane,
   PlaneLanding,
   PlaneTakeoff,
   SlidersHorizontal,
@@ -16,11 +16,11 @@ import {
   VolumeX,
   Waves,
 } from 'lucide-react'
-import { aircraft, models } from './aircraft'
+import { aircraft, models, type Model } from './aircraft'
 import { airborne, finalApproach, startsAt, type GroundStart } from './starts'
-import { B, fields } from './world'
+import { B, J, fields } from './world'
 import { DeparturePicker } from './DeparturePicker'
-import { AirportChart } from './AirportChart'
+import { AirportChart, silhouettes } from './AirportChart'
 import { RouteChart } from './RouteChart'
 import { routes } from './normalFlight'
 import { sim, type MenuStep } from './sim'
@@ -33,36 +33,169 @@ function go(step: MenuStep) {
   sim.dirty()
 }
 
+type AircraftChoicesProps = {
+  selected?: Model
+  choose: (model: Model) => void
+  clear?: () => void
+}
+
+function AircraftChoices({ selected, choose, clear }: AircraftChoicesProps) {
+  return (
+    <div
+      className={'choice-pair aircraft-choices' + (clear ? ' obstacle-choices' : '')}
+      role="group"
+      aria-label={clear ? 'Runway obstacle' : 'Aircraft'}
+    >
+      {clear && (
+        <button aria-pressed={!selected} onClick={clear}>
+          <CircleOff /> No obstacle
+          {!selected && <Check />}
+        </button>
+      )}
+      {models.map((model) => (
+        <button key={model} aria-pressed={selected === model} onClick={() => choose(model)}>
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <path fill="currentColor" d={silhouettes[model]} />
+          </svg>
+          <span>
+            {aircraft[model].name}
+            {!clear && <small>{aircraft[model].category}</small>}
+          </span>
+          {sim.menu === 'free' && selected === model && <Check />}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function AircraftPicker() {
   return (
-    <div className="setup-group" role="group" aria-label="Aircraft">
+    <div className="setup-group">
       <div className="menu-label">Aircraft</div>
-      <div className="choice-pair aircraft-choices">
-        {models.map((model) => (
-          <button key={model} aria-pressed={sim.f.model === model} onClick={() => sim.preview(model)}>
-            <svg viewBox="0 0 40 40" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d={
-                  model === '707'
-                    ? 'M18 6Q20 -2 22 6L23 15 39 25 39 28 22 22 22 32 28 36 28 38 20 36 12 38 12 36 18 32 18 22 1 28 1 25 17 15Z'
-                    : 'M18 5L22 5 23 13 38 14 39 19 23 19 21 32 27 33 27 36 20 35 13 36 13 33 19 32 17 19 1 19 2 14 17 13Z'
-                }
-              />
-            </svg>
-            <span>
-              {aircraft[model].name}
-              <small>{aircraft[model].category}</small>
-            </span>
-          </button>
-        ))}
-      </div>
+      <AircraftChoices selected={sim.f.model} choose={(model) => sim.preview(model)} />
       {sim.menu === 'normal' && sim.f.model === '707' && (
         <div className="departure-advice">
           <TriangleAlert /> Short runway at Courchevel. Try the Cessna 172.
         </div>
       )}
     </div>
+  )
+}
+
+function FlightActions({ onAdvance, last = true }: { onAdvance: () => void; last?: boolean }) {
+  return (
+    <div className="flight-actions">
+      <button className="menu-back" onClick={() => sim.menuBack()}>
+        <ArrowLeft /> Back
+      </button>
+      <button className="menu-action" onClick={onAdvance} disabled={last && !sim.ready}>
+        {last ? 'Start flight' : 'Next'} <ArrowRight />
+      </button>
+    </div>
+  )
+}
+
+const steps = ['Your aircraft', 'Airport', 'Flight start', 'Runway obstacle']
+
+function FreeFlight() {
+  const page = sim.freeStep
+  const [approach, setApproach] = useState(false)
+  const [landingEnd, setLandingEnd] = useState(1)
+  const [obstacle, setObstacle] = useState<Model>()
+  const { field, kind } = sim.departure
+  const runways = startsAt(field, 'Runway')
+  const start = approach ? runways[landingEnd] : sim.departure
+  function choose(spot: GroundStart) {
+    if (approach) setLandingEnd(runways.indexOf(spot))
+    else {
+      sim.departure = spot
+      sim.dirty()
+    }
+  }
+  const last = page === steps.length - 1
+  function next() {
+    if (last) sim.launch(approach ? finalApproach(start) : start, obstacle)
+    else {
+      sim.freeStep++
+      sim.dirty()
+    }
+  }
+  return (
+    <>
+      <div className="flight-setup">
+        <div className="preflight-heading" aria-live="polite" aria-atomic="true">
+          <div className="preflight-progress">
+            Free Flight
+            <span aria-hidden="true">
+              {steps.map((label, i) => (
+                <i key={label} className={i <= page ? 'filled' : ''} />
+              ))}
+            </span>
+            Step {page + 1} of {steps.length}
+          </div>
+          <h1>{steps[page]}</h1>
+        </div>
+        <div className="preflight-options" key={page}>
+          {page === 0 && <AircraftChoices selected={sim.f.model} choose={(model) => sim.preview(model)} />}
+          {page === 1 && (
+            <div className="choice-pair" role="group" aria-label="Airport">
+              {[B, J].map((airport) => (
+                <button
+                  key={airport.id}
+                  aria-pressed={airport === field}
+                  onClick={() => {
+                    const slot = startsAt(field, kind).indexOf(sim.departure)
+                    sim.departure = startsAt(airport, kind)[slot]
+                    sim.dirty()
+                  }}
+                >
+                  <MapPin />
+                  <span>
+                    {airport.name}
+                    <small>
+                      {airport.id} · {airport.length.toLocaleString('en-US')} m runway
+                    </small>
+                  </span>
+                  {airport === field && <Check />}
+                </button>
+              ))}
+            </div>
+          )}
+          {page === 2 && (
+            <>
+              <div className="position-types flight-types" role="group" aria-label="Free flight start">
+                <button aria-pressed={!approach} onClick={() => setApproach(false)}>
+                  <PlaneTakeoff /> Takeoff
+                </button>
+                <button aria-pressed={approach} onClick={() => setApproach(true)}>
+                  <PlaneLanding /> Final Approach
+                </button>
+              </div>
+              <DeparturePicker start={start} choose={choose} approach={approach} />
+            </>
+          )}
+          {last && (
+            <>
+              <p>Park a plane across the middle of the runway.</p>
+              <AircraftChoices
+                selected={obstacle}
+                choose={setObstacle}
+                clear={() => setObstacle(undefined)}
+              />
+            </>
+          )}
+        </div>
+        <FlightActions onAdvance={next} last={last} />
+      </div>
+      {page > 0 && (
+        <AirportChart
+          start={start}
+          model={sim.f.model}
+          choose={page === 2 ? choose : undefined}
+          summary={last ? { approach, obstacle } : undefined}
+        />
+      )}
+    </>
   )
 }
 
@@ -131,45 +264,21 @@ function ScenarioPicker() {
 export function MainMenu({ step }: { step: MenuStep }) {
   const content = useRef<HTMLDivElement>(null)
   const normalFlight = step === 'normal'
-  const [approach, setApproach] = useState(false)
-  const [runway, setRunway] = useState(() => startsAt(B, 'Runway')[1])
-  const start = approach ? runway : sim.departure
-  function choose(spot: GroundStart) {
-    if (approach) setRunway(spot)
-    else {
-      sim.departure = spot
-      sim.dirty()
-    }
-  }
-  function launch() {
-    if (normalFlight) sim.launch(sim.route)
-    else if (step === 'scenarios') sim.launch(sim.airStart)
-    else sim.launch(approach ? finalApproach(runway) : sim.departure)
-  }
   useEffect(() => {
     content.current?.focus({ preventScroll: true })
     content.current?.closest('main')?.scrollTo(0, 0)
-  }, [step])
+  }, [step, sim.freeStep])
 
   return (
     <main className={'menu menu-' + step} inert={!!sim.panel}>
       <header className="menu-bar">
-        {step === 'mode' ? (
-          <div className="menu-brand">
-            <svg viewBox="0 0 68 32" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M0 4h25l3 6H6zm9 9h20l2 5H15zm10 8h12l1 5h-7zM68 4H43l-3 6h22zm-9 9H39l-2 5h16zm-10 8H37l-1 5h7z"
-              />
-              <path fill="#fff" d="M34 0l5 12-5 20-5-20z" />
-            </svg>
-            Main menu
-          </div>
-        ) : (
-          <button className="menu-back" onClick={() => go('mode')}>
-            <ArrowLeft /> Back
-          </button>
-        )}
+        <svg className="menu-brand" viewBox="0 0 68 32" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M0 4h25l3 6H6zm9 9h20l2 5H15zm10 8h12l1 5h-7zM68 4H43l-3 6h22zm-9 9H39l-2 5h16zm-10 8H37l-1 5h7z"
+          />
+          <path fill="#fff" d="M34 0l5 12-5 20-5-20z" />
+        </svg>
         <div className="menu-tools">
           <button title="Controls" onClick={() => sim.open('controls')}>
             <Keyboard />
@@ -191,7 +300,6 @@ export function MainMenu({ step }: { step: MenuStep }) {
               Crash
               <br />
               Flight Sim
-              <span className="speed-bars" aria-hidden="true" />
             </h1>
             <div className="menu-label">Select mode</div>
             <button className="menu-action" onClick={() => go('free')}>
@@ -204,48 +312,20 @@ export function MainMenu({ step }: { step: MenuStep }) {
               <MountainSnow /> Scenarios <ArrowRight />
             </button>
           </>
+        ) : step === 'free' ? (
+          <FreeFlight />
         ) : (
           <>
             <div className="flight-setup">
-              <h1>{step === 'free' ? 'Free Flight' : normalFlight ? 'Normal Flight' : 'Scenarios'}</h1>
-              {step === 'free' ? (
-                <>
-                  <div className="position-types flight-types" role="group" aria-label="Free flight start">
-                    <button aria-pressed={!approach} onClick={() => setApproach(false)}>
-                      <PlaneTakeoff /> Takeoff
-                    </button>
-                    <button aria-pressed={approach} onClick={() => setApproach(true)}>
-                      <PlaneLanding /> Final Approach
-                    </button>
-                  </div>
-                  <DeparturePicker start={start} choose={choose} approach={approach} />
-                </>
-              ) : normalFlight ? (
-                <RoutePicker />
-              ) : (
-                <ScenarioPicker />
-              )}
+              <h1>{normalFlight ? 'Normal Flight' : 'Scenarios'}</h1>
+              {normalFlight ? <RoutePicker /> : <ScenarioPicker />}
               <AircraftPicker />
-              <button className="menu-action" onClick={launch} disabled={!sim.ready}>
-                {step === 'free' && approach ? <PlaneLanding /> : <PlaneTakeoff />} Start flight{' '}
-                <ArrowRight />
-              </button>
+              <FlightActions onAdvance={() => sim.launch(normalFlight ? sim.route : sim.airStart)} />
             </div>
-            {step === 'free' && <AirportChart start={start} choose={choose} />}
             {normalFlight && <RouteChart route={sim.route} />}
           </>
         )}
       </div>
-      {step === 'mode' && (
-        <footer className="menu-footer">
-          <span>
-            <MapPin /> French Alps, France
-          </span>
-          <span>
-            <Plane /> {sim.f.spec.name}
-          </span>
-        </footer>
-      )}
     </main>
   )
 }
