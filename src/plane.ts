@@ -5,6 +5,7 @@ import { buildStructure, type Seam } from './structure'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, smooth } from './world'
 import { sunlight } from './terrain'
+import { glassShader } from './cockpit/glass'
 
 export type PlaneData = Record<string, T.BufferGeometry>
 export function parseParts(meta: Record<string, number[]>, bin: ArrayBuffer) {
@@ -101,7 +102,7 @@ const deformationFor = (count: number, model: Model) => `
     // Pack seam strain and scorching into the two unused position components.
     uniform vec4 dent[${count * 2}],pressure[${count * 2}];
     float failure(int id){return dent[id*2].w;}
-    uniform float flap,ailerons,pitch,rudder,flex,propAngle;
+    uniform float flap,ailerons,pitch,rudder,flex,propAngle,throttle;
     mat4 skinTransform(){
       float blend=frame.z*(1.-step(.999,failure(int(frame.w))));
       mat4 skin=pose[int(frame.x)]*(1.-blend)+pose[int(frame.y)]*blend;
@@ -121,6 +122,9 @@ const deformationFor = (count: number, model: Model) => `
       float x=abs(a.x);
       float torn=failure(int(frame.w));
       #if LIGHT_PLANE
+      // The left push-pull knob and its stem are already in the 172 mesh.
+      if(surface==2. && abs(a.x+.0033)<.017 && abs(a.y-.0067)<.018 && a.z>-.679)
+        a.z+=.036*(1.-throttle)*smoothstep(-.679,-.665,a.z);
       if(surface==14.)a.y-=flap*max(0.,a.z-.83);
       if(surface==15.)a.y-=sign(a.x)*ailerons*.36*max(0.,a.z-.78+.10*(x-2.6));
       if(surface==12.)a.y-=pitch*.36*max(0.,a.z-4.78);
@@ -163,6 +167,9 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       sun: { value: sunlight },
       sky: { value: sky },
       propAngle: { value: 0 },
+      throttle: { value: 0 },
+      panel: { value: null as T.Texture | null },
+      inside: { value: false },
       pose: { value: Array.from({ length: count }, () => new T.Matrix4()) },
       noseDoorL: { value: new T.Matrix4() },
       noseDoorR: { value: new T.Matrix4() },
@@ -206,6 +213,8 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       varying float mat;
       uniform vec3 sun;
       uniform sampler2D sky;
+      uniform sampler2D panel;
+      uniform bool inside;
       varying float damage,soot;
       float grain(vec3 p){
         vec3 h=fract(p*.1031);
@@ -234,6 +243,30 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         vec3 c=white;
         float metal=.085;
         #if LIGHT_PLANE
+        if(inside){
+          if(m==11)discard;
+          // Project the artwork directly onto the moulded face, recessed
+          // dial bottoms and raised radio stack in the supplied model.
+          if(m==2 && z>-.683 && z<-.6665 && y>-.069 && y<.3761){
+            vec2 uv=vec2(.5+p.x/.94,1.-(.38-y)/.45);
+            vec3 ink=texture2D(panel,uv).rgb;
+            float light=.64+.36*abs(dot(N,eye));
+            gl_FragColor=vec4(pow(ink,vec3(.4545))*light,1.);
+            return;
+          }
+          if(m==2){
+            vec3 trim=vec3(.135,.146,.16);
+            if(z>-.3)trim=vec3(.34,.30,.265);
+            if(z<-.62&&z>-.678&&abs(y-.0067)<.018&&abs(p.x-.047)<.018)trim=vec3(.69,.12,.07);
+            float shade=.61+.28*N.y+.28*max(0.,dot(N,sun));
+            gl_FragColor=vec4(trim*shade+vec3(.085)*pow(max(dot(R,sun),0.),12.),1.);
+            return;
+          }
+          if(m==0&&z>-.99&&z<1.45&&x<.52&&y<.635){
+            gl_FragColor=vec4(mix(vec3(.145,.14,.13),vec3(.66,.62,.55),smoothstep(-.46,.37,y))*(.91+.18*N.y),1.);
+            return;
+          }
+        }
         if(m==2)c=vec3(.18,.19,.21);
         if(m==3){c=vec3(.59,.64,.68);metal=.52;}
         if(m==6){c=vec3(.048,.054,.062);metal=.02;}
@@ -242,8 +275,13 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         if(x>.72&&y>.59&&z<1.2)c*=1.-.09*line(x,.66,.004);
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
         #else
+        if((inside || !gl_FrontFacing) && z< -17.5 && m!=10){
+          vec3 trim=m==1?vec3(.14,.17,.20):mix(vec3(.09,.10,.12),vec3(.35,.39,.42),smoothstep(-.41,1.34,y));
+          gl_FragColor=vec4(trim*(.88+.18*N.y+.17*dot(N,sun)),1.);
+          return;
+        }
         if(x<2.14 && y>-2.2 && z<23.8){
-          if(m==10||(z< -16.&&y>.52&&y<1.38&&m==16)){c=vec3(.033,.08,.12);metal=.48;}
+          if(m==10){c=vec3(.033,.08,.12);metal=.48;}
           c*=1.-.08*line(z,2.2,.008);
         }
         if(x>2.13&&z>14.||x>2.13&&z<13.&&(m==1||m==3||m==20)){
@@ -283,18 +321,57 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       }`,
   })
 }
+// Only surface 10 on the nose is cockpit glass. Partition its existing
+// indices so the opaque pass has real openings. Both passes still use
+// the exact source vertices, skin weights and damage transforms.
+export function splitWindshield(nose: T.BufferGeometry) {
+  const panes: number[] = [],
+    body: number[] = []
+  const index = nose.index!,
+    surface = nose.attributes.surface
+  for (let i = 0; i < index.count; i += 3) {
+    const dest = surface.getX(index.getX(i)) === 10 ? panes : body
+    dest.push(index.getX(i), index.getX(i + 1), index.getX(i + 2))
+  }
+  function part(indices: number[]) {
+    const geo = new T.BufferGeometry()
+    geo.attributes = { ...nose.attributes }
+    geo.setIndex(indices)
+    return geo
+  }
+  return { panes: part(panes), body: part(body) }
+}
 export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707') {
   const layout = buildStructure(model)
   const count = layout.parts.length
   const deformation = deformationFor(count, model)
   const light = model === '172'
+  let windows: T.Mesh<T.BufferGeometry, T.ShaderMaterial> | undefined
   const group = new T.Group(),
     mat = finish(sky, count, deformation, light),
     parts: Record<string, T.Mesh> = {}
   for (const [name, geo] of Object.entries(geos)) {
     // Instances share the rest mesh and skin weights, never damage uniforms.
     if (!geo.hasAttribute('frame')) skin(name, geo, layout)
-    const mesh = new T.Mesh(geo, mat)
+    let geometry = geo
+    if (!light && name === 'hull0') {
+      const { body, panes } = splitWindshield(geo)
+      geometry = body
+      const glass = new T.ShaderMaterial({
+        vertexShader: mat.vertexShader,
+        fragmentShader: glassShader,
+        uniforms: { ...mat.uniforms, seal: { value: null } },
+        defines: mat.defines,
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        forceSinglePass: true,
+      })
+      windows = new T.Mesh(panes, glass)
+      windows.frustumCulled = false
+      group.add(windows)
+    }
+    const mesh = new T.Mesh(geometry, mat)
     mesh.castShadow = true
     mesh.frustumCulled = false
     parts[name] = mesh
@@ -336,10 +413,12 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
     })
     return { pivot, tyres, joint }
   })
-  function update(f: Flight) {
+  function update(f: Flight, inside = false) {
     group.position.copy(f.p)
     group.quaternion.copy(f.q)
     const u = mat.uniforms
+    u.inside.value = inside
+    u.throttle.value = f.throttle
     u.propAngle.value = f.propAngle
     u.flap.value = f.flaps / (light ? 49 : 65)
     u.ailerons.value = f.rollInput
@@ -402,5 +481,6 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
     mesh.castShadow = true
     return mesh
   }
-  return { group, update, parkedMesh }
+  const nosePose: T.Matrix4 = mat.uniforms.pose.value[layout.hull[0].index]
+  return { group, update, parkedMesh, panel: mat.uniforms.panel, windows, nosePose }
 }

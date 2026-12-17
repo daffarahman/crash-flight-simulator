@@ -17,12 +17,13 @@ import {
   SlidersHorizontal,
   Eye,
   House,
+  Scan,
 } from 'lucide-react'
 import { MainMenu } from './MainMenu'
 import { DeparturePicker } from './DeparturePicker'
 import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
 import { AirportChart, TaxiMap } from './AirportChart'
-import { sim, views, type Panel } from './sim'
+import { sim, type Panel } from './sim'
 import { quickStarts } from './starts'
 import { J, nearest, fields, heading, formatHeading as hdg, rad, waterAt } from './world'
 import { bounds } from './terrain'
@@ -296,7 +297,8 @@ const bindings = [
   [
     'View & simulation',
     ['Cycle camera', 'C'],
-    ['Orbit / zoom', 'Drag', 'Scroll'],
+    ['Cockpit / chase', 'I'],
+    ['Look / zoom', 'Drag', 'Scroll'],
     ['Map', 'M'],
     ['Hide instruments', 'H'],
     ['Pause / resume', 'P'],
@@ -356,6 +358,11 @@ function Modal({ panel }: { panel: Panel }) {
                 ? 'Tap Gear in flight on the 707.'
                 : 'The Cessna has fixed gear.'}
             </p>
+            <h3>Cockpit</h3>
+            <p>
+              Tap the camera once from Chase. Drag the scenery to look around. Tap the frame icon to look
+              forward.
+            </p>
           </div>
         )}
         {panel === 'controls' && !touch && (
@@ -389,7 +396,7 @@ function Modal({ panel }: { panel: Panel }) {
                   ? 'The Cessna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
-            <p>Press P to pause and choose a flight, or K for controls.</p>
+            <p>In the cockpit, drag to look around and scroll to zoom. Double-click to look forward again.</p>
           </>
         )}
         {panel === 'flights' && (
@@ -548,6 +555,7 @@ function Modal({ panel }: { panel: Panel }) {
 }
 export function HUD() {
   const touch = useTouchMode()
+  const cockpit = sim.view === 'Cockpit'
   const [, update] = useReducer((x) => x + 1, 0)
   sim.dirty = () => {
     update()
@@ -595,11 +603,11 @@ export function HUD() {
           (e.target.closest('button') as HTMLElement)?.blur()
       }}
     >
-      {!sim.menu && !sim.hidden && <div className="shade" />}
+      {!sim.menu && !sim.hidden && !cockpit && <div className="shade" />}
       {sim.menu ? (
         <MainMenu step={sim.menu} />
       ) : !sim.hidden ? (
-        <div className="instruments" inert={!!sim.panel}>
+        <div className={cockpit ? 'instruments cockpit' : 'instruments'} inert={!!sim.panel}>
           <div className="flightTools" role="group" aria-label="Flight tools">
             <button
               className="pauseButton glass"
@@ -614,7 +622,7 @@ export function HUD() {
             <button
               className="glass"
               aria-label="Cycle camera"
-              title={`${views[sim.view]} view · Cycle camera (C)`}
+              title={`${sim.view} view · Cycle camera (C) · Cockpit (I)`}
               onClick={() => sim.action('KeyC')}
             >
               <Camera />
@@ -626,11 +634,20 @@ export function HUD() {
             >
               {sim.muted ? <VolumeX /> : <Volume2 />}
             </button>
+            {cockpit && (
+              <button className="glass" title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
+                <Scan />
+              </button>
+            )}
           </div>
-          <Compass />
-          <Tape />
-          <Tape alt />
-          <Systems touch={touch} />
+          {!cockpit && (
+            <>
+              <Compass />
+              <Tape />
+              <Tape alt />
+            </>
+          )}
+          {(!cockpit || touch) && <Systems touch={touch} />}
           <button title="Navigation map · M" className="minimap" onClick={open('map')}>
             {atAirport ? <TaxiMap field={field} flight={f} /> : <MapImage />}
             <span>

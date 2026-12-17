@@ -2,11 +2,24 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
 import { groundStarts, positions, startsAt } from '../src/starts.ts'
-import { makePlane, parseParts, updateNoseDoors } from '../src/plane.ts'
+import { makePlane, parseParts, splitWindshield, updateNoseDoors } from '../src/plane.ts'
+import { captainEye, flightDeck } from '../src/cockpit/section.ts'
+import { wells } from '../src/cockpit/cessna.ts'
 import { aircraft, models, type Model } from '../src/aircraft.ts'
 import { loadLand, loadDEM, B, J, height, rad, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
 import { obstacles } from '../src/structure.ts'
-import { Box3, Euler, Matrix4, Texture, Vector3, Vector4 } from 'three'
+import {
+  Box3,
+  DoubleSide,
+  Euler,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  Texture,
+  Vector3,
+  Vector4,
+} from 'three'
 
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
@@ -15,6 +28,33 @@ const boeing = parseParts(
   JSON.parse(readFileSync('public/707.json', 'utf8')),
   readFileSync('public/707.bin').buffer,
 )
+// The glass and skin share all vertex data but never cover the same
+// triangles. Check real sightlines through the baked aircraft.
+{
+  const hull = boeing.hull0
+  const { body, panes } = splitWindshield(hull)
+  assert.equal(body.index!.count + panes.index!.count, hull.index!.count)
+  assert.equal(panes.attributes.position, hull.attributes.position)
+  assert.equal(body.attributes.position, hull.attributes.position)
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const glass = new Mesh(panes, material)
+  const skin = new Mesh(body, material)
+  const deck = flightDeck(hull)
+  const panel = new Mesh(deck.face, material)
+  const shield = new Mesh(deck.shield, material)
+  for (const side of [-1, 1]) {
+    const eye = captainEye.clone()
+    eye.x = side * Math.abs(eye.x)
+    const hits = (x: number, y: number, z: number) =>
+      new Raycaster(eye, new Vector3(x, y, z).normalize()).intersectObjects([skin, glass, panel, shield])
+    for (const line of [hits(0, 0, -1), hits(0, 0.47, -1), hits(side, 0, 0)]) {
+      assert.equal(line.length, 1)
+      assert.equal(line[0].object, glass)
+    }
+    assert.equal(hits(0, -0.46, -1)[0].object, panel)
+    assert.equal(hits(0, -0.28, -1)[0].object, shield)
+  }
+}
 const nose = boeing.hull1
 const leftDoor = new Matrix4(),
   rightDoor = new Matrix4()
@@ -357,6 +397,17 @@ const cessna = parseParts(
   JSON.parse(readFileSync('public/172.json', 'utf8')),
   readFileSync('public/172.bin').buffer,
 )
+// Probe just behind the yokes. Each painted dial centre must land on a
+// recessed dial bottom in the original mesh, 7.7 mm behind the fascia.
+{
+  const panel = new Mesh(cessna.hull0, new MeshBasicMaterial({ side: DoubleSide }))
+  for (const x of wells.columns)
+    for (const y of wells.rows) {
+      const ray = new Raycaster(new Vector3(x / 1000, y / 1000, -0.6), new Vector3(0, 0, -1))
+      const face = ray.intersectObject(panel)[0]
+      assert(Math.abs(face.point.z + 0.6816) < 0.0001)
+    }
+}
 f.reset(0, '172')
 const rig = f.frame.rig
 assert.equal(rig.parts.length, 22)

@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
 import { sim, mouse } from './sim'
 import { landscape, environment, woods, sunlight } from './terrain'
+import { aircraftLayer, cockpit } from './cockpit'
 import { makePlane } from './plane'
 import { airports } from './airport'
 import { particles } from './effects'
@@ -31,6 +32,9 @@ function build() {
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.bias = -0.00025
   sun.shadow.normalBias = 0.08
+  sun.shadow.camera.layers.enable(aircraftLayer)
+  sun.layers.enable(aircraftLayer)
+  ambient.layers.enable(aircraftLayer)
   const forest = woods(sim.images)
   const fields = airports(
     { '707': planes['707'].parkedMesh(), '172': planes['172'].parkedMesh() },
@@ -51,6 +55,7 @@ function build() {
     sun,
     sun.target,
   )
+  const cabin = cockpit(planes, sim.geos['707'].hull0)
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
   let accumulator = 0,
@@ -81,11 +86,39 @@ function build() {
         }
       }
     }
-    planes[f.model].update(f)
+    if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
+    planes[f.model].update(f, sim.view === 'Cockpit')
     fields.update()
     forest.visible = sim.quality >= 1
     sun.castShadow = f.agl < 95
     terrain.update(f.p)
+    if (sim.view === 'Cockpit') {
+      camera.layers.disable(aircraftLayer)
+      fly.set(0, 0, 0)
+      cabin.update(camera, f, sim.angle, sim.elevation, sim.zoom, sim.shake)
+    } else {
+      camera.layers.enable(aircraftLayer)
+      exterior(camera, scale, delta)
+    }
+    lakes.update(f, camera, sim.quality)
+    fx.update(camera)
+    sky.position.copy(camera.position)
+    flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
+    sun.position.copy(f.p).addScaledVector(sunlight, 160)
+    sun.target.position.copy(f.p)
+    lastTime += delta
+    if (first) {
+      first = false
+      sim.ready = true
+      sim.dirty()
+    }
+    if (lastTime > 0.05) {
+      sim.notify()
+      lastTime = 0
+    }
+  }
+  function exterior(camera: T.PerspectiveCamera, scale: number, delta: number) {
+    const f = sim.f
     if (sim.align > 0 && sim.flying) {
       sim.align = Math.max(0, sim.align - delta * 0.65)
       const t = sim.align * sim.align * (3 - 2 * sim.align)
@@ -97,7 +130,7 @@ function build() {
     // Hold the original viewing direction as the wreck rolls underneath.
     const yaw = -(f.frame.headingAtImpact ?? f.hdg) * rad + sim.angle
     // See over the hangars behind the stands and keep taxi turns in view.
-    const taxi = sim.view === 0 && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
+    const taxi = sim.view === 'Chase' && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
     const lift = taxi ? (1 - smooth(8, 28, f.ias)) * (1 - smooth(6, 16, f.agl)) : 0
     const high = sim.elevation + spread * 0.21 + 0.17 * lift
     const portrait = camera.aspect <= 1.08
@@ -107,7 +140,7 @@ function build() {
     const menuZoom = (previewCessna ? 0.98 : 1) * (planning ? (compact ? 1.45 : 1.15) : 1)
     const distance =
       scale *
-      (sim.view === 0 ? 68 - sim.align * 7 : 61) *
+      (sim.view === 'Chase' ? 68 - sim.align * 7 : 61) *
       sim.zoom *
       (1 + spread * 0.38 + 0.12 * lift) *
       (sim.menu
@@ -120,15 +153,15 @@ function build() {
     ).multiplyScalar(distance)
     const target = f.p.clone()
     target.y += scale * (1.05 + (f.crashed ? 1.25 : 0))
-    if (!previewCessna && (sim.view === 1 || sim.align > 0)) {
+    if (!previewCessna && (sim.view === 'Orbit' || sim.align > 0)) {
       target.x -= Math.cos(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
       target.z += Math.sin(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
     }
-    if (sim.view === 2) {
+    if (sim.view === 'Wing') {
       const light = f.model === '172'
       camera.position.copy(f.at(light ? new T.Vector3(0.61, 0.32, -0.32) : new T.Vector3(2.37, 1, -5.1)))
       target.copy(f.at(light ? new T.Vector3(4.2, 0.65, 0.43) : new T.Vector3(18, -0.38, 3.1)))
-    } else if (sim.view === 3) {
+    } else if (sim.view === 'Flyby') {
       if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
         fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))
         fly.y = Math.max(fly.y, height(fly.x, fly.z) + 6 * scale)
@@ -136,7 +169,7 @@ function build() {
       camera.position.copy(fly)
     } else {
       fly.set(0, 0, 0)
-      if (sim.view === 0 && !f.crashed)
+      if (sim.view === 'Chase' && !f.crashed)
         offset.y -= (1 - sim.align) * clamp(f.pitch * rad, -0.23, 0.12) * distance * 0.72
       camera.position.copy(target).add(offset)
     }
@@ -145,9 +178,9 @@ function build() {
       camera.position.y,
     )
     camera.fov =
-      sim.view === 3
+      sim.view === 'Flyby'
         ? clamp((2600 * scale) / (sim.zoom * camera.position.distanceTo(target)), 12, 52)
-        : sim.view === 2
+        : sim.view === 'Wing'
           ? 64
           : 42
     // Shift the optical centre so the aircraft stays clear of the menu
@@ -167,35 +200,20 @@ function build() {
       )
     camTarget.copy(target)
     camera.lookAt(camTarget)
-    if (sim.view === 2) camera.rotateZ(-f.bank * rad)
-    lakes.update(f, camera, sim.quality)
-    fx.update(camera)
-    sky.position.copy(camera.position)
-    flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
-    sun.position.copy(f.p).addScaledVector(sunlight, 160)
-    sun.target.position.copy(f.p)
-    lastTime += delta
-    if (first) {
-      first = false
-      sim.ready = true
-      sim.dirty()
-    }
-    if (lastTime > 0.05) {
-      sim.notify()
-      lastTime = 0
-    }
+    if (sim.view === 'Wing') camera.rotateZ(-f.bank * rad)
   }
   function dispose() {
+    cabin.dispose()
     lakes.dispose()
     shade.geometry.dispose()
     shade.material.dispose()
     flare.dispose()
     if (!Array.isArray(flare.material)) flare.material.dispose()
   }
-  return { scene, tick, dispose }
+  return { scene, tick, dispose, cabin }
 }
 function Scene() {
-  const { scene, tick, dispose } = useMemo(build, [])
+  const { scene, tick, dispose, cabin } = useMemo(build, [])
   const { gl, setDpr, invalidate } = useThree()
   const resolution = useMemo(() => ({ value: 1 }), [])
   useEffect(() => {
@@ -204,14 +222,16 @@ function Scene() {
     invalidate()
     return dispose
   }, [gl, invalidate, dispose])
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, scene: world }, dt) => {
     if (resolution.value !== sim.quality) {
       resolution.value = sim.quality
       setDpr(sim.quality)
     }
     tick(camera as T.PerspectiveCamera, Math.min(dt, 0.16))
+    gl.render(world, camera)
+    if (sim.view === 'Cockpit') cabin.render(gl, world)
     if (sim.flying) invalidate()
-  })
+  }, 1)
   return <primitive object={scene} />
 }
 export function View() {

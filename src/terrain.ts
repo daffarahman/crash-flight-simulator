@@ -22,7 +22,13 @@ export const skyShader = `
   vec3 skyColor(vec3 d){
     float y=max(0.,d.y);
     float a=atan(d.z,d.x)*.159155+.5;
-    vec3 cloud=texture2D(sky,vec2(fract(a-.027),.5+asin(clamp(1.-pow(1.-y,1.84),0.,.999))*0.31831)).rgb;
+    // Keep the panorama seam from selecting a blurry mip level in the
+    // windshield or its reflection when adjacent pixels wrap from 1 to 0.
+    vec2 uv=vec2(fract(a-.027),.5+asin(clamp(1.-pow(1.-y,1.84),0.,.999))*0.31831);
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    dx.x-=round(dx.x);
+    dy.x-=round(dy.x);
+    vec3 cloud=textureGrad(sky,uv,dx,dy).rgb;
     float haze=1.-smoothstep(.0,.42,y);
     vec3 c=cloud * vec3(.81,1.04,1.25);
     c=mix(c,vec3(.22,.48,.74),.22);

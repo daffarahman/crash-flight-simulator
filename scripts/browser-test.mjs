@@ -90,9 +90,20 @@ try {
   assert.equal(await cycleCamera.innerText(), '')
   const cameraBox = await cycleCamera.boundingBox()
   assert.equal(cameraBox.width, cameraBox.height)
-  for (const view of ['Orbit', 'Wing', 'Flyby', 'Chase']) {
+  for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Chase']) {
     await cycleCamera.click()
     await waitForView(view)
+    if (view === 'Cockpit') {
+      await wait('.cockpit')
+      assert.equal(await page.locator('.tape, .compass').count(), 0)
+      await page.mouse.move(850, 410)
+      await page.mouse.down()
+      await page.mouse.move(510, 310, { steps: 3 })
+      await page.mouse.up()
+      await page.mouse.wheel(0, -340)
+      await click('[title="Recenter cockpit view"]')
+      await waitForView('Cockpit')
+    }
   }
   assert.equal(await page.locator('.viewPicker, .panel').count(), 0)
   await openPause()
@@ -173,6 +184,14 @@ try {
   await wait('.panel.flights')
   await click('.flights .option:has-text("Runway 36")')
   await wait('.minimap [aria-label="Chambéry taxi map"]')
+  await press('c')
+  await waitForView('Cockpit')
+  await press('r')
+  await waitForView('Cockpit')
+  await press('i')
+  await waitForView('Chase')
+  await press('i')
+  await waitForView('Cockpit')
   await press('c')
   await waitForView('Orbit')
   await cycleCamera.click()
@@ -258,6 +277,17 @@ try {
   const brake = await center('.wheelBrake', 3)
   const steer = { ...knob, x: knob.x - 38, y: knob.y + 2 }
   const roll = { ...stick, x: stick.x + 26, y: stick.y - 20 }
+  await cycleCamera.click()
+  await waitForView('Cockpit')
+  const look = { x: 410, y: 140, id: 4 }
+  await touch('touchStart', stick, look)
+  await touch('touchMove', roll, { ...look, x: 270, y: 90 })
+  await wait('.joystick[data-centered=false]')
+  await touch('touchEnd')
+  await waitForView('Cockpit')
+  await click('[title="Recenter cockpit view"]')
+  await press('i')
+  await waitForView('Chase')
   await touch('touchStart', stick, knob, brake)
   await touch('touchMove', roll, steer, brake)
   await wait('.wheelBrake[aria-pressed=true]')

@@ -12,7 +12,19 @@ The simulator opens on the main menu. Choose **Free Flight** for an airport star
 
 Click the pause button in the upper left or press **P** during flight. From the pause menu you can resume, reset, choose a flight, view controls, adjust settings or return to the main menu. Back and **Esc** return to the previous menu.
 
-The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Orbit, Wing and Flyby. Drag the scene to orbit manually and scroll to zoom. Audio is muted initially. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing and Flyby. Outside the aircraft, drag the scene to orbit manually and scroll to zoom. Audio is muted initially. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+
+## Cockpit view
+
+Press **I** to move into the left seat or return to Chase. Drag on the windshield or panel to look around. Scroll to inspect the instruments. Double-click the scene or tap the frame icon beside the sound button to look forward and reset zoom. Resetting a flight keeps you in the cockpit. An airframe failure switches to Chase.
+
+| Cessna 172 | Boeing 707 |
+| --- | --- |
+| ![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg) | ![Boeing 707 flight deck over the Alps](docs/cockpit-707.jpg) |
+
+The blue-and-brown attitude indicator shows pitch and bank. Look to its left for indicated airspeed and to its right for altitude in feet. Heading and vertical speed are below. Use the usual keys or touch controls to fly. The radio frequencies and switches are decorative.
+
+The Cessna retains its original cockpit and fixed gear. Its black throttle knob moves as you adjust power. The 707 has four throttle levers and a landing gear handle. Its three green lights indicate which wheels are down and intact. Engine readings are estimates based on power and engine health. The bearing pointer and the 707's distance readout track the nearest simulator airport.
 
 ## Airport starts
 
@@ -76,6 +88,8 @@ On a phone or tablet, you can fly in portrait or landscape.
 | B | Hold wheel brakes |
 | L / T | Toggle parking brake / reverse thrust on the ground |
 | C / H | Change camera / hide or restore instruments |
+| I | Switch between cockpit and chase |
+| Drag / scroll / double-click | Look around / zoom / recenter in the cockpit |
 | M / K | Navigation map / controls |
 | P / R | Pause or resume / reset the current start |
 
@@ -92,7 +106,7 @@ The compass shows aircraft heading, including in orbit view. The side scales sho
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
-- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. There is no cockpit view.
+- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. `src/cockpit/` draws live instruments into a single panel texture per aircraft. The Cessna uses its original recessed dial faces. The 707 panel, glare shield, floor and rear wall follow cross-sections of its nose mesh. Its reflective glazing uses the original window triangles. A second camera pass draws the same aircraft at close range without changing the terrain's depth precision.
 - `src/lens.ts` darkens the upper edge of the scene and adds a lens flare when the sun is in view. In **Alpine flight**, drag up and left on the scenery to orbit below the aircraft and look toward the sun.
 
 ## Impact examples

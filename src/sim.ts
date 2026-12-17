@@ -6,7 +6,8 @@ import { parseParts, type PlaneData } from './plane'
 import { models, type Model } from './aircraft'
 import { airborne, groundStarts, type FlightStart } from './starts'
 
-export const views = ['Chase', 'Orbit', 'Wing', 'Flyby']
+const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
+type CameraView = (typeof views)[number]
 export type Panel = 'controls' | 'flights' | 'departure' | 'map' | 'settings' | 'pause'
 export type MenuStep = 'mode' | 'free' | 'scenarios'
 export const sim = {
@@ -22,7 +23,7 @@ export const sim = {
   get panel() {
     return this.panels.at(-1)
   },
-  view: 1,
+  view: 'Orbit' as CameraView,
   angle: 0.93,
   elevation: 0.132,
   zoom: 1,
@@ -59,17 +60,18 @@ export const sim = {
     this.running = false
     this.panels.length = 0
     this.hidden = false
-    this.camera(start.kind === 'cruise' ? 1 : 0)
-    this.intro = start.kind === 'cruise'
+    const inside = !this.menu && this.view === 'Cockpit'
+    this.camera(inside ? 'Cockpit' : start.kind === 'cruise' ? 'Orbit' : 'Chase')
+    this.intro = !inside && start.kind === 'cruise'
     if (!this.menu) this.start()
   },
-  camera(i: number) {
+  camera(view: CameraView) {
     this.intro = false
     this.align = 0
-    this.view = i
+    this.view = view
     const showPropeller = this.menu && this.f.model === '172'
-    this.angle = showPropeller ? 2.26 : i === 1 ? 0.93 : 0
-    this.elevation = showPropeller ? 0.05 : i === 1 ? 0.132 : 0.165
+    this.angle = showPropeller ? 2.26 : view === 'Orbit' ? 0.93 : 0
+    this.elevation = showPropeller ? 0.05 : view === 'Orbit' ? 0.132 : view === 'Cockpit' ? 0 : 0.165
     this.zoom = 1
     this.dirty()
   },
@@ -84,7 +86,7 @@ export const sim = {
     }
     if (this.intro) {
       this.align = 1
-      this.view = 0
+      this.view = 'Chase'
       this.intro = false
     }
     this.running = true
@@ -117,8 +119,13 @@ export const sim = {
   action(code: string) {
     const f = this.f
     switch (code) {
-      case 'KeyC':
-        this.camera((this.view + 1) % views.length)
+      case 'KeyC': {
+        const next = views[(views.indexOf(this.view) + 1) % views.length]
+        this.camera(f.crashed && next === 'Cockpit' ? 'Orbit' : next)
+        break
+      }
+      case 'KeyI':
+        if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Chase' : 'Cockpit')
         break
       case 'KeyR':
         this.reset(f.scenario)
@@ -256,27 +263,48 @@ export function keyboard() {
   }
 }
 export function mouse(canvas: HTMLElement) {
-  let anchor: number | null = null
+  let anchor: number | null = null,
+    x = 0,
+    y = 0
   canvas.onpointerdown = (e) => {
     if (sim.panel) {
       sim.close()
       return
     }
+    if (sim.menu || anchor !== null) return
     anchor = e.pointerId
+    x = e.clientX
+    y = e.clientY
     canvas.setPointerCapture(anchor)
   }
   canvas.onpointermove = (e) => {
-    if (e.pointerId !== anchor) return
+    if (e.pointerId !== anchor || sim.panel || sim.menu) return
+    const dx = e.clientX - x,
+      dy = e.clientY - y
+    x = e.clientX
+    y = e.clientY
+    if (sim.view === 'Cockpit') {
+      const gain = (2.4 * sim.zoom) / Math.min(canvas.clientWidth, canvas.clientHeight)
+      sim.angle = clamp(sim.angle + dx * gain, -2.45, 2.45)
+      sim.elevation = clamp(sim.elevation + dy * gain, -1.22, 1.58)
+      sim.redraw()
+      return
+    }
     sim.intro = false
     sim.align = 0
-    sim.view = 1
-    sim.angle -= e.movementX * 0.006
-    sim.elevation = clamp(sim.elevation + e.movementY * 0.005, -1.2, 1.46)
+    sim.view = 'Orbit'
+    sim.angle -= dx * 0.006
+    sim.elevation = clamp(sim.elevation + dy * 0.005, -1.2, 1.46)
     sim.dirty()
   }
-  canvas.onpointercancel = canvas.onpointerup = () => (anchor = null)
+  canvas.onlostpointercapture = () => (anchor = null)
+  canvas.ondblclick = () => {
+    if (sim.view === 'Cockpit' && !sim.panel) sim.camera('Cockpit')
+  }
   canvas.onwheel = (e) => {
-    sim.zoom = clamp(sim.zoom * Math.exp(e.deltaY * 0.0008), 0.55, 3)
+    if (sim.menu || sim.panel) return
+    const zoom = sim.zoom * Math.exp(e.deltaY * 0.0008)
+    sim.zoom = sim.view === 'Cockpit' ? clamp(zoom, 0.32, 1.35) : clamp(zoom, 0.55, 3)
     sim.dirty()
   }
 }

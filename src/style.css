@@ -952,3 +952,16 @@ input {
     font-size: 16px;
   }
 }
+
+.cockpit .minimap {
+  width: clamp(60px, 10vw, 115px);
+}
+.cockpit .status {
+  top: calc(var(--edge) + 6px);
+}
+@container (max-width: 730px) {
+  .cockpit .status {
+    top: calc(var(--edge) + 65px);
+    left: 50%;
+  }
+}
