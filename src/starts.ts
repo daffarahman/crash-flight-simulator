@@ -1,4 +1,4 @@
-import { B, J, type Field } from './world.ts'
+import { B, J, S, fields, type Field } from './world.ts'
 
 export const positions = ['Runway', 'Taxiway', 'Parking'] as const
 export type GroundStart = {
@@ -23,8 +23,17 @@ function departures(field: Field): GroundStart[] {
     r: number,
     turn: number,
   ): GroundStart {
-    return { kind, field, title, detail, d, r, course: (course + turn) % 360 }
+    return { kind, field, title, detail, d, r, course: (course + (turn < 0 ? turn + 360 : turn)) % 360 }
   }
+  if (field === S)
+    return [
+      spot('Runway', 'Runway 21', 'Southwest', length - inset, 0, 180),
+      spot('Runway', 'Runway 03', 'Northeast', inset, 0, 0),
+      spot('Taxiway', 'Taxiway A', 'Main apron', 341, -59, 90),
+      spot('Taxiway', 'Taxiway B', 'East midfield', 940, 61, -90),
+      spot('Parking', 'Stand 01', 'South apron', 391, -97, 90),
+      spot('Parking', 'Stand 02', 'North apron', 472, -97, 90),
+    ]
   const runways = [
     spot('Runway', 'Runway ' + ends[1], alpine ? 'Downhill' : 'North', length - inset, 0, 180),
     spot('Runway', 'Runway ' + ends[0], alpine ? 'Uphill' : 'South', inset, 0, 0),
@@ -46,7 +55,7 @@ function departures(field: Field): GroundStart[] {
   ]
 }
 
-export const groundStarts = [...departures(B), ...departures(J)]
+export const groundStarts = fields.flatMap(departures)
 export function startsAt(field: Field, kind: GroundStart['kind']) {
   return groundStarts.filter((s) => s.field === field && s.kind === kind)
 }
@@ -69,6 +78,7 @@ export function finalApproach(runway: GroundStart): AirStart {
 export const airborne: AirStart[] = [
   { kind: 'cruise', field: J, title: 'Alpine flight', description: 'Above the Courchevel valley' },
   { kind: 'water', field: B, title: 'Water landing', description: 'Lac du Bourget' },
+  { kind: 'cruise', field: S, title: 'Engadin valley', description: 'Over Samedan, Switzerland' },
 ]
 // Keep Flight.reset's numeric presets independent of the Scenarios menu.
 export const quickStarts: FlightStart[] = [

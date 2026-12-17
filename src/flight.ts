@@ -6,6 +6,7 @@ import { Quaternion, Vector3 as V, Euler } from 'three'
 import {
   B,
   J,
+  S,
   type Field,
   runwaySurface,
   clamp,
@@ -118,7 +119,7 @@ export class Flight {
     // Nose to the left of the reference runway. The right wing points along
     // the runway, so its grade becomes roll, even on Courchevel's steep slope.
     const roll = Math.atan(field.grade(d))
-    const clearance = runwaySurface - aircraft[model].wheels[1].y / Math.cos(roll)
+    const clearance = (field === S ? 0 : runwaySurface) - aircraft[model].wheels[1].y / Math.cos(roll)
     const f = Flight.parkedAt(model, field.at(d, 0, clearance), (90 - field.course) * rad, roll)
     f.read()
     return f
@@ -130,11 +131,14 @@ export class Flight {
     this.scenario = scenario
     let course = 0,
       pitch = 0,
+      roll = 0,
       speed = 0,
       descent = 0
     if (scenario.kind === 'cruise') {
-      this.p.copy(J.at(-5900, 1000, 1350))
-      course = 241
+      const swiss = scenario.field === S
+      this.p.copy(swiss ? S.at(3800, 280, 840) : J.at(-5900, 1000, 1350))
+      course = swiss ? 211 : 241
+      roll = swiss ? -0.035 : -0.12
       pitch = light ? 3.58 : 3.65
       speed = light ? 56 : 118
       this.trim = light ? 1.33 : 1.42
@@ -154,10 +158,11 @@ export class Flight {
       if ('d' in scenario) {
         const { field, d, r } = scenario
         course = scenario.course
-        // Only the runway is sloped. Align both trucks and the nose wheel
-        // with its tangent, measuring gear clearance normal to the surface.
-        pitch = Math.atan(field.grade(d) * Math.cos((course - field.course) * rad)) / rad
-        this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad)))
+        // Resolve the grade into pitch and roll for cross-runway taxi starts.
+        const turn = (course - field.course) * rad
+        pitch = Math.atan(field.grade(d) * Math.cos(turn)) / rad
+        roll = -Math.atan(field.grade(d) * Math.sin(turn))
+        this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad) / Math.cos(roll)))
         if (scenario.kind === 'Runway') this.flaps = this.flapTarget = light ? 10 : 20
         if (light) this.trim = 1.35
         this.throttle = 0
@@ -172,7 +177,9 @@ export class Flight {
         const steep = f.alpine && reverse
         const dist = steep ? 850 : f === B ? 2700 : 2350
         const slope = steep ? 0.23 : 0.0524
-        this.p.copy(f.at(reverse ? f.length + dist : -dist, 0, dist * slope + 17))
+        const offset = f === S && reverse ? 110 : 0
+        this.p.copy(f.at(reverse ? f.length - offset + dist : -dist, 0, dist * slope + 17))
+        if (offset) this.p.y += f.elevation(f.length - offset) - f.elevation(f.length)
         this.flaps = this.flapTarget = this.spec.maxFlaps
         pitch = (light ? 2.7 : 0.65) - (Math.atan(slope) - Math.atan(0.0524)) / rad
         speed = light ? (f === B ? 32 : 35) : f === B ? 73 : 80
@@ -182,7 +189,7 @@ export class Flight {
       }
     }
     this.power = this.throttle
-    this.q.setFromEuler(new Euler(pitch * rad, -course * rad, scenario.kind === 'cruise' ? -0.12 : 0, 'YXZ'))
+    this.q.setFromEuler(new Euler(pitch * rad, -course * rad, roll, 'YXZ'))
     this.v.set(speed * Math.sin(course * rad), descent, -speed * Math.cos(course * rad))
     this.read()
   }

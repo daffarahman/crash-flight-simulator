@@ -10,7 +10,7 @@ import { captainEye, flightDeck } from '../src/cockpit/section.ts'
 import { wells } from '../src/cockpit/cessna.ts'
 import { aircraft, models, type Model } from '../src/aircraft.ts'
 import { airportTraffic } from '../src/airport.ts'
-import { loadLand, loadDEM, B, J, height, rad, runwaySurface, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
+import { loadLand, loadDEM, loadEngadin, B, J, S, engadinX, boundary, nearest, height, rad, runwaySurface, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
 import { obstacles } from '../src/structure.ts'
 import {
   Box3,
@@ -29,6 +29,7 @@ import {
 
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
+loadEngadin(readFileSync('public/engadin.bin').buffer)
 const f = new Flight()
 for (const model of models) {
   f.reset(airborne[0], model)
@@ -49,7 +50,19 @@ for (const model of models) {
 }
 console.log('Menu camera tracks both aircraft without advancing flight physics')
 
-assert.deepEqual(airborne.map((start) => start.kind), ['cruise', 'water'])
+assert.deepEqual(airborne.map((start) => start.kind), ['cruise', 'water', 'cruise'])
+assert.equal(nearest(engadinX, 0), S)
+assert.equal(boundary(engadinX, 0), 30720)
+assert(height(engadinX + 8000, 0) > 2000)
+assert(Math.abs(S.elevation(0) - S.elevation(S.length) - 8.6) < 0.3)
+assert.equal(surfaceAt(engadinX - 2760, 4500), 'water')
+for (const model of models) {
+  f.reset(airborne[2], model)
+  assert(!f.limit && f.agl > 600 && nearest(f.p.x, f.p.z) === S)
+  run(20)
+  assert(!f.crashed && f.agl > 400)
+}
+console.log('Engadin terrain, lake, boundary and airborne starts passed')
 sim.launch(airborne[1])
 sim.f.limit = true
 sim.open('pause')
@@ -124,13 +137,13 @@ function run(seconds: number, control = () => {}) {
     assert(Math.abs(f.q.length() - 1) < 0.000001)
   }
 }
-for (const field of [B, J])
+for (const field of [B, J, S])
   for (const d of [0, 65, 156, 410, field.length]) {
     const p = field.at(d)
     assert(Math.abs(height(p.x, p.z) - p.y) < 0.01)
   }
 assert(Math.abs(J.elevation(260) - J.elevation(160) - 18.6) < 0.01)
-for (const field of [B, J]) {
+for (const field of [B, J, S]) {
   for (const kind of positions) assert.equal(startsAt(field, kind).length, 2)
   const [reverse, forward] = startsAt(field, 'Runway')
   assert(reverse.d > field.length * 0.9 && forward.d < field.length * 0.1)
@@ -163,7 +176,7 @@ for (const start of groundStarts) {
   }
 }
 console.log('Both aircraft hold, roll and reset at all runway, taxiway and parking starts')
-for (const field of [B, J]) {
+for (const field of [B, J, S]) {
   for (const runway of startsAt(field, 'Runway')) {
     for (const model of models) {
       f.reset(finalApproach(runway), model)
@@ -181,7 +194,7 @@ for (const field of [B, J]) {
     }
   }
 }
-console.log('Free Flight final approaches start clear of terrain on all four runway headings')
+console.log('Free Flight final approaches start clear of terrain on all six runway headings')
 for (const route of routes) {
   const flight = new NormalFlight(route)
   f.reset(route.start, '172')
@@ -258,7 +271,7 @@ Object.assign(f.touch, { roll: 0, pitch: 0, yaw: 0 })
 run(0.3)
 assert.deepEqual([f.rollInput, f.pitchInput, f.yawInput], [0, 0, 0])
 console.log('Proportional flight controls, nose-wheel steering and held wheel brakes passed')
-for (const field of [B, J]) {
+for (const field of [B, J, S]) {
   f.reset(startsAt(field, 'Runway')[field === B ? 1 : 0], '172')
   f.keys.add('KeyW')
   run(25, () => {
@@ -267,7 +280,7 @@ for (const field of [B, J]) {
   })
   assert(!f.grounded && f.agl > 10 && f.integrity === 1 && !f.wheels.some((w) => w.busted))
 }
-console.log('Cessna takes off on Chambéry 18 and Courchevel 04')
+console.log('Cessna takes off on Chambéry 18, Courchevel 04 and Samedan 21')
 f.reset(0, '707')
 checkNoseDoors(false)
 const start = f.p.clone()
@@ -614,7 +627,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
   const fields = airportTraffic(meshes, { '707': boeing, '172': cessna }, new Texture())
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
-  for (const field of [B, J]) {
+  for (const field of [B, J, S]) {
     const [reverse, forward] = startsAt(field, 'Runway')
     for (const model of models) {
       sim.launch(finalApproach(reverse), model)
@@ -632,7 +645,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
       assert(Math.abs(Math.cos((target.hdg - reverse.course) * rad)) < 1e-6)
       for (const wheel of target.spec.wheels) {
         const p = target.at(wheel)
-        assert(Math.abs(p.y - height(p.x, p.z) - runwaySurface) < 0.04)
+        assert(Math.abs(p.y - height(p.x, p.z) - (field === S ? 0 : runwaySurface)) < 0.04)
       }
       for (let i = 0; i < 240; i++) sim.f.step(stepTime, fields.traffic)
       assert(target.parked && target.brake && !target.frame.active && target.elapsed === 0)
@@ -667,7 +680,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
     assert.equal(sim.runwayObstacle, undefined)
   }
 }
-console.log('Optional runway aircraft placement, collision, restart and removal passed at both airports')
+console.log('Optional runway aircraft placement, collision, restart and removal passed at all three airports')
 
 // Place two aircraft nose-to-nose with the player rolling on the pavement.
 function apronImpact(model: Model, target: Model, speed: number, offset = 0) {

@@ -3,7 +3,7 @@ import { memo } from 'react'
 import { aircraft, type Model } from './aircraft'
 import { startsAt, type GroundStart } from './starts'
 import { bounds } from './terrain'
-import { formatHeading, type Field } from './world'
+import { S, formatHeading, type Field } from './world'
 import type { Flight } from './flight'
 
 export const silhouettes = {
@@ -19,6 +19,23 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
   const photo = bounds(key)
   const north = 90 - field.course
   const taxi = startsAt(field, 'Taxiway')
+  if (field === S)
+    return (
+      <>
+        <image
+          href="/lszs.jpg"
+          transform={`rotate(${north})`}
+          x={photo.x - field.x}
+          y={photo.y - field.z}
+          width={photo.z}
+          height={photo.w}
+        />
+        <g transform="rotate(90)">
+          <image href="/lszs-south.jpg" x="-216" y="-944" width="384" height="1024" />
+          <image href="/lszs-north.jpg" x="-216" y="-1920" width="384" height="1024" />
+        </g>
+      </>
+    )
   return (
     <>
       <image
@@ -129,7 +146,7 @@ export function AirportChart({ start, model, choose, summary }: Props) {
   const { field, kind } = start
   const obstacle = summary?.obstacle
   const scale = 380 / field.length
-  const y = field.alpine ? 76 : 98
+  const y = field.alpine ? 76 : field === S ? 82 : 98
   const north = 90 - field.course
   const spots = startsAt(field, kind)
   const middle = (spots[0].d + spots[1].d) / 2

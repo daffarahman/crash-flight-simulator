@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Flight } from './flight'
-import { loadDEM, loadLand, clamp } from './world'
+import { S, loadDEM, loadLand, loadEngadin, clamp } from './world'
 import { photos, type Images } from './terrain'
 import { parseParts, type PlaneData } from './plane'
 import { models, type Model } from './aircraft'
@@ -14,6 +14,7 @@ export type MenuStep = 'mode' | 'free' | 'normal' | 'scenarios'
 export const sim = {
   f: new Flight(),
   images: {} as Images,
+  buildings: undefined as Float32Array | undefined,
   geos: {} as Record<Model, PlaneData>,
   menu: 'mode' as MenuStep | '',
   freeStep: 0,
@@ -78,8 +79,10 @@ export const sim = {
     this.panels.length = 0
     this.hidden = false
     const inside = !this.menu && this.view === 'Cockpit'
-    this.camera(inside ? 'Cockpit' : start.kind === 'cruise' ? 'Orbit' : 'Chase')
-    this.intro = !inside && start.kind === 'cruise'
+    const valley = start.kind === 'cruise' && start.field === S
+    this.camera(inside ? 'Cockpit' : start.kind === 'cruise' && !valley ? 'Orbit' : 'Chase')
+    this.intro = !inside && start.kind === 'cruise' && !valley
+    if (valley && !inside) this.elevation = 0.46
     if (!this.menu) this.start()
   },
   camera(view: CameraView) {
@@ -187,6 +190,32 @@ export const sim = {
     }
     this.dirty()
   },
+}
+// Keep the second region off the initial loading path. Start fetching as soon
+// as it is selected and share the work across setup steps and repeat flights.
+let loadingSwiss: Promise<void> | undefined
+export function prepareEngadin() {
+  return (loadingSwiss ??= (async () => {
+    const loader = new T.TextureLoader()
+    async function binary(name: string) {
+      const response = await fetch('/' + name + '.bin')
+      if (!response.ok) throw new Error('Could not load ' + name)
+      return response.arrayBuffer()
+    }
+    const [dem, boxes, ...images] = await Promise.all([
+      binary('engadin'),
+      binary('samedan'),
+      ...['engadin', 'upperEngadin', 'lszs', 'lszs-south', 'lszs-north'].map(
+        async (name) => [name, await loader.loadAsync('/' + name + '.jpg')] as const,
+      ),
+    ])
+    loadEngadin(dem)
+    Object.assign(sim.images, Object.fromEntries(images))
+    sim.buildings = new Float32Array(boxes)
+  })().catch((error) => {
+    loadingSwiss = undefined
+    throw error
+  }))
 }
 export async function init(progress: (n: number) => void) {
   const loader = new T.TextureLoader()

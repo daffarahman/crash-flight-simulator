@@ -18,12 +18,12 @@ import {
 } from 'lucide-react'
 import { aircraft, models, type Model } from './aircraft'
 import { airborne, finalApproach, startsAt, type GroundStart } from './starts'
-import { B, J, fields } from './world'
+import { S, fields, frenchFields } from './world'
 import { DeparturePicker } from './DeparturePicker'
 import { AirportChart, silhouettes } from './AirportChart'
 import { RouteChart } from './RouteChart'
 import { routes } from './normalFlight'
-import { sim, type MenuStep } from './sim'
+import { sim, prepareEngadin, type MenuStep } from './sim'
 import './menu.css'
 
 function go(step: MenuStep) {
@@ -83,13 +83,32 @@ function AircraftPicker() {
 }
 
 function FlightActions({ onAdvance, last = true }: { onAdvance: () => void; last?: boolean }) {
+  const swiss =
+    (sim.menu === 'free' && sim.departure.field === S) ||
+    (sim.menu === 'scenarios' && sim.airStart.field === S)
+  const [failed, setFailed] = useState(false)
+  const waiting = last && swiss && !sim.buildings
+  function prepare() {
+    setFailed(false)
+    prepareEngadin().then(
+      () => sim.dirty(),
+      () => setFailed(true),
+    )
+  }
+  useEffect(() => {
+    if (swiss) prepare()
+  }, [swiss])
   return (
     <div className="flight-actions">
       <button className="menu-back" onClick={() => sim.menuBack()}>
         <ArrowLeft /> Back
       </button>
-      <button className="menu-action" onClick={onAdvance} disabled={last && !sim.ready}>
-        {last ? 'Start flight' : 'Next'} <ArrowRight />
+      <button
+        className="menu-action"
+        onClick={waiting && failed ? prepare : onAdvance}
+        disabled={(last && !sim.ready) || (waiting && !failed)}
+      >
+        {waiting ? (failed ? 'Retry scenery' : 'Loading…') : last ? 'Start flight' : 'Next'} <ArrowRight />
       </button>
     </div>
   )
@@ -139,7 +158,7 @@ function FreeFlight() {
           {page === 0 && <AircraftChoices selected={sim.f.model} choose={(model) => sim.preview(model)} />}
           {page === 1 && (
             <div className="choice-pair" role="group" aria-label="Airport">
-              {[B, J].map((airport) => (
+              {fields.map((airport) => (
                 <button
                   key={airport.id}
                   aria-pressed={airport === field}
@@ -152,6 +171,7 @@ function FreeFlight() {
                   <MapPin />
                   <span>
                     {airport.name}
+                    {airport === S && ' · Engadin'}
                     <small>
                       {airport.id} · {airport.length.toLocaleString('en-US')} m runway
                     </small>
@@ -206,7 +226,7 @@ function RoutePicker() {
         <div key={label} className="setup-group" role="group" aria-label={label}>
           <div className="menu-label">{label}</div>
           <div className="choice-pair">
-            {fields.map((field) => {
+            {frenchFields.map((field) => {
               const arrival = label === 'Destination'
               const route = routes.find((r) => (arrival ? r.destination : r.start.field) === field)!
               return (

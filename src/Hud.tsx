@@ -21,7 +21,17 @@ import { MainMenu } from './MainMenu'
 import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
 import { TaxiMap } from './AirportChart'
 import { sim, type Panel } from './sim'
-import { J, nearest, fields, heading, formatHeading as hdg, rad, waterAt } from './world'
+import {
+  J,
+  nearest,
+  fieldsAt,
+  inEngadin,
+  engadinX,
+  heading,
+  formatHeading as hdg,
+  rad,
+  waterAt,
+} from './world'
 import { bounds } from './terrain'
 const round = Math.round
 const bearing = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(d / 45) % 8]
@@ -101,23 +111,25 @@ function MapImage({ large = false }) {
       g = canvas.getContext('2d')!,
       w = large ? 850 : 220,
       h = large ? 480 : 220
-    const cx = large ? -30500 : f.p.x,
-      cz = large ? -11900 : f.p.z
+    const swiss = inEngadin(f.p.x)
+    const cx = large ? (swiss ? engadinX : -30500) : f.p.x,
+      cz = large ? (swiss ? 0 : -11900) : f.p.z
     const scale = large
-      ? Math.min(0.0099, 393 / (Math.abs(f.p.x - cx) + 1), 207 / (Math.abs(f.p.z - cz) + 1))
+      ? Math.min(swiss ? 0.014 : 0.0099, 393 / (Math.abs(f.p.x - cx) + 1), 207 / (Math.abs(f.p.z - cz) + 1))
       : 0.012
-    const map = bounds('region')
+    const key = swiss ? 'engadin' : 'region'
+    const map = bounds(key)
     const x = (v: number) => (v - cx) * scale + w / 2,
       z = (v: number) => (v - cz) * scale + h / 2
     g.setTransform(2, 0, 0, 2, 0, 0)
     g.fillStyle = '#192532'
     g.fillRect(0, 0, w, h)
-    g.drawImage(sim.images.region.image as HTMLImageElement, x(map.x), z(map.y), map.z * scale, map.w * scale)
+    g.drawImage(sim.images[key].image as HTMLImageElement, x(map.x), z(map.y), map.z * scale, map.w * scale)
     g.fillStyle = 'rgba(10,23,31,.33)'
     g.fillRect(0, 0, w, h)
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    for (const field of fields) {
+    for (const field of fieldsAt(f.p.x)) {
       const a = x(field.x),
         b = z(field.z)
       g.save()
@@ -138,9 +150,11 @@ function MapImage({ large = false }) {
       const width = g.measureText(label).width + 14
       g.fillStyle = '#17232eee'
       const top = b + (large ? 31 : Math.abs(b - 110) < 38 ? 45 : 18)
-      g.fillRect(a - width / 2, top - 11, width, 22)
+      const labelX =
+        swiss && Math.abs(top - z(f.p.z)) < 30 ? a + (a < x(f.p.x) ? -1 : 1) * (width / 2 + 22) : a
+      g.fillRect(labelX - width / 2, top - 11, width, 22)
       g.fillStyle = '#fff'
-      g.fillText(label, a, top)
+      g.fillText(label, labelX, top)
     }
     const px = x(f.p.x),
       py = z(f.p.z)
@@ -174,7 +188,7 @@ function MapImage({ large = false }) {
   }, [large, sim.resetId, Math.floor(f.elapsed * 6)])
   return (
     <canvas
-      aria-label="Moving map of the French Alps"
+      aria-label={inEngadin(f.p.x) ? 'Moving map of the Engadin' : 'Moving map of the French Alps'}
       ref={ref}
       width={large ? 1700 : 440}
       height={large ? 960 : 440}
@@ -491,8 +505,8 @@ function Modal({ panel }: { panel: Panel }) {
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">
                 CC BY 4.0
               </a>{' '}
-              · Modified geometry and materials. Terrain © IGN France, Mapzen &amp; contributors. Sky by Poly
-              Haven.{' '}
+              · Modified geometry and materials. Scenery © IGN France, Mapzen &amp; contributors, ©swisstopo.
+              Contains modified Copernicus Sentinel data 2025. Sky by Poly Haven.{' '}
               <a href="/credits.txt" target="_blank">
                 Credits
               </a>
@@ -502,7 +516,7 @@ function Modal({ panel }: { panel: Panel }) {
         {panel === 'map' && (
           <>
             <MapImage large />
-            {fields.map((a) => (
+            {fieldsAt(f.p.x).map((a) => (
               <div className="setting" key={a.id}>
                 {a.name} · {a.id}
                 <b>

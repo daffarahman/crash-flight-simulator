@@ -6,13 +6,14 @@ import { landscape, environment, woods, sunlight } from './terrain'
 import { aircraftLayer, cockpit } from './cockpit'
 import { makePlane } from './plane'
 import { airports } from './airport'
+import { samedan } from './samedan'
 import { particles } from './effects'
 import { sunFlare, vignette } from './lens'
 import { water } from './water'
 import { guidance } from './guidance'
 import { MenuFlight, propellerBlur } from './menuFlight'
 import { stepTime } from './flight'
-import { height, rad, clamp, smooth } from './world'
+import { S, height, rad, clamp, smooth } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -66,6 +67,7 @@ function build() {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
+  let village: T.Group | undefined
   let accumulator = 0,
     lastId = -1,
     lastTime = 0,
@@ -79,6 +81,11 @@ function build() {
       fly.set(0, 0, 0)
       accumulator = 0
       fields.reset(sim.runwayObstacle)
+      if (f.scenario.field === S && !village) {
+        village = samedan(sim.buildings!)
+        scene.add(village)
+      }
+      if (village) village.visible = f.scenario.field === S
       planes['707'].group.visible = f.model === '707'
       planes['172'].group.visible = f.model === '172'
     }

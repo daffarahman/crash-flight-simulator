@@ -38,6 +38,11 @@ export class Field {
     return this.id === 'LFLJ'
   }
   elevation(d: number) {
+    if (this === S) {
+      // Cubic fit to the swissALTI3D centreline, sampled every 50 metres.
+      const km = clamp(d, 0, this.length) / 1000
+      return this.base + km * (-6.033 + km * (-0.546 + km * 0.695))
+    }
     if (!this.alpine) return this.base
     // Shallow threshold, steep middle section and a rounded crest onto the apron.
     const ramp = (t: number) => (t < 0 ? 0 : t < 40 ? (t * t) / 80 : t - 20)
@@ -50,6 +55,10 @@ export class Field {
     return new V(this.x + d * this.s + r * this.c, this.elevation(d) + h, this.z - d * this.c + r * this.s)
   }
   weight(d: number, r: number) {
+    if (this === S)
+      return (
+        smooth(-70, -10, d) * (1 - smooth(1850, 1920, d)) * smooth(-220, -150, r) * (1 - smooth(110, 160, r))
+      )
     if (this.alpine) {
       const width = 30 + smooth(325, 425, d) * 55
       return (1 - smooth(width, width + 65, Math.abs(r))) * smooth(-65, -5, d) * (1 - smooth(560, 635, d))
@@ -73,8 +82,18 @@ export const B = new Field(
   236,
   ['18', '36'],
 )
-export const fields = [J, B]
-export const nearest = (x: number, z: number) => (Math.hypot(x, z) < Math.hypot(x - B.x, z - B.z) ? J : B)
+// Separate local grids. The offset keeps the two regions outside each other's
+// view and collision range. Swiss LV95 E 2787500, N 1156500 is (engadinX, 0).
+export const engadinX = 90000,
+  engadinSize = 61440
+export const inEngadin = (x: number) => x > engadinX / 2
+export const S = new Field('LSZS', 'Samedan', engadinX - 357, 732, 27.46, 1840, 40, 1707.64, ['03', '21'])
+export const fields = [B, J, S]
+export const frenchFields = [J, B]
+const swissFields = [S]
+export const fieldsAt = (x: number) => (inEngadin(x) ? swissFields : frenchFields)
+export const nearest = (x: number, z: number) =>
+  inEngadin(x) ? S : Math.hypot(x, z) < Math.hypot(x - B.x, z - B.z) ? J : B
 
 // The renderer and collision queries bilinearly sample the same cell centres.
 // Index by terrain tile so the common dry height query needn't scan all lakes.
@@ -96,7 +115,19 @@ for (const [i, [x0, z0, x1, z1]] of basins.entries())
   for (let z = z0 >> 8; z <= (z1 - 1) >> 8; z++)
     for (let x = x0 >> 8; x <= (x1 - 1) >> 8; x++) byTile[z * 16 + x].push(lakes[i])
 
+function swissIndex(x: number, z: number) {
+  return (
+    clamp(Math.floor(z / 30 + 1024), 0, 2047) * 2048 + clamp(Math.floor((x - engadinX) / 30 + 1024), 0, 2047)
+  )
+}
+function swissSurface(i: number) {
+  return (swissLand[i >> 2] >> ((i & 3) * 2)) & 3
+}
 export function waterAt(x: number, z: number) {
+  if (inEngadin(x)) {
+    const i = swissIndex(x, z)
+    return swissSurface(i) === 3 ? { level: mountains[i] } : undefined
+  }
   const local = byTile[Math.floor(z / tile + 8) * 16 + Math.floor(x / tile + 12.5)]
   if (!local?.length) return
   for (const lake of local) {
@@ -137,19 +168,40 @@ let data: Int16Array
 export function loadDEM(buffer: ArrayBufferLike) {
   data = new Int16Array(buffer)
 }
+let mountains: Int16Array, valley: Int16Array, swissLand: Uint8Array
+export function loadEngadin(buffer: ArrayBufferLike) {
+  mountains = new Int16Array(buffer, 0, 2048 ** 2)
+  valley = new Int16Array(buffer, mountains.byteLength, 1000 ** 2)
+  swissLand = new Uint8Array(buffer, mountains.byteLength + valley.byteLength, 2048 ** 2 / 4)
+}
 export function height(x: number, z: number, time?: number) {
   const lake = waterAt(x, z)
   if (lake) return lake.level + (time === undefined ? 0 : waveHeight(x, z, time))
   return terrainHeight(x, z)
 }
-export function terrainHeight(x: number, z: number) {
-  const u = clamp((x / tile + 12.5) * 256 - 0.5, 0, 4094.999),
-    v = clamp((z / tile + 8) * 256 - 0.5, 0, 3070.999)
-  const i = (u | 0) + (v | 0) * 4096,
+function sample(grid: Int16Array, cols: number, u: number, v: number) {
+  const i = (u | 0) + (v | 0) * cols,
     a = u % 1,
     b = v % 1
-  let h =
-    (data[i] * (1 - a) + data[i + 1] * a) * (1 - b) + (data[i + 4096] * (1 - a) + data[i + 4097] * a) * b
+  return (
+    (grid[i] * (1 - a) + grid[i + 1] * a) * (1 - b) + (grid[i + cols] * (1 - a) + grid[i + cols + 1] * a) * b
+  )
+}
+function swissHeight(x: number, z: number) {
+  const dx = x - engadinX
+  const edge = Math.max(Math.abs(dx), Math.abs(z))
+  let h = sample(mountains, 2048, clamp(dx / 30 + 1023.5, 0, 2046.999), clamp(z / 30 + 1023.5, 0, 2046.999))
+  if (edge >= 2495) return h
+  const fine = sample(valley, 1000, dx / 5 + 499.5, z / 5 + 499.5) / 10
+  h = fine + (h - fine) * smooth(2200, 2495, edge)
+  const d = S.along(x, z)
+  return h + (S.elevation(d) - h) * S.weight(d, S.across(x, z))
+}
+export function terrainHeight(x: number, z: number) {
+  if (inEngadin(x)) return swissHeight(x, z)
+  const u = clamp((x / tile + 12.5) * 256 - 0.5, 0, 4094.999),
+    v = clamp((z / tile + 8) * 256 - 0.5, 0, 3070.999)
+  let h = sample(data, 4096, u, v)
   if ((Math.abs(x) < 950 && Math.abs(z) < 950) || (Math.abs(x - B.x) < 700 && Math.abs(z - B.z) < 2500)) {
     const field = x < -30000 ? B : J,
       d = field.along(x, z),
@@ -162,6 +214,7 @@ export function groundNormal(x: number, z: number) {
   return new V(height(x - 1, z) - height(x + 1, z), 2, height(x, z - 1) - height(x, z + 1)).normalize()
 }
 export function boundary(x: number, z: number) {
+  if (inEngadin(x)) return engadinSize / 2 - Math.max(Math.abs(x - engadinX), Math.abs(z))
   return Math.min(x + 12.5 * tile, 3.5 * tile - x, z + 8 * tile, 4 * tile - z)
 }
 
@@ -183,6 +236,24 @@ export function surfaceAt(x: number, z: number, normalY = 1): Surface {
   const d = field.along(x, z),
     r = field.across(x, z)
   if (field === J && d > 428 && d < 550 && Math.abs(r) < 74) return 'pavement'
+  if (field === S) {
+    if (
+      d >= 0 &&
+      d <= S.length &&
+      (Math.abs(r) <= 20 ||
+        (d >= 330 && d <= 502 && r >= -143 && r <= -68) ||
+        (Math.abs(d - 341) < 7 && r >= -105 && r < 0) ||
+        (r > 0 &&
+          r <= 102 &&
+          ((r >= 90 && d >= 88 && d <= 1780) ||
+            Math.min(Math.abs(d - 49), Math.abs(d - 341), Math.abs(d - 940), Math.abs(d - 1750)) < 7)))
+    )
+      return 'pavement'
+    const code = swissSurface(swissIndex(x, z))
+    if (code === 3) return 'water'
+    if (normalY < 0.765 || code === 1) return 'rock'
+    return code === 2 ? 'woodland' : 'grass'
+  }
   if (d >= 0 && d <= field.length) {
     if (Math.abs(r) <= field.width * 0.5 + 1) return 'pavement'
     if (

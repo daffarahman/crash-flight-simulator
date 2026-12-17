@@ -31,7 +31,7 @@ export function App() {
         </>
       ) : (
         <div className="loading">
-          {error ? 'Could not load scenery. Reload to retry.' : 'Loading the French Alps'}
+          {error ? 'Could not load scenery. Reload to retry.' : 'Loading the Alps'}
           <progress value={n} max={11} />
         </div>
       )}

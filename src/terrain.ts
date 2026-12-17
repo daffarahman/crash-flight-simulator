@@ -1,5 +1,17 @@
 import * as T from 'three'
-import { B, J, height, tile, clamp, waterAt, terrainHeight } from './world'
+import {
+  B,
+  J,
+  S,
+  engadinX,
+  engadinSize,
+  inEngadin,
+  height,
+  tile,
+  clamp,
+  waterAt,
+  terrainHeight,
+} from './world'
 
 export type Images = Record<string, T.Texture>
 export const photos: Record<string, number[]> = {
@@ -11,6 +23,10 @@ export const photos: Record<string, number[]> = {
   lflb: [16, 33835, 23406, 6, 8],
 }
 export function bounds(key: string) {
+  if (key === 'engadin')
+    return new T.Vector4(engadinX - engadinSize / 2, -engadinSize / 2, engadinSize, engadinSize)
+  if (key === 'upperEngadin') return new T.Vector4(engadinX - 8500, -7500, 16000, 16000)
+  if (key === 'lszs') return new T.Vector4(engadinX - 4500, -3500, 8000, 8000)
   const [z, x, y, w, h] = photos[key],
     m = tile / 2 ** (z - 12)
   return new T.Vector4(x * m - 2123.5 * tile, y * m - 1467 * tile, w * m, h * m)
@@ -61,18 +77,26 @@ export function environment(textures: Images) {
   sky.renderOrder = -100
   return sky
 }
-function groundMaterial(textures: Images) {
+function groundMaterial(textures: Images, swiss: boolean) {
   const uniforms: Record<string, T.IUniform> = {
     ...T.UniformsUtils.clone(T.UniformsLib.lights),
     sun: { value: sunlight },
   }
-  for (const key in photos) {
+  const layers = swiss ? ['engadin', 'upperEngadin', 'lszs'] : Object.keys(photos)
+  for (const key of layers) {
     uniforms[key] = { value: textures[key] }
     uniforms[key + 'Box'] = { value: bounds(key) }
     textures[key].anisotropy = 4
   }
+  if (swiss) {
+    uniforms.south = { value: textures['lszs-south'] }
+    uniforms.north = { value: textures['lszs-north'] }
+    uniforms.strip = { value: new T.Vector4(S.x, S.z, S.s, S.c) }
+    textures['lszs-south'].anisotropy = textures['lszs-north'].anisotropy = 8
+  }
   return new T.ShaderMaterial({
     uniforms,
+    defines: swiss ? { ENGADIN: 1 } : {},
     lights: true,
     vertexShader: `
       #include <shadowmap_pars_vertex>
@@ -96,13 +120,19 @@ function groundMaterial(textures: Images) {
       varying vec3 p;
       varying float light;
       uniform vec3 sun;
-      ${Object.keys(photos)
-        .map((k) => 'uniform sampler2D ' + k + '; uniform vec4 ' + k + 'Box;')
-        .join('\n')}
+      #ifdef ENGADIN
+      uniform sampler2D south, north;
+      uniform vec4 strip;
+      #endif
+      ${layers.map((k) => 'uniform sampler2D ' + k + '; uniform vec4 ' + k + 'Box;').join('\n')}
       vec3 sampleGrid(sampler2D img,vec4 rect,vec3 base){
         vec2 uv=(p.xz-rect.xy)/rect.zw;
         vec2 edge=abs(uv-.5);
+        #ifdef ENGADIN
+        float blend=1.-smoothstep(.38,.498,max(edge.x,edge.y));
+        #else
         float blend=1.-smoothstep(.445,.498,max(edge.x,edge.y));
+        #endif
         vec3 c=base;
         vec2 st=vec2(uv.x,1.-uv.y);
         vec2 dx=dFdx(st),dy=dFdy(st);
@@ -110,6 +140,26 @@ function groundMaterial(textures: Images) {
         return c;
       }
       void main(){
+        #ifdef ENGADIN
+        vec2 uv=(p.xz-engadinBox.xy)/engadinBox.zw;
+        vec3 c=texture2D(engadin,vec2(uv.x,1.-uv.y)).rgb;
+        c=sampleGrid(upperEngadin,upperEngadinBox,c);
+        c=sampleGrid(lszs,lszsBox,c);
+        // Orthophoto strips use runway coordinates, including the actual
+        // displaced threshold and taxi markings. No pavement or grain overlay.
+        vec2 delta=p.xz-strip.xy;
+        float d=dot(delta,vec2(strip.z,-strip.w));
+        float r=dot(delta,strip.wz);
+        vec2 st=vec2((r+216.)/384.,(d+80.)/1024.);
+        vec2 dx=dFdx(st),dy=dFdy(st);
+        float edge=min(min(r+216.,168.-r),min(d+80.,1920.-d));
+        if(edge>0.){
+          vec3 pavement=mix(textureGrad(south,st,dx,dy).rgb,
+            textureGrad(north,st-vec2(0.,976./1024.),dx,dy).rgb,smoothstep(900.,940.,d));
+          c=mix(c,pavement,smoothstep(0.,32.,edge));
+        }
+        float dist=distance(cameraPosition,p);
+        #else
         vec3 c=sampleGrid(region,regionBox,vec3(.28,.32,.26));
         c=sampleGrid(vanoise,vanoiseBox,c);
         c=sampleGrid(savoie,savoieBox,c);
@@ -123,6 +173,7 @@ function groundMaterial(textures: Images) {
           vec3 grain=texture2D(lflj,vec2(.16,.65)+uv*vec2(.068,.057)).rgb;
           c*=1.+(1.-smoothstep(65.,420.,dist))*(grain.g-.59)*.84;
         }
+        #endif
         float gray=dot(c,vec3(.3,.58,.12));
         c=mix(vec3(gray),c,1.32);
         c*=mix(vec3(.57,.69,.83),vec3(1.45,1.36,1.15),light);
@@ -169,7 +220,9 @@ function grid(x: number, z: number, w: number, res: number) {
       // Leave room below the free surface for the wave troughs. The flight
       // model still reads the lake datum, independent of mesh resolution.
       const lake = waterAt(u, v)
-      pos[m * 3 + 1] = lake ? lake.level - Math.min(16, step * 0.24) : terrainHeight(u, v)
+      pos[m * 3 + 1] = lake
+        ? lake.level - (inEngadin(u) ? 0 : Math.min(16, step * 0.24))
+        : terrainHeight(u, v)
       pos[m * 3 + 2] = v
       const dx = height(u - eps, v) - height(u + eps, v),
         dz = height(u, v - eps) - height(u, v + eps)
@@ -200,33 +253,40 @@ function grid(x: number, z: number, w: number, res: number) {
   return g
 }
 export function landscape(textures: Images) {
-  const group = new T.Group(),
-    mat = groundMaterial(textures)
+  const group = new T.Group()
+  const french = groundMaterial(textures, false)
+  let engadin: T.ShaderMaterial | undefined
   const meshes = new Map<number, { mesh: T.Mesh; lod: number }>()
   const last = new T.Vector3(1e6, 0, 0)
   function update(p: T.Vector3) {
     if (last.distanceToSquared(p) < 400 * 400) return
     last.copy(p)
+    const swiss = inEngadin(p.x)
+    const mat = swiss ? (engadin ??= groundMaterial(textures, true)) : french
+    const size = swiss ? engadinSize / 8 : tile
+    const cols = swiss ? 8 : 16
+    const rows = swiss ? 8 : 12
     const seen = new Set<number>()
-    for (let j = 0; j < 12; j++)
-      for (let i = 0; i < 16; i++) {
-        const x = (i - 12.5) * tile,
-          z = (j - 8) * tile
-        const d = Math.hypot(x + tile * 0.5 - p.x, z + tile * 0.5 - p.z)
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const x = swiss ? engadinX + (i - 4) * size : (i - 12.5) * size,
+          z = (j - (swiss ? 4 : 8)) * size
+        const d = Math.hypot(x + size * 0.5 - p.x, z + size * 0.5 - p.z)
         if (d > 36800) continue
         const cuts = d < 10500 ? 4 : 1,
-          w = tile / cuts
+          w = size / cuts
         for (let a = 0; a < cuts; a++)
           for (let b = 0; b < cuts; b++) {
             const u = x + w * a,
               v = z + w * b,
               cx = u + w * 0.5,
               cz = v + w * 0.5
-            const id = (j * 16 + i) * 20 + (cuts === 1 ? 19 : a * 4 + b)
+            const id = ((swiss ? 16 * 12 : 0) + j * cols + i) * 20 + (cuts === 1 ? 19 : a * 4 + b)
             seen.add(id)
             const range = Math.hypot(cx - p.x, cz - p.z)
-            const near =
-              Math.hypot(cx, cz) < 1550 || (Math.abs(cx - B.x) < 1300 && Math.abs(cz - B.z - 980) < 2400)
+            const near = swiss
+              ? Math.hypot(cx - engadinX, cz) < 1550
+              : Math.hypot(cx, cz) < 1550 || (Math.abs(cx - B.x) < 1300 && Math.abs(cz - B.z - 980) < 2400)
             const lod =
               cuts === 4 ? (near && range < 5400 ? 256 : range < 5100 ? 64 : 32) : d < 16500 ? 64 : 32
             const old = meshes.get(id)

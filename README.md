@@ -1,6 +1,6 @@
 # Crash Flight Sim
 
-Fly a Boeing 707 or a Cessna 172 over the French Alps. Both aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
+Fly a Boeing 707 or a Cessna 172 over the French or Swiss Alps. Both aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
 ![Free Flight setup with a Boeing 707 ready for takeoff and a Cessna 172 marked across the runway at Chambéry](flight-preview.jpg)
 
@@ -11,6 +11,12 @@ From the project folder, run `npm ci` once and `npm run dev`. Open the local URL
 The simulator opens on the main menu. Choose **Free Flight** for a takeoff or final approach, **Normal Flight** for a guided trip between airports, or **Scenarios** for a preset airborne start. Select your aircraft and press **Start flight** once. The simulation begins immediately.
 
 The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
+
+For Switzerland, choose **Free Flight → Samedan · Engadin (LSZS)** or **Scenarios → Engadin valley**. The first selection loads another 33 MB of scenery from local files. The two regions are separate, so Normal Flight routes stay within the French Alps.
+
+![Cessna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
+
+Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
 Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
@@ -46,7 +52,7 @@ Fly through the bright green square brackets. The number beside them shows the k
 Use **Next** to advance through setup. **Back** or **Esc** returns one step and keeps your choices.
 
 1. **Your aircraft** — Choose the Boeing 707 or Cessna 172.
-2. **Airport** — Pick Chambéry or Courchevel.
+2. **Airport** — Pick Chambéry, Courchevel or Samedan.
 3. **Flight start** — Choose **Takeoff** from a runway, taxiway or parking stand, or **Final Approach** toward either end of the runway. Select your position on the chart or with the buttons.
 4. **Runway obstacle** — Leave **No obstacle** selected for a clear runway, or choose either aircraft to park across the centerline at the runway midpoint. The chart marks the parked plane in red. Press **Start flight** to fly.
 
@@ -58,8 +64,11 @@ The parked plane stays still until impact. **R** restores the same setup, includ
 | --- | --- | --- | --- |
 | Chambéry (LFLB) | 36 north or 18 south | A1 near 36 or A2 near 18 | Stand 01 north or 02 south |
 | Courchevel (LFLJ) | 04 downhill or 22 uphill | A east or B west | Stand 01 east or 02 west |
+| Samedan (LSZS) | 03 northeast or 21 southwest | A main apron or B east midfield | Stand 01 south or 02 north |
 
 The orange marker shows your start and heading. The chart rotates to fit the runway. The north arrow shows its orientation. Taxiway and stand names describe the simplified simulator scenery.
+
+At Samedan the 1,840 m runway slopes gently down toward the northeast. Runway 21 has a displaced landing threshold. From either stand, turn right along the apron and take the west connector to the runway. The markings in this region come from the aerial photos.
 
 Runway starts have takeoff flaps set. Taxiway and parking starts have flaps retracted. Add a little power with **W** to release the parking brake, steer with **Q / E**, reduce power with **S** and brake with **B**. Follow the yellow lines and the north-up moving map. Set flaps with **F** before takeoff.
 
@@ -73,6 +82,7 @@ Choose **Scenarios** from the main menu for any of these airborne starts.
 | --- | --- |
 | Alpine flight | Airborne near Courchevel, in a gentle right turn |
 | Water landing | Lac du Bourget, set up for a water landing |
+| Engadin valley | Above the Inn valley, heading southwest toward Samedan |
 
 Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the 707 only.
 
@@ -123,7 +133,8 @@ The compass shows aircraft heading, including in orbit view. The side scales sho
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
 - `src/airport.ts` parks Cessnas at Courchevel and both aircraft types at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
 - `src/plane.ts` blends the skin across intact seams, dents it at impact points and leaves torn sections open. It also animates the gear, propeller and control surfaces. Each damaged aircraft has its own deformation and scorch marks. `src/effects.ts` handles smoke, ignition, sparks, dust, spray, tyre puffs and Web Audio. Particle scatter is cosmetic.
-- `src/world.ts` and `src/terrain.ts` use a common elevation grid with local runway grading. The regional patch covers roughly 110 × 82 km, with higher-resolution aerial photos around the airports. Near the boundary the simulator pauses so you can reset the current flight or return to the main menu. Aprons, buildings, runway profiles and markings are simplified. Buildings use approximate collision boxes and aircraft use contact spheres per section. Weather is static.
+- `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near either boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section. Weather is static.
+- In the Engadin, Sentinel-2 satellite imagery covers the region. SWISSIMAGE aerial photos cover 16 × 16 km around LSZS, with 25 cm pixels on the airfield. The terrain combines Mapzen heights with a 5 m grid derived from swissALTI3D near the airport. The runway grade follows a fit to the surveyed centreline. Headings use Swiss grid north. `src/samedan.ts` renders 1,232 simplified swissBUILDINGS3D footprints as one box each. All windows, doors, signs and roof details are textures. Larger lakes use water contact physics and retain the photographed surface.
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
@@ -141,9 +152,11 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 ## Tests and assets
 
-- `npm test` covers both Normal Flight routes, all four Free Flight approach directions, ground starts and resets for both aircraft at all 12 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It also repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `npm test` covers both Normal Flight routes, all six Free Flight approach directions, ground starts and resets for both aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It also repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:browser` drives local Chrome with Playwright while the dev server is running. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server, including a production preview.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate both aircraft from `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
-See [asset credits and sources](public/credits.txt) for the CC BY model, imagery, elevation data, airport chart references and sky panorama.
+To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.
+
+See [asset credits and sources](public/credits.txt) for the aircraft, imagery, elevation data, airport chart references and sky panorama. Swiss scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
