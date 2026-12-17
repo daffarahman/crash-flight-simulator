@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { MainMenu } from './MainMenu'
 import { DeparturePicker } from './DeparturePicker'
+import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
 import { AirportChart, TaxiMap } from './AirportChart'
 import { sim, views, type Panel } from './sim'
 import { quickStarts } from './starts'
@@ -68,7 +69,7 @@ function Tape({ alt = false }) {
             <div
               className={'tick ' + (x % 2 ? '' : 'major')}
               key={x}
-              style={{ top: 50 + (n / unit - x) * 5.5 + '%' }}
+              style={{ top: `calc(50% + ${n / unit - x} * var(--tick-step, 5.5%))` }}
             >
               {x % 2 === 0 && <span>{x * unit}</span>}
             </div>
@@ -215,7 +216,7 @@ function FlightStats() {
     </div>
   )
 }
-function Systems() {
+function Systems({ touch }: { touch: boolean }) {
   const f = sim.f
   const gear = f.wheels.some((w) => w.busted)
     ? 'FAIL'
@@ -228,25 +229,27 @@ function Systems() {
           : 'RET'
   return (
     <div className="systems glass" role="group" aria-label="Aircraft systems and flight data">
-      <label className="thr" title="Throttle · Drag or use W / S">
-        <span>THR</span>
-        <strong>{round(f.throttle * 100)}%</strong>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          aria-label="Throttle"
-          aria-valuetext={round(f.throttle * 100) + '%'}
-          value={round(f.throttle * 100)}
-          onChange={(e) => {
-            f.throttle = +e.target.value / 100
-            f.brake = false
-            f.reverse = false
-            sim.dirty()
-          }}
-          onPointerUp={(e) => e.currentTarget.blur()}
-        />
-      </label>
+      {touch ? (
+        <WheelBrake />
+      ) : (
+        <label className="thr" title="Throttle · Drag or use W / S">
+          <span>THR</span>
+          <strong>{round(f.throttle * 100)}%</strong>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            aria-label="Throttle"
+            aria-valuetext={round(f.throttle * 100) + '%'}
+            value={round(f.throttle * 100)}
+            onChange={(e) => {
+              f.setThrottle(+e.target.value / 100)
+              sim.dirty()
+            }}
+            onPointerUp={(e) => e.currentTarget.blur()}
+          />
+        </label>
+      )}
       <button
         title="Flaps · F extends, V retracts"
         onClick={() => {
@@ -310,6 +313,7 @@ const titles = {
 }
 function Modal({ panel }: { panel: Panel }) {
   const f = sim.f
+  const touch = useTouchMode()
   const nested = sim.panels.length > 1
   const [departure, setDeparture] = useState(sim.departure)
   function fullscreen() {
@@ -333,7 +337,28 @@ function Modal({ panel }: { panel: Panel }) {
             {nested ? <ArrowLeft /> : <X />}
           </button>
         </header>
-        {panel === 'controls' && (
+        {panel === 'controls' && touch && (
+          <div className="touchGuide">
+            <h3>Left joystick</h3>
+            <p>
+              Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
+              {sim.menu ? '55 kt in the Cessna or 140 kt in the 707' : f.spec.rotate + ' kt'}.
+            </p>
+            <h3>Right slider</h3>
+            <p>
+              Slide up or down to set power. Drag sideways to steer or use the rudder. Release to center the
+              rudder and keep your power setting.
+            </p>
+            <h3>Bottom bar</h3>
+            <p>
+              Hold Brake to slow down. Tap Flaps to extend in steps. Tap again at full extension to retract.{' '}
+              {sim.menu || !f.spec.fixedGear
+                ? 'Tap Gear in flight on the 707.'
+                : 'The Cessna has fixed gear.'}
+            </p>
+          </div>
+        )}
+        {panel === 'controls' && !touch && (
           <>
             <div className="bindings">
               {bindings.map(([title, ...items]) => (
@@ -473,7 +498,7 @@ function Modal({ panel }: { panel: Panel }) {
                   sim.close()
                 }}
               >
-                Hide instruments <kbd>H</kbd>
+                Hide instruments {!touch && <kbd>H</kbd>}
               </button>
             )}
             <p>
@@ -521,39 +546,8 @@ function Modal({ panel }: { panel: Panel }) {
     </div>
   )
 }
-function Touch() {
-  const key = (k: string, label: string) => (
-    <button
-      className="glass"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        sim.start()
-        sim.f.keys.add(k)
-      }}
-      onLostPointerCapture={() => sim.f.keys.delete(k)}
-    >
-      {label}
-    </button>
-  )
-  return (
-    <div className="touch">
-      <div>
-        {key('KeyQ', 'L')}
-        {key('KeyB', 'BRK')}
-        {key('KeyE', 'R')}
-      </div>
-      <div>
-        {key('ArrowLeft', '←')}
-        <span>
-          {key('ArrowUp', '↑')}
-          {key('ArrowDown', '↓')}
-        </span>
-        {key('ArrowRight', '→')}
-      </div>
-    </div>
-  )
-}
 export function HUD() {
+  const touch = useTouchMode()
   const [, update] = useReducer((x) => x + 1, 0)
   sim.dirty = () => {
     update()
@@ -601,11 +595,11 @@ export function HUD() {
           (e.target.closest('button') as HTMLElement)?.blur()
       }}
     >
+      {!sim.menu && !sim.hidden && <div className="shade" />}
       {sim.menu ? (
         <MainMenu step={sim.menu} />
       ) : !sim.hidden ? (
-        <div inert={!!sim.panel}>
-          <div className="shade" />
+        <div className="instruments" inert={!!sim.panel}>
           <div className="flightTools" role="group" aria-label="Flight tools">
             <button
               className="pauseButton glass"
@@ -636,7 +630,7 @@ export function HUD() {
           <Compass />
           <Tape />
           <Tape alt />
-          <Systems />
+          <Systems touch={touch} />
           <button title="Navigation map · M" className="minimap" onClick={open('map')}>
             {atAirport ? <TaxiMap field={field} flight={f} /> : <MapImage />}
             <span>
@@ -648,7 +642,7 @@ export function HUD() {
               {(f.crashed || f.stall) && <TriangleAlert size={17} />} {status}
             </div>
           )}
-          {sim.flying && <Touch />}
+          {touch && sim.flying && <TouchControls />}
         </div>
       ) : (
         <button className="show glass" title="Show instruments" onClick={() => sim.action('KeyH')}>

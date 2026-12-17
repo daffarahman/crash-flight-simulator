@@ -1,11 +1,13 @@
 import { CircleParking, CornerUpRight, PlaneTakeoff, TriangleAlert } from 'lucide-react'
 import { startsAt, positions, type GroundStart } from './starts'
 import { B, J, formatHeading } from './world'
+import { useTouchMode } from './TouchControls'
 import type { Model } from './aircraft'
 
 type Props = { start: GroundStart; choose: (start: GroundStart) => void }
 const icons = { Runway: PlaneTakeoff, Taxiway: CornerUpRight, Parking: CircleParking }
 export function DeparturePicker({ start, choose, model }: Props & { model: Model }) {
+  const touch = useTouchMode()
   const { field, kind } = start
   const choices = startsAt(field, kind)
   const slot = choices.indexOf(start)
@@ -69,6 +71,8 @@ export function DeparturePicker({ start, choose, model }: Props & { model: Model
             </>
           ) : kind === 'Runway' ? (
             'Takeoff flaps set. Add power to release the brake.'
+          ) : touch ? (
+            'Slide up to taxi. Drag sideways to steer. Hold Brake to stop.'
           ) : (
             'Add power to taxi. Steer with Q / E and brake with B.'
           )}

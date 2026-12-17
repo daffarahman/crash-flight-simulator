@@ -241,6 +241,94 @@ try {
   await page.setViewportSize({ width: 844, height: 390 })
   await openPause()
   assert.ok(await page.locator('.panel.pause').evaluate((panel) => panel.scrollHeight <= panel.clientHeight))
+  assert.equal(await page.locator('.joystick, .wheelBrake').count(), 0)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  await click('.pause .option:has-text("Choose a flight")')
+  await click('.flights .option:has-text("Runway 36")')
+  await wait('.joystick')
+  assert.equal(await page.locator('.thr').count(), 0)
+  const center = async (selector, id) => {
+    const { x, y, width, height } = await page.locator(selector).boundingBox()
+    return { x: x + width / 2, y: y + height / 2, id }
+  }
+  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const stick = await center('.joystick', 1)
+  const knob = await center('.throttle .thumb', 2)
+  const brake = await center('.wheelBrake', 3)
+  const steer = { ...knob, x: knob.x - 38, y: knob.y + 2 }
+  const roll = { ...stick, x: stick.x + 26, y: stick.y - 20 }
+  await touch('touchStart', stick, knob, brake)
+  await touch('touchMove', roll, steer, brake)
+  await wait('.wheelBrake[aria-pressed=true]')
+  await wait('.throttle[data-centered=false][aria-valuenow="0"]')
+  await wait('.status:has-text("Parking brake")')
+  const displaced = await center('.joystick .thumb')
+  assert.ok(displaced.x > stick.x + 15 && displaced.y < stick.y - 10)
+  assert.ok((await center('.throttle .thumb')).x < knob.x - 25)
+  const half = await center('.throttle', 2)
+  await touch('touchMove', roll, { ...half, x: half.x + 38 }, brake)
+  await wait('.throttle[aria-valuenow="50"]')
+  assert.ok((await center('.throttle .thumb')).x > knob.x + 25)
+  await touch('touchEnd')
+  await wait('.wheelBrake[aria-pressed=false]')
+  await wait('.joystick[data-centered=true]')
+  await wait('.throttle[data-centered=true][aria-valuenow="50"]')
+  await waitForView('Chase')
+  await touch('touchStart', stick, half, brake)
+  await touch('touchMove', roll, { ...half, x: half.x - 40 }, brake)
+  await wait('.joystick[data-centered=false]')
+  await touch('touchCancel')
+  await wait('.wheelBrake[aria-pressed=false]')
+  await wait('.throttle[data-centered=true][aria-valuenow="50"]')
+  await wait('.joystick[data-centered=true]')
+  await touch('touchStart', stick, half)
+  await touch('touchMove', roll, { ...half, x: half.x - 40 })
+  await wait('.joystick[data-centered=false]')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await wait('.joystick[data-centered=true]')
+  await wait('.throttle[data-centered=true][aria-valuenow="50"]')
+  await touch('touchEnd')
+  const portrait = await center('.throttle', 1)
+  await touch('touchStart', portrait)
+  await touch('touchMove', { ...portrait, y: portrait.y - 150 })
+  await wait('.throttle[aria-valuenow="100"]')
+  await touch('touchMove', { ...portrait, y: portrait.y + 150 })
+  await touch('touchEnd')
+  await wait('.throttle[aria-valuenow="0"]')
+  for (const [width, height, side = 0, top = 0, bottom = 0] of [
+    [390, 844, 0, 47, 34],
+    [320, 568],
+    [568, 320],
+    [667, 375],
+    [844, 390, 47, 0, 21],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { left: side, right: side, top, bottom },
+    })
+    const box = (selector) => page.locator(selector).boundingBox()
+    const left = await box('.joystick')
+    const right = await box('.throttle')
+    const bar = await box('.systems')
+    assert.ok(left.x >= side && left.x + left.width < width / 2)
+    assert.ok(right.x > width / 2 && right.x + right.width <= width - side && right.height > right.width)
+    assert.ok(bar.x >= side && bar.x + bar.width <= width - side && bar.y + bar.height <= height - bottom)
+    assert.ok((await box('.flightTools')).y >= top)
+    assert.ok(left.y + left.height <= bar.y || left.x + left.width < bar.x)
+    assert.ok(right.y + right.height <= bar.y || right.x > bar.x + bar.width)
+    for (const [scale, control] of [
+      ['.ias', left],
+      ['.alt', right],
+    ]) {
+      const readout = await box(scale + ' .readout')
+      assert.ok(readout.y + readout.height < control.y)
+    }
+  }
+  console.log(
+    'Touch controls passed for simultaneous steering, throttle, stick and braking, cancellation and rotation',
+  )
   assert.deepEqual(errors, [])
   console.log(
     'Browser smoke test passed for main menu startup, immediate flight and resets, both aircraft, menu-based flight selection, ignored number keys, maps, camera cycling, sound, resolution, keyboard controls, gear, throttle, pause menu and settings',

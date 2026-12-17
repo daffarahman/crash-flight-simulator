@@ -55,6 +55,14 @@ These are instructions for this simulation only. It uses estimated aerodynamic c
 
 ## Controls
 
+On a phone or tablet, you can fly in portrait or landscape.
+
+- **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
+- **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
+- **Bottom bar** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to extend in steps and tap once more at full extension to retract. Tap **Gear** to raise or lower the 707's wheels in flight.
+
+### Keyboard and mouse
+
 | Input | Action |
 | --- | --- |
 | Up / Down | Push the nose down / pull the nose up |
@@ -71,7 +79,7 @@ These are instructions for this simulation only. It uses estimated aerodynamic c
 | M / K | Navigation map / controls |
 | P / R | Pause or resume / reset the current start |
 
-The compass shows aircraft heading, including in orbit view. The side scales show indicated airspeed (IAS) and altitude above sea level (ALT). The panel centered along the bottom groups throttle, flaps and gear with ground speed (GS), vertical speed (VS) and radio altitude (RA) above the surface. Click the north-up map in the upper right to expand it. Opening a dialog suspends simulation. Simple touch controls are available on coarse-pointer devices. Keyboard gives access to all systems.
+The compass shows aircraft heading, including in orbit view. The side scales show indicated airspeed (IAS) and altitude above sea level (ALT). The bottom bar shows ground speed (GS), vertical speed (VS) and radio altitude (RA) above the surface. On desktop it also includes the throttle percentage. Select the north-up map in the upper right to expand it. Opening a dialog suspends simulation.
 
 ## How it works
 
@@ -84,7 +92,7 @@ The compass shows aircraft heading, including in orbit view. The side scales sho
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
-- `src/Hud.tsx` and `src/sim.ts` handle instruments, controls and presets. There is no cockpit view.
+- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. There is no cockpit view.
 
 ## Impact examples
 
@@ -99,7 +107,7 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 - `npm test` covers ground starts and resets for both aircraft at all 12 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It also repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
-- `npm run test:browser` drives local Chrome with Playwright while the dev server is running. Set `TEST_URL` to check another server, including a production preview.
+- `npm run test:browser` drives local Chrome with Playwright while the dev server is running. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server, including a production preview.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate both aircraft from `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 See [asset credits and sources](public/credits.txt) for the CC BY model, imagery, elevation data, airport chart references and sky panorama.

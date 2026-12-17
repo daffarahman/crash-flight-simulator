@@ -84,6 +84,27 @@ for (const start of groundStarts) {
   }
 }
 console.log('Both aircraft hold, roll and reset at all runway, taxiway and parking starts')
+f.reset(groundStarts[0], '172')
+f.touch.yaw = -0.4
+run(0.3)
+assert(f.brake && f.steer < 0)
+f.setThrottle(0.7)
+run(4)
+assert(!f.brake && f.ias > 5)
+f.setThrottle(0)
+f.touch.yaw = 0
+f.touch.braking = true
+run(4)
+assert(f.ias < 1 && !f.brake && f.steer === 0)
+f.reset(0, '707')
+assert(!f.touch.braking)
+Object.assign(f.touch, { roll: 0.35, pitch: -0.2, yaw: 0.4 })
+run(0.3)
+assert.deepEqual([f.rollInput, f.pitchInput, f.yawInput], [0.35, -0.2, 0.4])
+Object.assign(f.touch, { roll: 0, pitch: 0, yaw: 0 })
+run(0.3)
+assert.deepEqual([f.rollInput, f.pitchInput, f.yawInput], [0, 0, 0])
+console.log('Proportional flight controls, nose-wheel steering and held wheel brakes passed')
 for (const field of [B, J]) {
   f.reset(startsAt(field, 'Runway')[field === B ? 1 : 0], '172')
   f.keys.add('KeyW')

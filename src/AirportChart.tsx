@@ -120,6 +120,13 @@ export function AirportChart({ start, choose }: Props) {
   const scale = 380 / field.length
   const y = field.alpine ? 76 : 98
   const north = 90 - field.course
+  const spots = startsAt(field, kind)
+  const middle = (spots[0].d + spots[1].d) / 2
+  // The SVG scales to the chart width. Separate the 44px hit areas on small charts.
+  const chartWidth = (units: number) => (units / 520) * 100 + 'cqw'
+  function separate(center: string, offset: number) {
+    return `calc(${center} + ${Math.sign(offset)} * max(22px, ${chartWidth(Math.abs(offset))}))`
+  }
   return (
     <div className="airport-chart" role="group" aria-label={field.name + ' airport map'}>
       <div className="chart-map">
@@ -143,17 +150,16 @@ export function AirportChart({ start, choose }: Props) {
             </text>
           </g>
         </svg>
-        {startsAt(field, kind).map((spot) => (
+        {spots.map((spot) => (
           <button
             key={spot.title}
             className="chart-spot"
             style={{
-              left: ((70 + spot.d * scale) / 520) * 100 + '%',
-              // On the small apron keep each touch target on its own side.
+              left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
               top:
                 field.alpine && spot.r
-                  ? `calc(50% + ${Math.sign(spot.r)} * max(22px, ${((Math.abs(spot.r) * scale) / 152) * 100}%))`
-                  : ((y + spot.r * scale) / 152) * 100 + '%',
+                  ? separate('50%', spot.r * scale)
+                  : `calc(50% + ${chartWidth(y - 76 + spot.r * scale)})`,
             }}
             aria-label={'Select ' + spot.title + ' on map'}
             title={spot.title + ' · ' + formatHeading(spot.course) + '°'}

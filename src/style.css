@@ -17,6 +17,9 @@
   --accent: #ff893e;
   --pill: 999px;
   --edge: clamp(16px, 2.15vw, 38px);
+  --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --mono: Plex, monospace;
 }
 * {
@@ -36,6 +39,9 @@ html,
   inset: 0;
   overflow: hidden;
   touch-action: none;
+}
+#root {
+  height: 100dvh;
 }
 button,
 select,
@@ -84,6 +90,11 @@ button > svg:not([width='14']):not([width='16']) {
 }
 .hud :is(button, input, .overlay, select) {
   pointer-events: auto;
+}
+.instruments {
+  position: absolute;
+  inset: var(--safe-top) var(--safe-x) var(--safe-bottom);
+  container-type: size;
 }
 .shade {
   --fade: clamp(150px, 20vw, 300px);
@@ -142,7 +153,8 @@ button.glass:hover {
   }
 }
 .show {
-  right: var(--edge);
+  top: calc(var(--edge) + var(--safe-top));
+  right: calc(var(--edge) + var(--safe-x));
 }
 .compass,
 .tape {
@@ -448,12 +460,16 @@ kbd {
 .panel {
   background: #121e2bf7;
   border-radius: 20px;
-  max-width: 94vw;
+  max-width: min(94vw, 100vw - 2 * var(--safe-x));
   width: 452px;
-  max-height: 94dvh;
+  max-height: min(94dvh, 100dvh - var(--safe-top) - var(--safe-bottom));
   overflow: auto;
   padding: 23px 26px;
   touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+.overlay {
+  padding: var(--safe-top) var(--safe-x) var(--safe-bottom);
 }
 .panel header,
 .setting,
@@ -590,15 +606,29 @@ input {
   width: 220px;
   accent-color: var(--accent);
 }
-.touch {
-  display: none;
+.touchGuide h3 {
+  margin: 16px 0 4px;
+}
+.touchGuide p {
+  margin: 0;
+}
+@media (orientation: landscape) and (min-width: 540px) {
+  .touchGuide {
+    display: grid;
+    grid-template: auto 1fr / repeat(3, 1fr);
+    grid-auto-flow: column;
+    gap: 6px 18px;
+  }
+  .touchGuide h3 {
+    margin: 0;
+  }
 }
 @media (max-width: 1120px) {
   .compass {
     width: 33vw;
   }
 }
-@media (max-width: 850px), (max-height: 610px) {
+@media (max-width: 850px), (max-height: 610px), (pointer: coarse) and (max-width: 980px) {
   .hud {
     --button-size: 44px;
   }
@@ -707,7 +737,7 @@ input {
     top: calc(var(--edge) + var(--map-size) + 82px);
   }
 }
-@media (max-width: 470px) {
+@media (max-width: 470px), (pointer: coarse) and (orientation: landscape) and (max-width: 980px) {
   .systems {
     width: min(400px, 100% - 2 * var(--edge));
     grid-template-columns: repeat(3, minmax(44px, 1fr)) 3.6fr;
@@ -763,41 +793,154 @@ input {
   }
 }
 @media (pointer: coarse) {
+  .panel header button {
+    width: 44px;
+    height: 44px;
+  }
+  .instruments {
+    --stick: clamp(108px, 35cqmin, 164px);
+    --rail: clamp(52px, 14cqmin, 60px);
+    --lever: clamp(132px, 25cqh, 196px);
+    --controls-bottom: calc(var(--edge) + 76px);
+  }
+  .tape {
+    --tick-step: max(5.5%, 10px);
+    /* Fit the scales between the map and the top of the throttle. */
+    --lower-edge: calc(100% - var(--controls-bottom) - var(--lever));
+    --scale-height: min(32cqh, var(--lower-edge) - var(--map-size) - var(--edge));
+    top: min(49%, var(--lower-edge) - var(--scale-height) / 2);
+    height: var(--scale-height);
+  }
   .touch {
     position: absolute;
     display: flex;
     left: var(--edge);
     right: var(--edge);
-    bottom: calc(var(--edge) + 80px);
+    bottom: var(--controls-bottom);
     justify-content: space-between;
-    align-items: flex-end;
-  }
-  .touch div {
-    display: flex;
     align-items: center;
   }
-  .touch button {
-    width: 44px;
-    height: 44px;
+  .joystick,
+  .throttle,
+  .wheelBrake {
     pointer-events: auto;
     touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+  .joystick,
+  .throttle {
+    position: relative;
+    border-radius: var(--pill);
+    background: rgba(12, 25, 41, 0.52);
+    box-shadow: inset 0 0 0 1.5px #ffffff69, 0 2px 8px #0612201f;
+  }
+  .joystick {
+    width: var(--stick);
+    height: var(--stick);
+  }
+  .joystick::before {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    background:
+      linear-gradient(#fffb, #fffb) center / 2px 100% no-repeat,
+      linear-gradient(#fffb, #fffb) center / 100% 2px no-repeat;
+    mask-image: radial-gradient(closest-side, transparent calc(100% - 9px), black calc(100% - 8px));
+  }
+  .throttle {
+    width: var(--rail);
+    height: var(--lever);
+    margin-right: calc((var(--stick) - var(--rail)) / 2);
+  }
+  .throttle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .stickTravel,
+  .leverTravel {
+    position: absolute;
+    inset: calc(var(--rail) / 2);
+    pointer-events: none;
+  }
+  .leverTravel {
+    left: 0;
+    right: 0;
+  }
+  .thumb {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: calc(var(--rail) - 12px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 6px #05112052, inset 0 -2px 2px #12233620;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .touch [data-centered='true'] .thumb {
+      transition: left 140ms ease-out;
+    }
+    .touch .joystick[data-centered='true'] .thumb {
+      transition-property: left, top;
+    }
+  }
+  .systems .wheelBrake[aria-pressed='true'],
+  .wheelBrake[aria-pressed='true'] span {
+    background: var(--accent);
+    color: #101c29;
+  }
+  .wheelBrake:hover {
+    background: none;
+  }
+  /* Share the bottom row when both thumbs fit alongside the systems bar. */
+  @container ((orientation: landscape) and (min-width: 540px)) or (min-width: 1000px) {
+    .instruments > * {
+      --stick: clamp(108px, min(35cqh, 19cqw), 164px);
+      --side-space: calc(var(--stick) + 8px);
+      --lever: clamp(126px, 40cqh, 200px);
+      --controls-bottom: var(--edge);
+    }
+    .systems {
+      max-width: calc(100% - 2 * (var(--edge) + var(--side-space)));
+    }
+  }
+  @container (max-height: 500px) {
+    .instruments > * {
+      --map-size: clamp(68px, 20cqh, 100px);
+    }
+  }
+  @container (max-width: 539px) and (max-height: 500px) {
+    .instruments > * {
+      --lever: clamp(108px, 30cqh, 140px);
+      --controls-bottom: calc(var(--edge) + 60px);
+      --map-size: 68px;
+    }
+    .strip {
+      display: none;
+    }
+    .compass {
+      left: calc(50% + 40px);
+      top: 0;
+    }
+    .hdg {
+      top: 23px;
+    }
+    .status {
+      left: 50%;
+      top: 64px;
+    }
+  }
+  @container (min-width: 780px) and (max-width: 980px) {
+    .systems {
+      width: auto;
+      grid-template-columns: 60px 62px 72px auto;
+    }
+    .flightStats {
+      grid-template-columns: 68px 94px 72px;
+    }
   }
 }
-@media (pointer: coarse) and (max-width: 799px) and (max-height: 400px) {
-  .touch {
-    bottom: calc(var(--edge) + 64px);
-  }
-  .touch span {
-    display: flex;
-  }
-}
-@media (pointer: coarse) and (min-width: 980px), (pointer: coarse) and (min-width: 800px) and (max-height: 610px) {
-  .touch {
-    bottom: var(--edge);
-    align-items: center;
-  }
-}
-@media (max-width: 380px) {
+@media (max-width: 380px), (pointer: coarse) and (max-width: 660px) and (orientation: landscape) {
   .flightStats small {
     position: absolute;
     clip-path: inset(50%);

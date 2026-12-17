@@ -49,6 +49,7 @@ export class Flight {
   q = new Quaternion()
   w = new V()
   keys = new Set<string>()
+  touch = { roll: 0, pitch: 0, yaw: 0, braking: false }
   gear = 0
   gearTarget = 0
   flaps = 0
@@ -193,6 +194,13 @@ export class Flight {
   lever(dir: number) {
     this.flapTarget = clamp(this.flapTarget + 10 * dir, 0, this.spec.maxFlaps)
   }
+  setThrottle(value: number) {
+    const power = clamp(value)
+    if (this.throttle === power) return
+    this.throttle = power
+    this.brake = false
+    this.reverse = false
+  }
   at(local: V) {
     return local.clone().applyQuaternion(this.q).add(this.p)
   }
@@ -242,9 +250,12 @@ export class Flight {
       if (down('BracketRight', 'BracketLeft')) this.message('Pitch trim  ' + this.trim.toFixed(1) + '°', 1.3)
       this.throttle = clamp(this.throttle + thrust * dt * 0.32)
       this.trim = clamp(this.trim + (down('BracketRight') - down('BracketLeft')) * dt * 1.6, -6, 9)
-      this.rollInput = approach(this.rollInput, down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA'), 3.2)
-      this.pitchInput = approach(this.pitchInput, down('ArrowDown') - down('ArrowUp'), 3.5)
-      this.yawInput = approach(this.yawInput, down('KeyE') - down('KeyQ'), 3)
+      const roll = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA')
+      const pitch = down('ArrowDown') - down('ArrowUp')
+      const yaw = down('KeyE') - down('KeyQ')
+      this.rollInput = approach(this.rollInput, roll || this.touch.roll, 3.2)
+      this.pitchInput = approach(this.pitchInput, pitch || this.touch.pitch, 3.5)
+      this.yawInput = approach(this.yawInput, yaw || this.touch.yaw, 3)
     }
     this.power = approach(this.power, this.reverse ? 0.8 : this.throttle, light ? 0.85 : 0.23)
     if (light && !this.parked)
@@ -413,7 +424,7 @@ export class Flight {
         cross = vel.dot(side),
         radius = this.spec.radii[i]
       const paved = surface === 'pavement'
-      const braking = !!(this.brake || down('KeyB', 'Space'))
+      const braking = !!(this.brake || this.touch.braking || down('KeyB', 'Space'))
       const rolling = paved ? 0.015 : 0.083
       const slipSpeed = along - wheel.spin * radius
       const maxGrip = (paved ? 0.69 : 0.37) * load

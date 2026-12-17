@@ -14,8 +14,9 @@
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: 22px;
-  padding: var(--my) var(--mx);
+  padding: max(var(--my), var(--safe-top)) max(var(--mx), var(--safe-x)) max(var(--my), var(--safe-bottom));
   overflow: auto;
+  overscroll-behavior: contain;
   touch-action: pan-y;
   pointer-events: auto;
   background:
@@ -350,6 +351,7 @@
 }
 .chart-map > svg {
   width: 100%;
+  min-height: 88px;
   display: block;
   fill: white;
   font: 600 18px var(--mono);
@@ -549,10 +551,10 @@
 }
 @media (max-aspect-ratio: 108/100) and (max-height: 880px) {
   .menu-free .menu-body {
-    margin-top: calc(20vh + 14vw - 50px);
+    margin-top: calc(20dvh + 14vw - 50px - max(0px, var(--safe-top) - 12px));
   }
   .menu-scenarios .menu-body {
-    margin-top: calc(27vh + 16vw - 50px);
+    margin-top: calc(27dvh + 16vw - 50px - max(0px, var(--safe-top) - 12px));
   }
 }
 @media (max-aspect-ratio: 108/100) and (max-height: 615px) {
@@ -583,7 +585,7 @@
     align-self: stretch;
     align-content: end;
     justify-content: space-between;
-    grid-template-columns: var(--measure) min(42vw, 380px);
+    grid-template-columns: minmax(0, var(--measure)) min(42vw, 47%, 380px);
   }
   .flight-setup {
     display: contents;
@@ -675,6 +677,42 @@
   .chart-data {
     font-size: 10px;
     padding-inline: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  .flight-setup .setup-group .menu-label {
+    display: none;
+  }
+  .flight-setup .choice-pair button,
+  .flight-setup .menu-action {
+    min-height: 44px;
+    height: 46px;
+  }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .flight-setup .aircraft-choices svg,
+  .flight-setup .position-types svg {
+    display: none;
+  }
+  .flight-setup .menu-action {
+    padding-inline: 16px;
+    gap: 8px;
+  }
+}
+@container (max-width: 270px) {
+  .chart-data {
+    padding-inline: 8px;
+    font-size: 10px;
+  }
+  .chart-data svg {
+    display: none;
+  }
+}
+@container (max-width: 230px) {
+  .chart-data {
+    display: grid;
+    grid-template-columns: auto auto;
+    row-gap: 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
