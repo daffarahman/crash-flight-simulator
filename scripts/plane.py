@@ -162,26 +162,6 @@ def cessna_surface(mesh, pts):
     return "body", 2 if abs(x) < 0.47 else 3
 
 
-def cabin_glass(save):
-    # The source has open window frames. Inset tinted glazing behind them
-    # and cut it with the same fuselage stations as the surrounding skin.
-    from scipy.spatial import ConvexHull
-
-    points = np.array([
-        (sign * width, y, z)
-        for sign in (-1, 1)
-        for z, y, width in [
-            (-0.81, 0.08, 0.39), (-0.27, 0.53, 0.40), (0.62, 0.51, 0.40),
-            (1.42, 0.22, 0.34), (1.25, 0.02, 0.42), (-0.48, 0.04, 0.47),
-            (0.48, 0.04, 0.47),
-        ]
-    ])
-    hull = ConvexHull(points)
-    xyz = points[hull.simplices].reshape(-1, 3)
-    normals = np.repeat(hull.equations[:, :3], 3, axis=0)
-    save("body", np.c_[xyz, normals], np.arange(len(xyz)).reshape(-1, 3), 10)
-
-
 def bake(cessna=False):
     load_model("cessna_172_wip.glb" if cessna else "boeing_707.glb")
     from scipy.sparse import coo_matrix
@@ -272,8 +252,6 @@ def bake(cessna=False):
             elif i in (1, 28, 3) and max(abs(lo[0]), hi[0]) > 8:
                 name = "wing"
             save(name, vertices, faces, mat)
-    if cessna:
-        cabin_glass(save)
     groups = partition(groups, cessna)
     data = bytearray()
     meta = {}

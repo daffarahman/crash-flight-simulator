@@ -11,7 +11,7 @@ parts and plain white paint with separate component materials.
 “Cessna 172 (WIP)” by Meee, supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3
 https://creativecommons.org/licenses/by/4.0/
-Changes include rescaling, inset window glass, separate component materials,
+Changes include rescaling, separate component materials,
 moving gear, propeller and control surfaces, and cuts for structural damage.
 
 Scenery

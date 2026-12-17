@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Flight } from './flight'
 import { aircraft, type Model } from './aircraft'
-import { buildStructure, type Seam, type Section } from './structure'
+import { buildStructure, type Seam } from './structure'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, smooth } from './world'
 import { sunlight } from './terrain'
@@ -73,59 +73,6 @@ function skin(id: string, g: T.BufferGeometry, layout: Layout) {
     weights.setXYZW(i, self.index, neighbor, 0.5 * (1 - smooth(0, radius, distance)), child)
     seamDistance.setX(i, distance)
   }
-}
-
-// Recessed bulkheads with radial ribs are exposed only at a torn seam.
-function bulkhead(seam: Seam, part: Section) {
-  const xyz: number[] = [],
-    normals: number[] = [],
-    surfaces: number[] = []
-  const wing = seam.b.kind === 'wing',
-    fin = seam.b.id === 'fin',
-    hull = seam.b.kind === 'hull' || seam.b.id === 'engine'
-  const center = seam.center.clone(),
-    dir = part === seam.a ? 1 : -1
-  const normal = fin ? new T.Vector3(0, 1, 0) : hull ? new T.Vector3(0, 0, 1) : new T.Vector3(1, 0, 0)
-  normal.multiplyScalar(Math.sign(normal.dot(seam.axis)) * dir)
-  const extent = seam.links[3].a.clone().sub(seam.links[0].a).multiplyScalar(0.5)
-  const u = fin || hull ? new T.Vector3(extent.x, 0, 0) : new T.Vector3(0, 0, extent.z)
-  const v = fin ? new T.Vector3(0, 0, extent.z) : new T.Vector3(0, extent.y, 0)
-  const n = hull ? 32 : 16
-  const inset = center.clone().addScaledVector(normal, -0.2 * part.scale)
-  function ring(i: number, scale: number) {
-    const a = (i / n) * Math.PI * 2
-    return center
-      .clone()
-      .addScaledVector(u, Math.cos(a) * scale * (wing ? 1.45 : 1.38))
-      .addScaledVector(v, Math.sin(a) * scale * (wing ? 0.98 : 1.32))
-      .addScaledVector(normal, part.scale * (-0.04 + scale * 0.095 * Math.sin(i * 2.3)))
-  }
-  const add = (point: T.Vector3, s: number) => {
-    xyz.push(...point.toArray())
-    normals.push(...normal.toArray())
-    surfaces.push(s)
-  }
-  for (let i = 0; i < n; i++) {
-    for (const a of [inset, ring(i, 0.92), ring(i + 1, 0.92)]) add(a, i % 5 ? 31 : 32)
-    for (const a of [
-      ring(i, 0.88),
-      ring(i, 1),
-      ring(i + 1, 1),
-      ring(i + 1, 1),
-      ring(i + 1, 0.88),
-      ring(i, 0.88),
-    ])
-      add(a, 33)
-  }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
-  geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
-  geo.setAttribute('surface', new T.Float32BufferAttribute(surfaces, 1))
-  const attr = new T.BufferAttribute(new Float32Array(surfaces.length * 4), 4)
-  for (let i = 0; i < attr.count; i++) attr.setXYZW(i, part.index, part.index, 0, seam.b.index)
-  geo.setAttribute('frame', attr)
-  geo.setAttribute('edgeDistance', new T.Float32BufferAttribute(new Float32Array(attr.count).fill(20), 1))
-  return geo
 }
 
 // The tapered nose bay's hinges run between its forward and aft corners.
@@ -287,7 +234,6 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         vec3 c=white;
         float metal=.085;
         #if LIGHT_PLANE
-        if(m==10){c=vec3(.055,.108,.15);metal=.52;}
         if(m==2)c=vec3(.18,.19,.21);
         if(m==3){c=vec3(.59,.64,.68);metal=.52;}
         if(m==6){c=vec3(.048,.054,.062);metal=.02;}
@@ -319,7 +265,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         }
         if(m==24||m==25)c*=.96-.28*(1.-smoothstep(.003,.009,abs(p.x-.00416)));
         #endif
-        if(m>=30){c=m==31?vec3(.064,.07,.08):m==32?vec3(.18,.20,.22):vec3(.39,.34,.28);metal=.2;}
+        if(m==31){c=vec3(.064,.07,.08);metal=.2;}
         float direct=max(dot(N,sun),0.);
         vec3 light=mix(vec3(.43,.413,.45),vec3(.76,.85,.99),N.y*.5+.5);
         vec3 rgb=c*(light+direct*vec3(.48,.414,.312));
@@ -354,14 +300,6 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
     parts[name] = mesh
     group.add(mesh)
   }
-  const caps = layout.seams.map((s) => {
-    if (s.b.kind === 'engine' && !light) return
-    const mesh = new T.Mesh(mergeGeometries([bulkhead(s, s.a), bulkhead(s, s.b)]), mat)
-    mesh.visible = false
-    mesh.frustumCulled = false
-    group.add(mesh)
-    return mesh
-  })
   const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
   depth.customProgramCacheKey = () => model
   depth.onBeforeCompile = (shader) => {
@@ -429,9 +367,6 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
         )
         u.pressure.value[j].set(axis.x, axis.y, axis.z, depth)
       })
-    })
-    caps.forEach((m, i) => {
-      if (m) m.visible = f.frame.rig.seams[i].broken
     })
     if (!light) updateNoseDoors(f, u.noseDoorL.value, u.noseDoorR.value)
     legs.forEach(({ pivot, tyres, joint }, i) => {
