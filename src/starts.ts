@@ -51,17 +51,30 @@ export function startsAt(field: Field, kind: GroundStart['kind']) {
   return groundStarts.filter((s) => s.field === field && s.kind === kind)
 }
 export type AirStart = {
-  kind: 'cruise' | 'approach' | 'water'
   field: Field
   title: string
   description: string
-}
+} & ({ kind: 'cruise' | 'water' } | { kind: 'approach'; runway: GroundStart })
 export type FlightStart = GroundStart | AirStart
+export function finalApproach(runway: GroundStart): AirStart {
+  const { field } = runway
+  return {
+    kind: 'approach',
+    field,
+    runway,
+    title: field.alpine ? 'Mountain approach' : 'Final approach',
+    description: field.name + ' · ' + runway.title,
+  }
+}
 export const airborne: AirStart[] = [
   { kind: 'cruise', field: J, title: 'Alpine flight', description: 'Above the Courchevel valley' },
-  { kind: 'approach', field: B, title: 'Final approach', description: 'Chambéry · Runway 18' },
-  { kind: 'approach', field: J, title: 'Mountain approach', description: 'Courchevel · Runway 22' },
   { kind: 'water', field: B, title: 'Water landing', description: 'Lac du Bourget' },
 ]
-// The flight picker includes one runway start alongside the airborne scenarios.
-export const quickStarts: FlightStart[] = [airborne[0], groundStarts[0], ...airborne.slice(1)]
+// Keep Flight.reset's numeric presets independent of the Scenarios menu.
+export const quickStarts: FlightStart[] = [
+  airborne[0],
+  groundStarts[0],
+  finalApproach(startsAt(B, 'Runway')[1]),
+  finalApproach(startsAt(J, 'Runway')[1]),
+  airborne[1],
+]

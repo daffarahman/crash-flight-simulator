@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Flag,
   Keyboard,
   MapPin,
   MountainSnow,
@@ -10,24 +11,25 @@ import {
   PlaneLanding,
   PlaneTakeoff,
   SlidersHorizontal,
+  TriangleAlert,
   Volume2,
   VolumeX,
   Waves,
 } from 'lucide-react'
 import { aircraft, models } from './aircraft'
-import { airborne, type GroundStart } from './starts'
+import { airborne, finalApproach, startsAt, type GroundStart } from './starts'
+import { B, fields } from './world'
 import { DeparturePicker } from './DeparturePicker'
 import { AirportChart } from './AirportChart'
+import { RouteChart } from './RouteChart'
+import { routes } from './normalFlight'
 import { sim, type MenuStep } from './sim'
 import './menu.css'
 
 function go(step: MenuStep) {
   sim.menu = step
-  sim.dirty()
-}
-
-function choose(start: GroundStart) {
-  sim.departure = start
+  // Courchevel's short, steep runway is much easier in the Cessna.
+  if (step === 'normal') sim.preview('172')
   sim.dirty()
 }
 
@@ -55,7 +57,47 @@ function AircraftPicker() {
           </button>
         ))}
       </div>
+      {sim.menu === 'normal' && sim.f.model === '707' && (
+        <div className="departure-advice">
+          <TriangleAlert /> Short runway at Courchevel. Try the Cessna 172.
+        </div>
+      )}
     </div>
+  )
+}
+
+function RoutePicker() {
+  return (
+    <>
+      {['Departure', 'Destination'].map((label) => (
+        <div key={label} className="setup-group" role="group" aria-label={label}>
+          <div className="menu-label">{label}</div>
+          <div className="choice-pair">
+            {fields.map((field) => {
+              const arrival = label === 'Destination'
+              const route = routes.find((r) => (arrival ? r.destination : r.start.field) === field)!
+              return (
+                <button
+                  key={field.id}
+                  aria-pressed={sim.route === route}
+                  onClick={() => {
+                    sim.route = route
+                    sim.dirty()
+                  }}
+                >
+                  <span>
+                    {field.name}
+                    <small>
+                      {field.id} · {arrival ? 'Runway ' + route.runway : route.start.title}
+                    </small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </>
   )
 }
 
@@ -63,7 +105,7 @@ function ScenarioPicker() {
   return (
     <div className="menu-choices" role="group" aria-label="Scenarios">
       {airborne.map((s) => {
-        const Icon = s.kind === 'water' ? Waves : s.kind === 'cruise' ? MountainSnow : PlaneLanding
+        const Icon = s.kind === 'water' ? Waves : MountainSnow
         return (
           <button
             key={s.title}
@@ -88,6 +130,22 @@ function ScenarioPicker() {
 
 export function MainMenu({ step }: { step: MenuStep }) {
   const content = useRef<HTMLDivElement>(null)
+  const normalFlight = step === 'normal'
+  const [approach, setApproach] = useState(false)
+  const [runway, setRunway] = useState(() => startsAt(B, 'Runway')[1])
+  const start = approach ? runway : sim.departure
+  function choose(spot: GroundStart) {
+    if (approach) setRunway(spot)
+    else {
+      sim.departure = spot
+      sim.dirty()
+    }
+  }
+  function launch() {
+    if (normalFlight) sim.launch(sim.route)
+    else if (step === 'scenarios') sim.launch(sim.airStart)
+    else sim.launch(approach ? finalApproach(runway) : sim.departure)
+  }
   useEffect(() => {
     content.current?.focus({ preventScroll: true })
     content.current?.closest('main')?.scrollTo(0, 0)
@@ -139,6 +197,9 @@ export function MainMenu({ step }: { step: MenuStep }) {
             <button className="menu-action" onClick={() => go('free')}>
               <PlaneTakeoff /> Free Flight <ArrowRight />
             </button>
+            <button className="menu-action secondary" onClick={() => go('normal')}>
+              <Flag /> Normal Flight <ArrowRight />
+            </button>
             <button className="menu-action secondary" onClick={() => go('scenarios')}>
               <MountainSnow /> Scenarios <ArrowRight />
             </button>
@@ -146,22 +207,32 @@ export function MainMenu({ step }: { step: MenuStep }) {
         ) : (
           <>
             <div className="flight-setup">
-              <h1>{step === 'free' ? 'Free Flight' : 'Scenarios'}</h1>
+              <h1>{step === 'free' ? 'Free Flight' : normalFlight ? 'Normal Flight' : 'Scenarios'}</h1>
               {step === 'free' ? (
-                <DeparturePicker start={sim.departure} choose={choose} model={sim.f.model} />
+                <>
+                  <div className="position-types flight-types" role="group" aria-label="Free flight start">
+                    <button aria-pressed={!approach} onClick={() => setApproach(false)}>
+                      <PlaneTakeoff /> Takeoff
+                    </button>
+                    <button aria-pressed={approach} onClick={() => setApproach(true)}>
+                      <PlaneLanding /> Final Approach
+                    </button>
+                  </div>
+                  <DeparturePicker start={start} choose={choose} approach={approach} />
+                </>
+              ) : normalFlight ? (
+                <RoutePicker />
               ) : (
                 <ScenarioPicker />
               )}
               <AircraftPicker />
-              <button
-                className="menu-action"
-                onClick={() => sim.launch(step === 'free' ? sim.departure : sim.airStart)}
-                disabled={!sim.ready}
-              >
-                <PlaneTakeoff /> Start flight <ArrowRight />
+              <button className="menu-action" onClick={launch} disabled={!sim.ready}>
+                {step === 'free' && approach ? <PlaneLanding /> : <PlaneTakeoff />} Start flight{' '}
+                <ArrowRight />
               </button>
             </div>
-            {step === 'free' && <AirportChart start={sim.departure} choose={choose} />}
+            {step === 'free' && <AirportChart start={start} choose={choose} />}
+            {normalFlight && <RouteChart route={sim.route} />}
           </>
         )}
       </div>

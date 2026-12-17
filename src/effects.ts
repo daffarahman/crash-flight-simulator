@@ -253,7 +253,8 @@ class Sound {
     const t = c.currentTime,
       f = sim.f,
       thrust = f.power
-    this.master.gain.setTargetAtTime(sim.muted || !sim.flying ? 0 : sim.volume, t, 0.05)
+    const level = sim.flying ? 1 : sim.menu && !sim.panel ? 0.35 : 0
+    this.master.gain.setTargetAtTime(sim.muted ? 0 : sim.volume * level, t, 0.05)
     const engines = f.health.reduce((a, h) => a + h, 0) / f.health.length
     this.engine.gain.setTargetAtTime(f.crashed ? 0 : engines * (0.009 + 0.022 * thrust), t, 0.16)
     this.wind.gain.setTargetAtTime(0.05 + clamp(f.ias / 380) * 0.43 + thrust * 0.55, t, 0.18)

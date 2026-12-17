@@ -5,11 +5,12 @@ import { photos, type Images } from './terrain'
 import { parseParts, type PlaneData } from './plane'
 import { models, type Model } from './aircraft'
 import { airborne, groundStarts, type FlightStart } from './starts'
+import { NormalFlight, routes, type Route } from './normalFlight'
 
 const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'flights' | 'departure' | 'map' | 'settings' | 'pause'
-export type MenuStep = 'mode' | 'free' | 'scenarios'
+export type Panel = 'controls' | 'map' | 'settings' | 'pause'
+export type MenuStep = 'mode' | 'free' | 'normal' | 'scenarios'
 export const sim = {
   f: new Flight(),
   images: {} as Images,
@@ -17,6 +18,8 @@ export const sim = {
   menu: 'mode' as MenuStep | '',
   departure: groundStarts[0],
   airStart: airborne[0],
+  route: routes[0],
+  normalFlight: undefined as NormalFlight | undefined,
   ready: false,
   running: false,
   panels: [] as Panel[],
@@ -46,14 +49,19 @@ export const sim = {
   preview(model: Model) {
     if (this.f.model !== model) this.reset(airborne[0], model)
   },
-  launch(start: FlightStart) {
+  launch(start: FlightStart | Route) {
     this.menu = ''
     this.reset(start)
   },
-  reset(start: FlightStart, model?: Model) {
-    if (!this.menu) {
+  restart() {
+    this.reset(this.normalFlight?.route ?? this.f.scenario)
+  },
+  reset(plan: FlightStart | Route, model?: Model) {
+    this.normalFlight = 'gates' in plan ? new NormalFlight(plan) : undefined
+    const start = 'gates' in plan ? plan.start : plan
+    if (!this.menu && !this.normalFlight) {
       if ('d' in start) this.departure = start
-      else this.airStart = start
+      else if (airborne.includes(start)) this.airStart = start
     }
     this.f.reset(start, model)
     this.resetId++
@@ -69,9 +77,9 @@ export const sim = {
     this.intro = false
     this.align = 0
     this.view = view
-    const showPropeller = this.menu && this.f.model === '172'
-    this.angle = showPropeller ? 2.26 : view === 'Orbit' ? 0.93 : 0
-    this.elevation = showPropeller ? 0.05 : view === 'Orbit' ? 0.132 : view === 'Cockpit' ? 0 : 0.165
+    this.angle = view === 'Orbit' ? 0.93 : 0
+    const chase = this.normalFlight && view === 'Chase' ? 0.11 : 0.165
+    this.elevation = view === 'Orbit' ? 0.132 : view === 'Cockpit' ? 0 : chase
     this.zoom = 1
     this.dirty()
   },
@@ -79,11 +87,7 @@ export const sim = {
     return !this.menu && this.running && !this.panel && this.ready
   },
   start() {
-    if (this.menu) return
-    if (this.f.limit) {
-      this.open('flights')
-      return
-    }
+    if (this.menu || this.f.limit) return
     if (this.intro) {
       this.align = 1
       this.view = 'Chase'
@@ -100,6 +104,7 @@ export const sim = {
     this.dirty()
   },
   close() {
+    if (this.panel === 'pause' && this.f.limit) return
     this.panels.pop()
     this.dirty()
   },
@@ -128,7 +133,7 @@ export const sim = {
         if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Chase' : 'Cockpit')
         break
       case 'KeyR':
-        this.reset(f.scenario)
+        this.restart()
         break
       case 'KeyP':
         this.pause()
@@ -245,7 +250,7 @@ export function keyboard() {
       if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.start()
       else if ((e.code === 'KeyK' && sim.panel === 'controls') || (e.code === 'KeyM' && sim.panel === 'map'))
         sim.close()
-      else if (e.code === 'KeyR') sim.reset(sim.f.scenario)
+      else if (e.code === 'KeyR') sim.restart()
       return
     }
     if (flightKeys.includes(e.code)) {

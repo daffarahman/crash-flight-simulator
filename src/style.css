@@ -546,21 +546,6 @@ kbd {
 .setting:hover {
   background: #ffffff14;
 }
-.option span,
-.option small {
-  color: #aabad0;
-  display: block;
-  font-size: 12px;
-}
-.option span {
-  margin-left: auto;
-}
-.option > div {
-  flex: 1;
-}
-.option small {
-  margin-top: 3px;
-}
 .setting {
   justify-content: space-between;
   font-size: 14px;
@@ -707,9 +692,6 @@ input {
     gap: 8px;
     padding: 12px 16px;
   }
-  .option span {
-    display: none;
-  }
 }
 @media (max-height: 500px) {
   .minimap span {
@@ -790,6 +772,10 @@ input {
   .pause .option {
     margin: 0;
     padding: 12px 16px;
+  }
+  .pause .option:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+    justify-content: center;
   }
 }
 @media (pointer: coarse) {

@@ -1,7 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
-import { groundStarts, positions, startsAt } from '../src/starts.ts'
+import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
+import { MenuFlight } from '../src/menuFlight.ts'
+import { routes, NormalFlight } from '../src/normalFlight.ts'
+import { sim } from '../src/sim.ts'
 import { makePlane, parseParts, splitWindshield, updateNoseDoors } from '../src/plane.ts'
 import { captainEye, flightDeck } from '../src/cockpit/section.ts'
 import { wells } from '../src/cockpit/cessna.ts'
@@ -12,9 +15,11 @@ import {
   Box3,
   DoubleSide,
   Euler,
+  Group,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  PerspectiveCamera,
   Raycaster,
   Texture,
   Vector3,
@@ -24,6 +29,39 @@ import {
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 const f = new Flight()
+for (const model of models) {
+  f.reset(airborne[0], model)
+  const origin = f.p.clone()
+  const attitude = f.q.clone()
+  const preview = new MenuFlight()
+  const plane = new Group()
+  const camera = new PerspectiveCamera(42, 16 / 9)
+  preview.update(f, plane, camera, 'mode', 0, 720)
+  const firstView = camera.position.clone().sub(plane.position)
+  for (let i = 0; i < 120; i++) preview.update(f, plane, camera, 'mode', 1 / 30, 720)
+  assert(plane.position.distanceTo(origin) > 100)
+  assert(camera.position.clone().sub(plane.position).distanceTo(firstView) > 1)
+  const frozen = camera.position.clone()
+  preview.update(f, plane, camera, 'mode', 0, 720)
+  assert(camera.position.equals(frozen))
+  assert(f.p.equals(origin) && f.q.equals(attitude) && f.elapsed === 0)
+}
+console.log('Menu camera tracks both aircraft without advancing flight physics')
+
+assert.deepEqual(airborne.map((start) => start.kind), ['cruise', 'water'])
+sim.launch(airborne[1])
+sim.f.limit = true
+sim.open('pause')
+sim.open('settings')
+sim.close()
+sim.close()
+sim.start()
+assert.equal(sim.panel, 'pause')
+sim.restart()
+assert.equal(sim.panel, undefined)
+assert(sim.f.scenario === airborne[1] && !sim.f.limit)
+console.log('Scenery boundary holds the pause until the selected scenario is reset')
+
 const boeing = parseParts(
   JSON.parse(readFileSync('public/707.json', 'utf8')),
   readFileSync('public/707.bin').buffer,
@@ -124,6 +162,80 @@ for (const start of groundStarts) {
   }
 }
 console.log('Both aircraft hold, roll and reset at all runway, taxiway and parking starts')
+for (const field of [B, J]) {
+  for (const runway of startsAt(field, 'Runway')) {
+    for (const model of models) {
+      f.reset(finalApproach(runway), model)
+      const origin = f.p.clone()
+      const d = field.along(f.p.x, f.p.z)
+      assert(runway.course === field.course ? d < 0 : d > field.length)
+      assert(Math.abs(field.across(f.p.x, f.p.z)) < 1e-6)
+      assert(Math.abs(f.hdg - runway.course) < 1e-6 && f.v.y < 0)
+      assert(f.gear === 1 && f.flaps === f.spec.maxFlaps && !f.grounded)
+      run(6)
+      assert(f.agl > 15 && !f.crashed && f.p.y < origin.y)
+      assert(f.p.distanceTo(field.at(runway.d)) < origin.distanceTo(field.at(runway.d)))
+      f.reset(f.scenario)
+      assert(f.p.equals(origin))
+    }
+  }
+}
+console.log('Free Flight final approaches start clear of terrain on all four runway headings')
+for (const route of routes) {
+  const flight = new NormalFlight(route)
+  f.reset(route.start, '172')
+  const origin = f.p.clone()
+  assert(route.start.field !== route.destination)
+  assert(Math.abs(flight.remaining(origin) - route.distance) < 2)
+  // Fly past a later gate first, then miss the active one vertically.
+  f.grounded = false
+  f.p.copy(route.gates[1].position)
+  flight.update(f)
+  f.p.copy(route.gates[0].position)
+  f.p.y += route.gates[0].radius + 1
+  flight.update(f)
+  assert.equal(flight.captured, 0)
+  let previous = origin
+  for (const [i, gate] of route.gates.entries()) {
+    assert.equal(flight.next, gate)
+    const length = previous.distanceTo(gate.position)
+    for (let d = i ? 50 : route.start.field.length; d < length; d += 50) {
+      const p = previous.clone().lerp(gate.position, d / length)
+      assert(p.y > height(p.x, p.z) + 60, 'Route must clear terrain')
+    }
+    f.p.copy(gate.position)
+    flight.update(f)
+    assert.equal(flight.captured, i + 1)
+    assert(Math.abs(flight.remaining(f.p) - gate.remaining) < 6)
+    previous = gate.position
+  }
+  assert(!flight.next && !flight.result)
+  const field = route.destination
+  assert(Math.abs(field.across(previous.x, previous.z)) < 1e-6)
+  f.grounded = true
+  f.p.copy(field.at(150, field.width))
+  f.lastTouch = f.elapsed = 1
+  flight.update(f)
+  f.elapsed += 2
+  flight.update(f)
+  assert(!flight.result)
+  f.p.copy(field.at(150))
+  f.lastTouch = f.elapsed
+  flight.update(f)
+  f.elapsed += 1
+  flight.update(f)
+  assert.equal(flight.result, 'complete')
+  assert.equal(flight.remaining(f.p), 0)
+  sim.launch(route)
+  sim.f.crashed = true
+  sim.normalFlight!.update(sim.f)
+  assert.equal(sim.normalFlight!.result, 'failed')
+  sim.action('KeyR')
+  assert(sim.normalFlight?.route === route && !sim.normalFlight.result && !sim.normalFlight.captured)
+  sim.reset(route.start)
+  assert.equal(sim.normalFlight, undefined)
+}
+console.log('Normal Flight terrain clearance, ordered gates, distance, landing, crash and restart passed')
 f.reset(groundStarts[0], '172')
 f.touch.yaw = -0.4
 run(0.3)

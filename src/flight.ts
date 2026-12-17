@@ -152,17 +152,22 @@ export class Flight {
         this.throttle = 0
         this.brake = true
         this.grounded = true
-      } else {
-        const f = scenario.field
-        const dist = f === B ? 2700 : 2350
-        this.p.copy(f.at(-dist, 0, dist * 0.0524 + 17))
-        course = f.course
+      } else if (scenario.kind === 'approach') {
+        const { field: f, runway } = scenario
+        course = runway.course
+        const reverse = course !== f.course
+        // The ridge behind Courchevel 04 blocks a conventional glide path.
+        // Start inside it, on a steeper descent to the high threshold.
+        const steep = f.alpine && reverse
+        const dist = steep ? 850 : f === B ? 2700 : 2350
+        const slope = steep ? 0.23 : 0.0524
+        this.p.copy(f.at(reverse ? f.length + dist : -dist, 0, dist * slope + 17))
         this.flaps = this.flapTarget = this.spec.maxFlaps
-        pitch = light ? 2.7 : 0.65
+        pitch = (light ? 2.7 : 0.65) - (Math.atan(slope) - Math.atan(0.0524)) / rad
         speed = light ? (f === B ? 32 : 35) : f === B ? 73 : 80
-        descent = -speed * 0.0524
+        descent = -speed * slope
         this.trim = light ? 3.45 : 1.52
-        this.throttle = light ? (f === B ? 0.255 : 0.32) : f === B ? 0.215 : 0.255
+        this.throttle = steep ? 0 : light ? (f === B ? 0.255 : 0.32) : f === B ? 0.215 : 0.255
       }
     }
     this.power = this.throttle

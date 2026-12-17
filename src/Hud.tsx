@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
 import {
   ArrowLeft,
   Camera,
-  ChevronRight,
   Keyboard,
   Maximize,
   Pause,
@@ -12,7 +11,6 @@ import {
   VolumeX,
   X,
   TriangleAlert,
-  PlaneTakeoff,
   Expand,
   SlidersHorizontal,
   Eye,
@@ -20,11 +18,9 @@ import {
   Scan,
 } from 'lucide-react'
 import { MainMenu } from './MainMenu'
-import { DeparturePicker } from './DeparturePicker'
 import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
-import { AirportChart, TaxiMap } from './AirportChart'
+import { TaxiMap } from './AirportChart'
 import { sim, type Panel } from './sim'
-import { quickStarts } from './starts'
 import { J, nearest, fields, heading, formatHeading as hdg, rad, waterAt } from './world'
 import { bounds } from './terrain'
 const round = Math.round
@@ -307,8 +303,6 @@ const bindings = [
 ] as const
 const titles = {
   controls: 'Flight controls',
-  flights: 'Choose a flight',
-  departure: 'Choose departure',
   map: 'Navigation map',
   settings: 'Settings',
   pause: 'Flight paused',
@@ -317,7 +311,8 @@ function Modal({ panel }: { panel: Panel }) {
   const f = sim.f
   const touch = useTouchMode()
   const nested = sim.panels.length > 1
-  const [departure, setDeparture] = useState(sim.departure)
+  const atLimit = panel === 'pause' && f.limit
+  const title = atLimit ? 'Edge of scenery reached' : titles[panel]
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen()
     else document.documentElement.requestFullscreen()
@@ -326,18 +321,20 @@ function Modal({ panel }: { panel: Panel }) {
     <div className="overlay" onPointerDown={() => sim.close()}>
       <div
         role="dialog"
-        aria-label={titles[panel]}
+        aria-label={title}
         className={'panel ' + panel}
         onPointerDown={(e) => e.stopPropagation()}
       >
         <header>
           <div>
-            <h2>{titles[panel]}</h2>
+            <h2>{title}</h2>
             {panel === 'pause' && <span className="pausedAircraft">{f.spec.name}</span>}
           </div>
-          <button aria-label={nested ? 'Back' : 'Close'} onClick={() => sim.close()}>
-            {nested ? <ArrowLeft /> : <X />}
-          </button>
+          {!atLimit && (
+            <button aria-label={nested ? 'Back' : 'Close'} onClick={() => sim.close()}>
+              {nested ? <ArrowLeft /> : <X />}
+            </button>
+          )}
         </header>
         {panel === 'controls' && touch && (
           <div className="touchGuide">
@@ -399,48 +396,15 @@ function Modal({ panel }: { panel: Panel }) {
             <p>In the cockpit, drag to look around and scroll to zoom. Double-click to look forward again.</p>
           </>
         )}
-        {panel === 'flights' && (
-          <>
-            {f.limit && (
-              <p className="orange">You reached the edge of the scenery. Select a flight to return.</p>
-            )}
-            <button className="option active" onClick={() => sim.open('departure')}>
-              <PlaneTakeoff /> Choose airport &amp; start <ChevronRight />
-            </button>
-            {quickStarts.map((s) => (
-              <button className="option" key={s.title} onClick={() => sim.reset(s)}>
-                <div>
-                  {s.title}
-                  <small>{'d' in s ? s.field.name + ' · Ready for takeoff' : s.description}</small>
-                </div>
-                <span>{s.field.id}</span>
-                <ChevronRight />
-              </button>
-            ))}
-            <button className="option" onClick={() => sim.mainMenu()}>
-              <House /> Main menu
-            </button>
-          </>
-        )}
-        {panel === 'departure' && (
-          <>
-            <AirportChart start={departure} choose={setDeparture} />
-            <DeparturePicker start={departure} choose={setDeparture} model={f.model} />
-            <button className="option active" onClick={() => sim.reset(departure)}>
-              <PlaneTakeoff /> Load start <ChevronRight />
-            </button>
-          </>
-        )}
         {panel === 'pause' && (
           <>
-            <button className="option active" onClick={() => sim.start()}>
-              <Play /> {sim.running ? 'Resume flight' : 'Start flight'}
-            </button>
-            <button className="option" onClick={() => sim.reset(f.scenario)}>
+            {!atLimit && (
+              <button className="option active" onClick={() => sim.start()}>
+                <Play /> Resume flight
+              </button>
+            )}
+            <button className={atLimit ? 'option active' : 'option'} onClick={() => sim.restart()}>
               <RotateCcw /> Reset flight
-            </button>
-            <button className="option" onClick={() => sim.open('flights')}>
-              <PlaneTakeoff /> Choose a flight
             </button>
             <button className="option" onClick={() => sim.open('controls')}>
               <Keyboard /> Controls

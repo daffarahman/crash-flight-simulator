@@ -167,6 +167,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       sun: { value: sunlight },
       sky: { value: sky },
       propAngle: { value: 0 },
+      previewTime: { value: -1 },
       throttle: { value: 0 },
       panel: { value: null as T.Texture | null },
       inside: { value: false },
@@ -215,6 +216,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       uniform sampler2D sky;
       uniform sampler2D panel;
       uniform bool inside;
+      uniform float previewTime;
       varying float damage,soot;
       float grain(vec3 p){
         vec3 h=fract(p*.1031);
@@ -243,8 +245,8 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         vec3 c=white;
         float metal=.085;
         #if LIGHT_PLANE
+        if(m==11 && (inside || previewTime>0.))discard;
         if(inside){
-          if(m==11)discard;
           // Project the artwork directly onto the moulded face, recessed
           // dial bottoms and raised radio stack in the supplied model.
           if(m==2 && z>-.683 && z<-.6665 && y>-.069 && y<.3761){
@@ -296,6 +298,24 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
           c=vec3(.74,.78,.83);metal=.44;
           if(inlet>.24&&inlet<3.95)c=white;
           if(m==16||m==23||m==2){c=vec3(.105,.12,.15);metal=.13;}
+          // The baked 707 has flat intake faces. Shade the swept blades
+          // and spinner on those faces, leaving the nacelle stationary.
+          if(previewTime>=0. && inlet<.48 && (m==16 || m==23)){
+            vec2 hub=x<11. ? vec2(8.572,-1.719) : vec2(14.577,-1.169);
+            vec2 v=p.xy-vec2(sign(p.x)*hub.x,hub.y);
+            float r=length(v);
+            float a=atan(v.y,v.x);
+            float phase=previewTime*(x<11.?21.:23.)+sign(p.x)*hub.x*.2;
+            if(m==16){
+              float blades=.5+.5*cos(24.*(a+r*.83)-phase);
+              float gleam=.5+.5*cos(3.*a-phase);
+              c*=.65+1.15*blades+.75*gleam;
+              metal=.27;
+            }else{
+              float mark=abs(sin(a-phase+r*14.));
+              c+=.48*(1.-smoothstep(.08,.31,mark));
+            }
+          }
         }
         if(y< -2.23&&x<4.4){
           c=vec3(.48,.51,.55);
@@ -413,12 +433,13 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
     })
     return { pivot, tyres, joint }
   })
-  function update(f: Flight, inside = false) {
+  function update(f: Flight, inside = false, previewTime = -1) {
     group.position.copy(f.p)
     group.quaternion.copy(f.q)
     const u = mat.uniforms
     u.inside.value = inside
     u.throttle.value = f.throttle
+    u.previewTime.value = previewTime
     u.propAngle.value = f.propAngle
     u.flap.value = f.flaps / (light ? 49 : 65)
     u.ailerons.value = f.rollInput

@@ -9,6 +9,8 @@ import { airports } from './airport'
 import { particles } from './effects'
 import { sunFlare, vignette } from './lens'
 import { water } from './water'
+import { guidance } from './guidance'
+import { MenuFlight, propellerBlur } from './menuFlight'
 import { stepTime } from './flight'
 import { height, rad, clamp, smooth } from './world'
 
@@ -21,6 +23,7 @@ function build() {
       '172': makePlane(sim.geos['172'], sim.images.sky, '172'),
     },
     lakes = water(sim.images.sky),
+    markers = guidance(),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
     shade = vignette(),
@@ -47,6 +50,7 @@ function build() {
     flare,
     terrain.group,
     lakes.group,
+    markers.group,
     forest,
     planes['707'].group,
     planes['172'].group,
@@ -56,6 +60,10 @@ function build() {
     sun.target,
   )
   const cabin = cockpit(planes, sim.geos['707'].hull0)
+  const preview = new MenuFlight()
+  const propeller = propellerBlur()
+  planes['172'].group.add(propeller)
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
   let accumulator = 0,
@@ -78,21 +86,28 @@ function build() {
       accumulator += Math.min(0.16, delta)
       while (accumulator >= stepTime) {
         f.step(stepTime, fields.traffic)
+        sim.normalFlight?.update(f)
         accumulator -= stepTime
         if (f.limit) {
-          sim.running = false
-          sim.open('flights')
+          sim.open('pause')
           break
         }
       }
     }
     if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
-    planes[f.model].update(f, sim.view === 'Cockpit')
+    const plane = planes[f.model]
+    const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
+    const previewTime = sim.menu ? preview.time + previewDelta : -1
+    plane.update(f, sim.view === 'Cockpit', previewTime)
+    propeller.visible = previewTime > 0 && f.model === '172'
+    if (propeller.visible) propeller.rotation.z = previewTime * 18
     fields.update()
     forest.visible = sim.quality >= 1
     sun.castShadow = f.agl < 95
-    terrain.update(f.p)
-    if (sim.view === 'Cockpit') {
+    if (sim.menu) {
+      camera.layers.enable(aircraftLayer)
+      preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight)
+    } else if (sim.view === 'Cockpit') {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
       cabin.update(camera, f, sim.angle, sim.elevation, sim.zoom, sim.shake)
@@ -100,12 +115,14 @@ function build() {
       camera.layers.enable(aircraftLayer)
       exterior(camera, scale, delta)
     }
+    terrain.update(plane.group.position)
+    markers.update(sim.normalFlight, f.p, camera)
     lakes.update(f, camera, sim.quality)
     fx.update(camera)
     sky.position.copy(camera.position)
     flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
-    sun.position.copy(f.p).addScaledVector(sunlight, 160)
-    sun.target.position.copy(f.p)
+    sun.position.copy(plane.group.position).addScaledVector(sunlight, 160)
+    sun.target.position.copy(plane.group.position)
     lastTime += delta
     if (first) {
       first = false
@@ -133,19 +150,12 @@ function build() {
     const taxi = sim.view === 'Chase' && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
     const lift = taxi ? (1 - smooth(8, 28, f.ias)) * (1 - smooth(6, 16, f.agl)) : 0
     const high = sim.elevation + spread * 0.21 + 0.17 * lift
-    const portrait = camera.aspect <= 1.08
-    const previewCessna = sim.menu && f.model === '172'
-    const planning = sim.menu === 'free'
-    const compact = camera.aspect > 1.08 && window.innerHeight < 500
-    const menuZoom = (previewCessna ? 0.98 : 1) * (planning ? (compact ? 1.45 : 1.15) : 1)
     const distance =
       scale *
       (sim.view === 'Chase' ? 68 - sim.align * 7 : 61) *
       sim.zoom *
       (1 + spread * 0.38 + 0.12 * lift) *
-      (sim.menu
-        ? menuZoom * Math.max(0.81, (portrait ? 1.15 : 1.66) / camera.aspect)
-        : Math.max(1, 1.64 / camera.aspect))
+      Math.max(1, 1.64 / camera.aspect)
     const offset = new T.Vector3(
       Math.sin(yaw) * Math.cos(high),
       Math.sin(high),
@@ -153,7 +163,7 @@ function build() {
     ).multiplyScalar(distance)
     const target = f.p.clone()
     target.y += scale * (1.05 + (f.crashed ? 1.25 : 0))
-    if (!previewCessna && (sim.view === 'Orbit' || sim.align > 0)) {
+    if (sim.view === 'Orbit' || sim.align > 0) {
       target.x -= Math.cos(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
       target.z += Math.sin(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
     }
@@ -183,15 +193,7 @@ function build() {
         : sim.view === 'Wing'
           ? 64
           : 42
-    // Shift the optical centre so the aircraft stays clear of the menu
-    // without rotating or distorting the horizon.
     camera.clearViewOffset()
-    if (sim.menu) {
-      const width = camera.aspect * 1000
-      const center = (portrait ? 0 : sim.menu === 'mode' ? 0.178 : 0.21) + (previewCessna ? 0.066 : 0)
-      const top = portrait ? (planning ? 300 : 225) : planning ? (compact ? 215 : 120) : 0
-      camera.setViewOffset(width, 1000, -width * center, top, width, 1000)
-    }
     camera.updateProjectionMatrix()
     if (sim.shake && f.impact > 1)
       target.addScaledVector(
@@ -203,25 +205,33 @@ function build() {
     if (sim.view === 'Wing') camera.rotateZ(-f.bank * rad)
   }
   function dispose() {
+    propeller.geometry.dispose()
+    propeller.material.dispose()
     cabin.dispose()
+    markers.dispose()
     lakes.dispose()
     shade.geometry.dispose()
     shade.material.dispose()
     flare.dispose()
     if (!Array.isArray(flare.material)) flare.material.dispose()
   }
-  return { scene, tick, dispose, cabin }
+  return { scene, tick, dispose, cabin, reducedMotion }
 }
 function Scene() {
-  const { scene, tick, dispose, cabin } = useMemo(build, [])
+  const { scene, tick, dispose, cabin, reducedMotion } = useMemo(build, [])
   const { gl, setDpr, invalidate } = useThree()
   const resolution = useMemo(() => ({ value: 1 }), [])
   useEffect(() => {
     sim.redraw = invalidate
     mouse(gl.domElement)
     invalidate()
-    return dispose
-  }, [gl, invalidate, dispose])
+    const refresh = () => invalidate()
+    reducedMotion.addEventListener('change', refresh)
+    return () => {
+      reducedMotion.removeEventListener('change', refresh)
+      dispose()
+    }
+  }, [gl, invalidate, dispose, reducedMotion])
   useFrame(({ camera, scene: world }, dt) => {
     if (resolution.value !== sim.quality) {
       resolution.value = sim.quality
@@ -230,7 +240,7 @@ function Scene() {
     tick(camera as T.PerspectiveCamera, Math.min(dt, 0.16))
     gl.render(world, camera)
     if (sim.view === 'Cockpit') cabin.render(gl, world)
-    if (sim.flying) invalidate()
+    if (sim.flying || (sim.menu && !sim.panel && !reducedMotion.matches)) invalidate()
   }, 1)
   return <primitive object={scene} />
 }

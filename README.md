@@ -8,9 +8,11 @@ Fly a Boeing 707 or a Cessna 172 over the French Alps. Both aircraft use plain w
 
 From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The app loads around 51 MB of local scenery and model data. It needs a browser with WebGL 2 and works best with hardware acceleration. Settings includes a Performance mode that reduces resolution and hides instanced trees.
 
-The simulator opens on the main menu. Choose **Free Flight** for an airport start or **Scenarios** for an airborne start. Select your aircraft and press **Start flight** once. The simulation begins immediately.
+The simulator opens on the main menu. Choose **Free Flight** for a takeoff or final approach, **Normal Flight** for a guided trip between airports, or **Scenarios** for a preset airborne start. Select your aircraft and press **Start flight** once. The simulation begins immediately.
 
-Click the pause button in the upper left or press **P** during flight. From the pause menu you can resume, reset, choose a flight, view controls, adjust settings or return to the main menu. Back and **Esc** return to the previous menu.
+The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
+
+Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
 The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing and Flyby. Outside the aircraft, drag the scene to orbit manually and scroll to zoom. Audio is muted initially. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
 
@@ -26,7 +28,22 @@ The blue-and-brown attitude indicator shows pitch and bank. Look to its left for
 
 The Cessna retains its original cockpit and fixed gear. Its black throttle knob moves as you adjust power. The 707 has four throttle levers and a landing gear handle. Its three green lights indicate which wheels are down and intact. Engine readings are estimates based on power and engine health. The bearing pointer and the 707's distance readout track the nearest simulator airport.
 
-## Airport starts
+## Normal Flight
+
+Choose either endpoint to set the direction. The planner shows the route and selects the runways for you. The Cessna 172 is selected by default because Courchevel's runway is short.
+
+| Departure | Destination |
+| --- | --- |
+| Courchevel 04 | Chambéry 36 |
+| Chambéry 18 | Courchevel 22 |
+
+Fly through the bright green square brackets. The number beside them shows the kilometres left along the route to the destination runway. Fainter brackets show the next turn. If you miss a marker, look around and circle back. After the last marker, finish the approach and land. **R** restarts the route.
+
+## Free Flight
+
+**Final Approach** starts you in the air with full flaps and the gear down. Pick an airport and either runway direction. The ridge behind Courchevel 04 requires a short, steep descent. Try Chambéry first for a gentler approach.
+
+**Takeoff** offers runway, taxiway and parking starts.
 
 | Airport | Runway ends | Taxiways | Parking |
 | --- | --- | --- | --- |
@@ -39,25 +56,20 @@ Runway starts have takeoff flaps set. Taxiway and parking starts have flaps retr
 
 For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Cessna on 04. The uphill 22 start and the 707 at Courchevel are available for experiments.
 
-To move during a flight, open the pause menu and select **Choose a flight** → **Choose airport & start**. Select a new position and press **Load start**. The simulation starts immediately with the parking brake set. **R** returns to your exact start.
+## Scenarios
 
-## Quick starts
-
-Open the pause menu and select **Choose a flight** to load any of these starts.
+Choose **Scenarios** from the main menu for any of these airborne starts.
 
 | Flight | Starting position |
 | --- | --- |
 | Alpine flight | Airborne near Courchevel, in a gentle right turn |
-| Runway 36 | Chambéry runway 36, stopped with takeoff flaps |
-| Final approach | Chambéry runway 18, trimmed on final with gear down and full flaps |
-| Mountain approach | Courchevel runway 22, approaching the uphill strip |
 | Water landing | Lac du Bourget, set up for a water landing |
 
-Choosing a flight or pressing **R** keeps your aircraft and starts the simulation immediately. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the 707 only.
+Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the 707 only.
 
-**Try a takeoff** from **Runway 36**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in the 707, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In the 707, press G after liftoff. Retract the flaps in steps with V as speed builds.
+**Try a takeoff** from **Free Flight → Takeoff → Chambéry → Runway 36**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in the 707, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In the 707, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
-**Try a landing in the 707** with **Final approach**. Let the airplane follow its initial trim down toward the runway. The radio altitude (RA) readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
+**Try a landing in the 707** with **Free Flight → Final Approach → Chambéry → Runway 18**. Let the airplane follow its initial trim down toward the runway. The radio altitude (RA) readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
 Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Cessna’s fixed gear can catch on the water and collapse. In the 707, reset with R and try lowering the gear or banking before contact to see how the loads change.
 
@@ -102,7 +114,7 @@ The compass shows aircraft heading, including in orbit view. The side scales sho
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
 - `src/airport.ts` parks Cessnas at Courchevel and both aircraft types at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
 - `src/plane.ts` blends the skin across intact seams, dents it at impact points and leaves torn sections open. It also animates the gear, propeller and control surfaces. Each damaged aircraft has its own deformation and scorch marks. `src/effects.ts` handles smoke, ignition, sparks, dust, spray, tyre puffs and Web Audio. Particle scatter is cosmetic.
-- `src/world.ts` and `src/terrain.ts` use a common elevation grid with local runway grading. The regional patch covers roughly 110 × 82 km, with higher-resolution aerial photos around the airports. Near the boundary the simulator pauses and offers new starts. Aprons, buildings, runway profiles and markings are simplified. Buildings use approximate collision boxes and aircraft use contact spheres per section. Weather is static.
+- `src/world.ts` and `src/terrain.ts` use a common elevation grid with local runway grading. The regional patch covers roughly 110 × 82 km, with higher-resolution aerial photos around the airports. Near the boundary the simulator pauses so you can reset the current flight or return to the main menu. Aprons, buildings, runway profiles and markings are simplified. Buildings use approximate collision boxes and aircraft use contact spheres per section. Weather is static.
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
@@ -120,7 +132,7 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 ## Tests and assets
 
-- `npm test` covers ground starts and resets for both aircraft at all 12 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It also repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `npm test` covers both Normal Flight routes, all four Free Flight approach directions, ground starts and resets for both aircraft at all 12 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It also repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:browser` drives local Chrome with Playwright while the dev server is running. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server, including a production preview.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate both aircraft from `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
