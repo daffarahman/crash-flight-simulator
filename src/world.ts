@@ -1,4 +1,5 @@
 import { Vector3 as V } from 'three'
+import basins from './lakes.json'
 export const rad = Math.PI / 180,
   tile = 6855
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
@@ -66,11 +67,74 @@ export const B = new Field(
 )
 export const fields = [J, B]
 export const nearest = (x: number, z: number) => (Math.hypot(x, z) < Math.hypot(x - B.x, z - B.z) ? J : B)
+
+// The renderer and collision queries bilinearly sample the same cell centres.
+// Index by terrain tile so the common dry height query needn't scan all lakes.
+const cell = tile / 256
+export const lakes = basins.map(([x0, z0, x1, z1, level]) => ({
+  // One dry cell around each patch for filtering at its outer edge.
+  x: (x0 - 1) * cell - 12.5 * tile,
+  z: (z0 - 1) * cell - 8 * tile,
+  width: (x1 - x0 + 2) * cell,
+  depth: (z1 - z0 + 2) * cell,
+  level,
+  cols: x1 - x0 + 2,
+  rows: z1 - z0 + 2,
+  mask: new Uint8Array((x1 - x0 + 2) * (z1 - z0 + 2)),
+}))
+type Lake = (typeof lakes)[number]
+const byTile: Lake[][] = Array.from({ length: 16 * 12 }, () => [])
+for (const [i, [x0, z0, x1, z1]] of basins.entries())
+  for (let z = z0 >> 8; z <= (z1 - 1) >> 8; z++)
+    for (let x = x0 >> 8; x <= (x1 - 1) >> 8; x++) byTile[z * 16 + x].push(lakes[i])
+
+export function waterAt(x: number, z: number) {
+  const local = byTile[Math.floor(z / tile + 8) * 16 + Math.floor(x / tile + 12.5)]
+  if (!local?.length) return
+  for (const lake of local) {
+    const u = (x - lake.x) / cell - 0.5,
+      v = (z - lake.z) / cell - 0.5
+    const { cols, rows, mask } = lake
+    if (u < 0 || v < 0 || u >= cols - 1 || v >= rows - 1) continue
+    const i = Math.floor(v) * cols + Math.floor(u),
+      a = u % 1,
+      b = v % 1
+    const wet =
+      (mask[i] * (1 - a) + mask[i + 1] * a) * (1 - b) +
+      (mask[i + cols] * (1 - a) + mask[i + cols + 1] * a) * b
+    if (wet >= 127.5) return lake
+  }
+}
+
+// Travelling deep-water waves. The mesh uses these same wave vectors,
+// amplitudes (m) and angular frequencies (rad/s) at simulation time.
+export const waves = [
+  [0.21, -0.32, 0.095],
+  [-0.57, 0.14, 0.052],
+  [0.48, 0.89, 0.032],
+  [1.35, -0.66, 0.015],
+].map(([kx, kz, amplitude]) => ({ kx, kz, amplitude, omega: Math.sqrt(9.81 * Math.hypot(kx, kz)) }))
+export function waveHeight(x: number, z: number, time: number, motion?: V) {
+  let h = 0
+  if (motion) motion.setScalar(0)
+  for (const w of waves) {
+    const phase = w.kx * x + w.kz * z - w.omega * time
+    h += w.amplitude * Math.sin(phase)
+    if (motion) motion.y -= w.omega * w.amplitude * Math.cos(phase)
+  }
+  return h
+}
+
 let data: Int16Array
 export function loadDEM(buffer: ArrayBufferLike) {
   data = new Int16Array(buffer)
 }
-export function height(x: number, z: number) {
+export function height(x: number, z: number, time?: number) {
+  const lake = waterAt(x, z)
+  if (lake) return lake.level + (time === undefined ? 0 : waveHeight(x, z, time))
+  return terrainHeight(x, z)
+}
+export function terrainHeight(x: number, z: number) {
   const u = clamp((x / tile + 12.5) * 256 - 0.5, 0, 4094.999),
     v = clamp((z / tile + 8) * 256 - 0.5, 0, 3070.999)
   const i = (u | 0) + (v | 0) * 4096,
@@ -96,6 +160,14 @@ export function boundary(x: number, z: number) {
 let land: Uint8Array
 export function loadLand(buffer: ArrayBufferLike) {
   land = new Uint8Array(buffer)
+  for (const [i, [x0, z0, x1, z1]] of basins.entries()) {
+    const { mask, cols } = lakes[i]
+    for (let z = z0; z < z1; z++)
+      for (let x = x0; x < x1; x++) mask[(z - z0 + 1) * cols + x - x0 + 1] = landCode(x, z) === 3 ? 255 : 0
+  }
+}
+function landCode(ix: number, iz: number) {
+  return (land[iz * 1024 + (ix >> 2)] >> ((ix & 3) * 2)) & 3
 }
 export type Surface = 'pavement' | 'grass' | 'rock' | 'woodland' | 'water' | 'structure'
 export function surfaceAt(x: number, z: number, normalY = 1): Surface {
@@ -117,8 +189,8 @@ export function surfaceAt(x: number, z: number, normalY = 1): Surface {
   }
   const ix = clamp(Math.floor((x / tile + 12.5) * 256), 0, 4095)
   const iz = clamp(Math.floor((z / tile + 8) * 256), 0, 3071)
-  const code = (land[iz * 1024 + (ix >> 2)] >> ((ix & 3) * 2)) & 3
-  if (code === 3) return 'water'
+  const code = landCode(ix, iz)
+  if (waterAt(x, z)) return 'water'
   if (code === 1 || normalY < 0.765) return 'rock'
   return code === 2 ? 'woodland' : 'grass'
 }

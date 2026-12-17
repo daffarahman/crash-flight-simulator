@@ -2,7 +2,19 @@ import { Airframe } from './crash.ts'
 import { engines } from './structure.ts'
 export { obstacles } from './structure.ts'
 import { Quaternion, Vector3 as V, Euler } from 'three'
-import { B, J, clamp, rad, heading, height, groundNormal, surfaceAt, boundary, smooth } from './world.ts'
+import {
+  B,
+  J,
+  clamp,
+  rad,
+  heading,
+  height,
+  groundNormal,
+  surfaceAt,
+  boundary,
+  smooth,
+  waterAt,
+} from './world.ts'
 
 const gravity = 9.81,
   mass = 85000,
@@ -14,6 +26,7 @@ export const scenarios = [
   { title: 'Runway 36', description: 'Chambéry · Ready for takeoff', code: 'LFLB' },
   { title: 'Final approach', description: 'Chambéry · Runway 18', code: 'LFLB' },
   { title: 'Mountain approach', description: 'Courchevel · Short, steep runway 22', code: 'LFLJ' },
+  { title: 'Water landing', description: 'Lac du Bourget · Gear up', code: 'LFLB' },
 ]
 const wheels = [new V(0, -3.768, -15.82), new V(-3.43, -3.768, 1.65), new V(3.43, -3.768, 1.65)]
 export type Effect = {
@@ -92,6 +105,16 @@ export class Flight {
       speed = 118
       this.trim = 1.42
       this.throttle = 0.285
+    } else if (scenario === 4) {
+      this.p.copy(B.at(-7500))
+      this.p.y = height(this.p.x, this.p.z) + 21
+      course = B.course
+      pitch = 3.2
+      speed = 69
+      descent = -2
+      this.flaps = this.flapTarget = 40
+      this.trim = 2.65
+      this.throttle = 0.27
     } else {
       this.gear = this.gearTarget = 1
       if (scenario === 1) {
@@ -124,7 +147,7 @@ export class Flight {
     this.hdg = heading(-e.y)
     this.pitch = e.x / rad
     this.bank = -e.z / rad
-    this.agl = this.p.y - height(this.p.x, this.p.z)
+    this.agl = this.p.y - height(this.p.x, this.p.z, this.elapsed)
     this.ias = this.v.length() * Math.exp(-this.p.y / 19500) * 1.94384
     this.limit = boundary(this.p.x, this.p.z) < 1000
   }
@@ -272,7 +295,6 @@ export class Flight {
         mount = i ? this.frame.rig.wings[i - 1][0] : this.frame.rig.hull[1],
         offset = wp.clone().sub(mount.center),
         pos = this.frame.active ? mount.point(offset) : this.at(wp)
-      const depth = height(pos.x, pos.z) - pos.y
       wheel.stroke = 0
       wheel.angle += wheel.spin * dt
       wheel.spin *= 1 - 0.055 * dt
@@ -280,18 +302,31 @@ export class Flight {
         wheel.fold = Math.min(1, wheel.fold + dt * 6)
         continue
       }
-      if (this.gear < 0.99 || depth <= 0 || !mount.attached) continue
+      if (this.gear < 0.99 || !mount.attached) continue
+      const depth = height(pos.x, pos.z, this.elapsed) - pos.y
+      if (depth <= 0) continue
+      if (waterAt(pos.x, pos.z)) {
+        // A tyre entering water scoops it up. Transfer drag through the strut
+        // until it folds, without engaging brakes or weight-on-wheels.
+        this.frame.engage(this)
+        const arm = pos.clone().sub(mount.p)
+        const v = mount.velocity(arm, new V())
+        const drag = 500 * (i ? 1.15 : 0.46) * clamp(depth / 0.9) * v.lengthSq()
+        mount.impulse(arm, v.normalize().multiplyScalar(-drag * dt))
+        if (drag > (i ? 520000 : 190000)) {
+          wheel.busted = true
+          this.integrity = Math.max(0, this.integrity - 0.08)
+          this.fx(pos, 'spray', 1, this.v.clone().multiplyScalar(0.22))
+          this.message('Gear collapse')
+        }
+        continue
+      }
       const normal = groundNormal(pos.x, pos.z),
         surface = surfaceAt(pos.x, pos.z, normal.y),
         vel = this.frame.active ? mount.velocity(pos.clone().sub(mount.p), new V()) : velocityAt(wp),
         sink = -normal.dot(vel)
       const load = clamp(depth * (i ? 2.05e6 : 6e5) + sink * (i ? 265000 : 92000), 0, i ? 2.2e6 : 8e5)
-      if (
-        depth > 0.71 ||
-        sink > (i ? 6.6 : 5.2) ||
-        surface === 'water' ||
-        (speed > 30 && surface === 'woodland')
-      ) {
+      if (depth > 0.71 || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
         this.frame.engage(this)
         wheel.busted = true
         wheel.skew = clamp(
@@ -304,7 +339,7 @@ export class Flight {
           .multiplyScalar(Math.min(load * dt, (i ? 450 : 160) * Math.max(sink, 0)))
         mount.impulse(pos.clone().sub(mount.p), transmitted)
         this.integrity = Math.max(0, this.integrity - 0.11)
-        this.fx(pos, surface === 'water' ? 'spray' : surface === 'pavement' ? 'sparks' : 'dust')
+        this.fx(pos, surface === 'pavement' ? 'sparks' : 'dust')
         this.message('Gear collapse')
         continue
       }

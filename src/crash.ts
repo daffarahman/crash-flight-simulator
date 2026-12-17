@@ -1,5 +1,14 @@
 import { Vector3 as V, Quaternion } from 'three'
-import { groundNormal, height, surfaceAt, clamp, type Surface } from './world.ts'
+import {
+  groundNormal,
+  height,
+  terrainHeight,
+  surfaceAt,
+  clamp,
+  waterAt,
+  waveHeight,
+  type Surface,
+} from './world.ts'
 import { buildStructure, obstacles, Section, spanWeights, type Link } from './structure.ts'
 import type { Flight } from './flight.ts'
 
@@ -7,15 +16,25 @@ const gravity = new V(0, -9.81, 0)
 const temp = new V(),
   rel = new V(),
   dv = new V(),
+  waterMotion = new V(),
   spin = new V(),
   rot = new Quaternion()
-const materials: Record<Surface, { friction: number; give: number; bite: number }> = {
+type Solid = Exclude<Surface, 'water'>
+const materials: Record<Solid, { friction: number; give: number; bite: number }> = {
   pavement: { friction: 0.32, give: 0, bite: 0 },
   grass: { friction: 0.54, give: 0.21, bite: 0.36 },
   woodland: { friction: 0.69, give: 0.29, bite: 0.74 },
   rock: { friction: 0.59, give: 0, bite: 0.14 },
   structure: { friction: 0.42, give: 0, bite: 0 },
-  water: { friction: 0.085, give: 1.18, bite: 0.16 },
+}
+
+// Approximate full displaced water mass / section mass, drag per metre
+// and planing lift per metre. Dense detached engines flood and sink.
+const hydro = {
+  hull: { displacement: 6.4, drag: 0.018, lift: 0.027 },
+  wing: { displacement: 2.1, drag: 0.055, lift: 0.049 },
+  tail: { displacement: 1.6, drag: 0.08, lift: 0.04 },
+  engine: { displacement: 0.34, drag: 0.19, lift: 0.012 },
 }
 
 function inverseAlong(s: Section, r: V, n: V) {
@@ -38,7 +57,7 @@ class Contact {
     public arm: V,
     public n: V,
     public depth: number,
-    public material: Surface,
+    public material: Solid,
     dt: number,
     public b?: Section,
     public otherArm?: V,
@@ -50,14 +69,8 @@ class Contact {
     const { friction, give, bite } = materials[material]
     const plow = give === 0 ? 1 : clamp(depth / give)
     this.cap =
-      give === 0
-        ? Infinity
-        : this.mass *
-          dt *
-          (12 + plow * plow * (material === 'water' ? 155 : 670) + Math.max(depth - give, 0) * 2600)
+      give === 0 ? Infinity : this.mass * dt * (12 + plow * plow * 670 + Math.max(depth - give, 0) * 2600)
     this.mu = friction + bite * plow * clamp(this.speed / 16)
-    // Fluid resistance rises with immersed area and the square of airframe speed.
-    if (material === 'water') this.mu += clamp(this.speed ** 2 * 0.0011 * plow, 0, 2.4)
     this.correction = clamp(depth - give - 0.008, 0, 0.65)
   }
   relative() {
@@ -97,6 +110,8 @@ export class Airframe {
   private solidHits = new Map<Section, Contact>()
   private intact: Link[] = []
   private waterTime = -10
+  private wet = false
+  ditchTime = -10
   private sleepTime = 0
   resting = false
   surfaces = new Set<Surface>()
@@ -130,12 +145,64 @@ export class Airframe {
     if (this.active) return true
     if (f.agl > 92) return false
     this.align(f)
-    this.collect(1 / 120)
-    if (this.contacts.length === 0) return false
+    this.collect(f, 0)
+    if (!this.wet && this.contacts.length === 0) return false
     this.active = true
     return true
   }
-  private collect(dt: number) {
+  private immerse(f: Flight, s: Section, arm: V, r: number, depth: number, rise: number, dt: number) {
+    const { displacement, drag, lift } = hydro[s.kind]
+    const wet = clamp(depth / (2 * r))
+    const count = s.probes.length
+    // Apply forces at the immersed part of each probe, including the local
+    // rotational velocity. This lets one nacelle catch before the other.
+    arm.y -= r * (1 - wet)
+    const v = s.velocity(arm, rel)
+    const speed = Math.hypot(v.x, v.z)
+    const sink = rise * (1 - wet) - v.y
+    const buoyancy = 9.81 * displacement * wet * Math.sqrt(wet) * (1.5 - 0.5 * wet)
+    const planing = lift * speed ** 2 * wet * (1 - wet)
+    const slam = Math.sqrt(wet) * sink * (3.7 + 1.35 * Math.abs(sink))
+    const resistance = wet * speed * (drag + 0.015 * s.damage)
+    const scale = (s.mass * dt) / count
+    dv.set(-v.x * resistance, buoyancy + planing + slam, -v.z * resistance)
+    s.impulse(arm, dv.multiplyScalar(scale))
+    s.contactTick = this.stepNo
+    s.burn = 0
+    if (s.attached) this.waterTime = f.elapsed
+    if (this.firstImpact < 0) this.firstImpact = f.elapsed
+    this.surfaces.add('water')
+    if (s.kind === 'engine') {
+      const i = this.rig.nacelles.indexOf(s)
+      f.health[i] = clamp(f.health[i] - (dt * wet * 22) / count)
+    }
+    if (s.attached && s.kind === 'hull') {
+      if (this.ditchTime < 0) {
+        this.ditchTime = f.elapsed
+        f.message('Water contact  ·  ' + Math.round(Math.max(0, sink) * 196.85) + ' ft/min', 5)
+      }
+      f.throttle = 0
+      f.reverse = false
+      f.impact = Math.max(f.impact, clamp((planing + slam) * 0.06, 0, 12))
+    }
+    if (sink > 6 && slam > 45) {
+      const crush = clamp(((slam - 45) * dt * 0.09) / count)
+      s.damage = clamp(s.damage + crush)
+      s.indent(arm, temp.set(0, 1, 0), crush)
+      if (s.attached && s.kind === 'hull' && s.damage > 0.36) f.crashed = true
+    }
+    if (depth < 2 * r && speed + sink > 3 && this.stepNo - s.sprayTick >= clamp(700 / speed, 10, 65)) {
+      s.sprayTick = this.stepNo
+      const p = s.p.clone().add(arm)
+      p.y += depth - r * wet
+      const strength = clamp((speed * 0.017 + Math.max(0, sink) * 0.08) * Math.sqrt(wet * 3), 0.14, 1.6)
+      const side = Math.sign(s.center.x) || ((s.index + Math.floor(this.stepNo / 10)) % 2 ? -1 : 1)
+      const jet = new V(v.x * 0.29 - v.z * side * 0.28, strength * 1.8, v.z * 0.29 + v.x * side * 0.28)
+      f.fx(p, 'spray', strength, jet)
+    }
+  }
+  private collect(f: Flight, dt: number) {
+    this.wet = false
     this.contacts.length = 0
     this.nearby.length = 0
     const core = this.rig.core
@@ -147,13 +214,24 @@ export class Airframe {
         const r = probe.r,
           arm = probe.offset.clone().applyQuaternion(s.q)
         const p = arm.clone().add(s.p)
-        let depth = height(p.x, p.z) + r - p.y
+        const lake = waterAt(p.x, p.z)
+        let depth = -Infinity
         let n: V | undefined,
           mat: Surface = 'pavement'
-        if (depth > -0.01) {
-          n = groundNormal(p.x, p.z)
-          depth = (depth - r) * n.y + r
-          mat = surfaceAt(p.x, p.z, n.y)
+        if (lake) {
+          const immersion = lake.level + r - p.y + waveHeight(p.x, p.z, f.elapsed, waterMotion)
+          if (immersion > 0) {
+            this.wet = true
+            if (dt) this.immerse(f, s, arm, r, immersion, waterMotion.y, dt)
+            arm.subVectors(p, s.p)
+          }
+        } else {
+          depth = terrainHeight(p.x, p.z) + r - p.y
+          if (depth > -0.01) {
+            n = groundNormal(p.x, p.z)
+            depth = (depth - r) * n.y + r
+            mat = surfaceAt(p.x, p.z, n.y)
+          }
         }
         for (const box of this.nearby) {
           if (
@@ -182,7 +260,7 @@ export class Airframe {
             mat = 'structure'
           }
         }
-        if (!n || depth < 0) continue
+        if (!n || depth < 0 || mat === 'water') continue
         arm.addScaledVector(n, -r)
         this.contacts.push(new Contact(s, arm, n, depth, mat, dt))
       }
@@ -241,27 +319,19 @@ export class Airframe {
       }
       if (a.attached && a.kind === 'hull' && (dv > 5 || a.damage > 0.44)) f.crashed = true
     }
+    if (this.wet && waterAt(pos.x, pos.z) && pos.y <= height(pos.x, pos.z, f.elapsed)) return
     const combustible = a.kind === 'engine' || (a.kind === 'wing' && a.mass > 1100)
-    if (
-      material !== 'water' &&
-      combustible &&
-      !a.scorched &&
-      (work > 96000 || (a.damage > 0.27 && abrasion > 36000))
-    ) {
+    if (combustible && !a.scorched && (work > 96000 || (a.damage > 0.27 && abrasion > 36000))) {
       a.burn = 1
       a.scorched = true
       f.fx(pos, 'burst', clamp(0.35 + work / 710000, 0.38, 1.22), a.v.clone().multiplyScalar(0.29))
-    }
-    if (material === 'water') {
-      a.burn = 0
-      if (a.attached) this.waterTime = f.elapsed
     }
     if (c.b || speed + Math.max(sink, 0) < 2.5) return
     const power = clamp(((dv * 3 + 0.16) * (speed + Math.max(sink, 0))) / 26, 0.24, 1.5)
     if ((this.stepNo + a.index) % 12 === 0 || dv > 2) {
       f.fx(
         pos,
-        material === 'water' ? 'spray' : material === 'grass' || material === 'woodland' ? 'dust' : 'sparks',
+        material === 'grass' || material === 'woodland' ? 'dust' : 'sparks',
         power,
         a.v.clone().multiplyScalar(0.28).addScaledVector(n, Math.min(7, dv)),
       )
@@ -285,7 +355,7 @@ export class Airframe {
   }
   private solve(f: Flight, dt: number) {
     const { parts, seams } = this.rig
-    this.collect(dt)
+    this.collect(f, dt)
     this.intact.length = 0
     for (const seam of seams)
       if (!seam.broken)
@@ -387,7 +457,7 @@ export class Airframe {
       f.reverse = false
       f.spoiler = true
       const still = parts.every((s) => s.v.lengthSq() < 0.0625 && s.w.lengthSq() < 0.0144)
-      this.sleepTime = still ? this.sleepTime + dt : 0
+      this.sleepTime = still && !this.wet ? this.sleepTime + dt : 0
       if (this.sleepTime > 0.4) {
         this.resting = true
         for (const s of parts) {

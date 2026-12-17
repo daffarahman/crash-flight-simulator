@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { sim, views, type Panel } from './sim'
 import { scenarios } from './flight'
-import { J, nearest, fields, heading, rad } from './world'
+import { J, nearest, fields, heading, rad, waterAt } from './world'
 import { bounds } from './terrain'
 const round = Math.round
 const hdg = (d: number) => String(round(d) % 360).padStart(3, '0')
@@ -341,7 +341,7 @@ function Modal({ panel }: { panel: Exclude<Panel, '' | 'camera'> }) {
               flaps. Ease the nose up near the runway, then press X and hold B after touchdown.
             </p>
             <p>
-              Press 1–4 to load a flight, K for controls, or Space to start. Choose Chase view for runway
+              Press 1–5 to load a flight, K for controls, or Space to start. Choose Chase view for runway
               alignment.
             </p>
           </>
@@ -528,21 +528,23 @@ export function HUD() {
     ? 'Airframe failure'
     : f.stall
       ? 'Stall'
-      : f.gear < 0.9 && f.agl < 75 && f.v.y < -1
+      : f.gear < 0.9 && f.agl < 75 && f.v.y < -1 && !waterAt(f.p.x, f.p.z)
         ? 'Gear up'
         : f.reportTime > f.elapsed
           ? f.report
-          : f.brake
-            ? 'Parking brake'
-            : f.reverse
-              ? 'Reverse thrust'
-              : f.spoiler
-                ? 'Speed brakes'
-                : f.grounded && f.ias >= 137
-                  ? 'Rotate'
-                  : f.integrity < 0.9
-                    ? 'Airframe damage'
-                    : ''
+          : f.frame.ditchTime >= 0 && f.agl < 2 && waterAt(f.p.x, f.p.z)
+            ? 'Afloat'
+            : f.brake
+              ? 'Parking brake'
+              : f.reverse
+                ? 'Reverse thrust'
+                : f.spoiler
+                  ? 'Speed brakes'
+                  : f.grounded && f.ias >= 137
+                    ? 'Rotate'
+                    : f.integrity < 0.9
+                      ? 'Airframe damage'
+                      : ''
   const open = (p: Panel) => () => sim.open(p)
   return (
     <div
@@ -554,7 +556,7 @@ export function HUD() {
       {!sim.hidden ? (
         <>
           <div className="shade" />
-          <button className="aircraft glass" onClick={open('flights')} title="Choose flight · 1–4">
+          <button className="aircraft glass" onClick={open('flights')} title="Choose flight · 1–5">
             <svg viewBox="0 0 40 40" className="aircraftIcon">
               <path
                 fill="currentColor"

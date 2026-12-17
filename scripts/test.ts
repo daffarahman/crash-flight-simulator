@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
-import { loadLand, loadDEM, B, J, height, rad } from '../src/world.ts'
+import { loadLand, loadDEM, B, J, height, rad, surfaceAt, waterAt, waveHeight, lakes } from '../src/world.ts'
 import { obstacles } from '../src/structure.ts'
 import { Euler, Vector3 } from 'three'
 
@@ -193,6 +193,52 @@ assert(
     !hillside.broken.some((id) => id.startsWith('wingL')),
 )
 console.log('Pavement, grass, water and banked hillside strikes passed')
+for (const lake of lakes) {
+  const i = lake.mask.indexOf(255)
+  assert(i >= 0)
+  const x = lake.x + (((i % lake.cols) + 0.5) * lake.width) / lake.cols
+  const z = lake.z + ((Math.floor(i / lake.cols) + 0.5) * lake.depth) / lake.rows
+  assert.equal(waterAt(x, z), lake)
+  assert.equal(height(x, z), lake.level)
+  assert.equal(surfaceAt(x, z), 'water')
+}
+assert.equal(waterAt(B.x, B.z), undefined)
+f.reset(4)
+const level = height(f.p.x, f.p.z)
+assert.equal(level, 227)
+assert.notEqual(waveHeight(f.p.x, f.p.z, 0), waveHeight(f.p.x, f.p.z, 1))
+let sprayed = false
+run(14, () => {
+  assert(!f.grounded && !f.crashed)
+  for (const e of f.effects) {
+    assert.equal(e.kind, 'spray')
+    sprayed = true
+  }
+  f.effects.length = 0
+})
+assert(sprayed && f.frame.ditchTime > 8 && f.frame.ditchTime < 12)
+assert(f.integrity > 0.95 && !f.debris.length && f.v.length() < 35 && f.v.length() > 10)
+assert(f.health.every((h) => h === 0))
+run(12, () => {
+  f.effects.length = 0
+})
+let high = -Infinity,
+  low = Infinity
+run(5, () => {
+  high = Math.max(high, f.p.y)
+  low = Math.min(low, f.p.y)
+  assert(!f.frame.resting && !f.grounded && Math.abs(f.v.y) < 0.5)
+})
+assert(high - low > 0.02 && low > level && high < level + 1.6 && f.v.length() < 4)
+f.reset(4)
+f.gear = f.gearTarget = 1
+run(9)
+assert(!f.grounded && f.wheels.some((w) => w.busted) && f.wheels.every((w) => w.stroke === 0))
+const plunge = impact({ along: -1700, pitch: -35, speed: 80, sink: 62 })
+assert(f.crashed && plunge.effects.has('spray') && !plunge.effects.has('burst'))
+assert(f.debris.some((s) => s.kind === 'engine' && s.p.y < level))
+assert.deepEqual(impact({ along: -1700, pitch: -35, speed: 80, sink: 62 }), plunge)
+console.log('Lake masks, ditching, flotation, gear drag and repeatable high-speed water impact passed')
 for (const side of [-1, 1]) {
   const clip = impact({ box: side * 19, pitch: 0, sink: 0 })
   assert.deepEqual(clip.surfaces, ['structure'])

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { B, J, height, tile, clamp } from './world'
+import { B, J, height, tile, clamp, waterAt, terrainHeight } from './world'
 
 export type Images = Record<string, T.Texture>
 export const photos: Record<string, number[]> = {
@@ -16,6 +16,19 @@ export function bounds(key: string) {
   return new T.Vector4(x * m - 2123.5 * tile, y * m - 1467 * tile, w * m, h * m)
 }
 export const sunlight = new T.Vector3(-0.48, 0.72, 0.5).normalize()
+export const skyShader = `
+  uniform sampler2D sky;
+  uniform vec3 sun;
+  vec3 skyColor(vec3 d){
+    float y=max(0.,d.y);
+    float a=atan(d.z,d.x)*.159155+.5;
+    vec3 cloud=texture2D(sky,vec2(fract(a-.027),.5+asin(clamp(1.-pow(1.-y,1.84),0.,.999))*0.31831)).rgb;
+    float haze=1.-smoothstep(.0,.42,y);
+    vec3 c=cloud * vec3(.81,1.04,1.25);
+    c=mix(c,vec3(.22,.48,.74),.22);
+    c=mix(c,vec3(.82,.89,.98),.39*haze*haze);
+    return c+vec3(1.,.86,.59)*(.48*pow(max(dot(d,sun),0.),22.)+1.2*pow(max(dot(d,sun),0.),450.));
+  }`
 export function environment(textures: Images) {
   const sky = new T.Mesh(
     new T.SphereGeometry(45500, 48, 32),
@@ -27,24 +40,14 @@ export function environment(textures: Images) {
       varying vec3 v;
       void main(){
         v=position;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
         gl_Position.z=gl_Position.w;
       }`,
       fragmentShader: `
-      uniform sampler2D sky;
-      uniform vec3 sun;
+      ${skyShader}
       varying vec3 v;
       void main(){
-        vec3 d=normalize(v);
-        float y=max(0.,d.y);
-        float a=atan(d.z,d.x)*.159155+.5;
-        vec3 cloud=texture2D(sky,vec2(fract(a-.027),.5+asin(clamp(1.-pow(1.-y,1.84),0.,.999))*0.31831)).rgb;
-        float haze=1.-smoothstep(.0,.42,y);
-        vec3 c=cloud * vec3(.81,1.04,1.25);
-        c=mix(c,vec3(.22,.48,.74),.22);
-        c=mix(c,vec3(.82,.89,.98),.39*haze*haze);
-        c+=vec3(1.,.86,.59)*(.48*pow(max(dot(d,sun),0.),22.)+1.2*pow(max(dot(d,sun),0.),450.));
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(skyColor(normalize(v)),1.);
       }`,
     }),
   )
@@ -156,7 +159,10 @@ function grid(x: number, z: number, w: number, res: number) {
         v = z + j * step,
         m = j * n + i
       pos[m * 3] = u
-      pos[m * 3 + 1] = height(u, v)
+      // Leave room below the free surface for the wave troughs. The flight
+      // model still reads the lake datum, independent of mesh resolution.
+      const lake = waterAt(u, v)
+      pos[m * 3 + 1] = lake ? lake.level - Math.min(16, step * 0.24) : terrainHeight(u, v)
       pos[m * 3 + 2] = v
       const dx = height(u - eps, v) - height(u + eps, v),
         dz = height(u, v - eps) - height(u, v + eps)
@@ -284,7 +290,7 @@ export function woods(textures: Images) {
         z = rect.y + v * rect.w,
         d = field.along(x, z),
         r = field.across(x, z)
-      if (field.weight(d, r) > 0.05 || (Math.abs(r) < 55 && d < 0)) continue
+      if (field.weight(d, r) > 0.05 || (Math.abs(r) < 55 && d < 0) || waterAt(x, z)) continue
       const h = 6 + random() * 10,
         sz = h * (0.17 + random() * 0.13)
       matrix.makeScale(sz, h, sz).setPosition(x, height(x, z) + h * 0.39, z)

@@ -6,6 +6,7 @@ import { landscape, environment, woods, sunlight } from './terrain'
 import { makePlane } from './plane'
 import { airports } from './airport'
 import { particles } from './effects'
+import { water } from './water'
 import { stepTime } from './flight'
 import { height, rad, clamp } from './world'
 
@@ -14,6 +15,7 @@ function build() {
     fx = particles()
   scene.add(fx.mesh, fx.flash)
   const plane = makePlane(sim.geos, sim.images.sky),
+    lakes = water(sim.images.sky),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
     sun = new T.DirectionalLight(0xffecd1, 2.05)
@@ -24,7 +26,7 @@ function build() {
   sun.shadow.bias = -0.00025
   sun.shadow.normalBias = 0.08
   const forest = woods(sim.images)
-  scene.add(sky, terrain.group, forest, plane.group, airports(), ambient, sun, sun.target)
+  scene.add(sky, terrain.group, lakes.group, forest, plane.group, airports(), ambient, sun, sun.target)
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
   let accumulator = 0,
@@ -112,6 +114,7 @@ function build() {
     camTarget.copy(target)
     camera.lookAt(camTarget)
     if (sim.view === 2) camera.rotateZ(-f.bank * rad)
+    lakes.update(f, camera, sim.quality)
     fx.update(camera)
     sky.position.copy(camera.position)
     sun.position.copy(f.p).addScaledVector(sunlight, 160)
@@ -127,17 +130,18 @@ function build() {
       lastTime = 0
     }
   }
-  return { scene, tick }
+  return { scene, tick, dispose: lakes.dispose }
 }
 function Scene() {
-  const { scene, tick } = useMemo(build, [])
+  const { scene, tick, dispose } = useMemo(build, [])
   const { gl, setDpr, invalidate } = useThree()
   const resolution = useMemo(() => ({ value: 1 }), [])
   useEffect(() => {
     sim.redraw = invalidate
     mouse(gl.domElement)
     invalidate()
-  }, [gl, invalidate])
+    return dispose
+  }, [gl, invalidate, dispose])
   useFrame(({ camera }, dt) => {
     if (resolution.value !== sim.quality) {
       resolution.value = sim.quality

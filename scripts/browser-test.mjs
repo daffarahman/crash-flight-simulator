@@ -62,9 +62,22 @@ try {
   await wait('.systems:has-text("DOWN")')
   await press('4')
   await wait('.aircraft:has-text("Courchevel")')
+  await click('.aircraft')
+  await wait('.flights .option:has-text("Lac du Bourget")')
+  await press('5')
+  await wait('.aircraft:has-text("Chambéry")')
+  await wait('.systems:has-text("UP")')
+  await click('.tools button:last-child')
+  await page.selectOption('select', '1')
+  await press('Escape')
+  await page.waitForFunction(() => document.querySelector('.game canvas')?.width === 1280)
+  await press('Space')
+  await wait('.primary:has-text("Pause")')
+  await press('r')
+  await wait('.primary:has-text("Fly")')
   assert.deepEqual(errors, [])
   console.log(
-    'Browser smoke test passed for all four starts, views, sound switch, resolution, keyboard controls, map, gear, throttle, pause and reset',
+    'Browser smoke test passed for all five starts, views, sound switch, resolution, keyboard controls, map, gear, throttle, pause and reset',
   )
 } finally {
   await browser.close()

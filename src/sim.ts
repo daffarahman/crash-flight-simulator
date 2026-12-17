@@ -132,6 +132,7 @@ export const sim = {
       case 'Digit2':
       case 'Digit3':
       case 'Digit4':
+      case 'Digit5':
         this.reset(+code[5] - 1)
         break
     }
@@ -199,7 +200,7 @@ export function keyboard() {
     if (e.repeat) return
     if (sim.panel && sim.panel !== 'camera') {
       if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.open('')
-      else if (sim.panel === 'flights' && /^Digit[1-4]$/.test(e.code)) sim.action(e.code)
+      else if (sim.panel === 'flights' && /^Digit[1-5]$/.test(e.code)) sim.action(e.code)
       else if ((e.code === 'KeyK' && sim.panel === 'controls') || (e.code === 'KeyM' && sim.panel === 'map'))
         sim.open('')
       else if (e.code === 'KeyR') sim.reset(sim.f.scenario)

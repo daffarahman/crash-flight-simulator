@@ -29,6 +29,7 @@ export class Section {
   scorched = false
   burn = 0
   contactTick = -1
+  sprayTick = -100
   index = 0
   age = 0
   constructor(

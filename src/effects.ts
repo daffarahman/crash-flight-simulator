@@ -31,6 +31,7 @@ export function particles() {
   }
   const center = add('center', 3),
     stats = add('stats', 4),
+    velocity = add('velocity', 3),
     roll = add('roll', 1)
   const mat = new T.ShaderMaterial({
     transparent: true,
@@ -39,6 +40,7 @@ export function particles() {
     forceSinglePass: true,
     vertexShader: `
       attribute vec3 center;
+      attribute vec3 velocity;
       attribute vec4 stats;
       attribute float roll;
       varying vec4 s;
@@ -49,7 +51,11 @@ export function particles() {
         vec2 q=position.xy*stats.y;
         if(stats.z==2.)q.x*=.12;
         vec4 p=viewMatrix*vec4(center,1.);
-        p.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
+        if(stats.z==6.){
+          vec2 v=(mat3(viewMatrix)*velocity).xy;
+          vec2 dir=v/max(.001,length(v));
+          p.xy+=dir*point.y*(stats.y+length(v)*.009)+vec2(-dir.y,dir.x)*q.x;
+        }else p.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader: `
@@ -63,6 +69,7 @@ export function particles() {
       void main(){
         float r=length(point),age=s.x;
         if(r>1.)discard;
+        if(s.z==6.){gl_FragColor=vec4(.92,.98,1.,(1.-age)*(1.-r*r));return;}
         if(s.z==2.){gl_FragColor=vec4(1.,.45+.54*(1.-r),.16,1.-age);return;}
         vec2 u=point*2.85+s.w;
         float f=noise(u)*.51+noise(u*2.2)*.31+noise(u*5.)*.18;
@@ -72,7 +79,10 @@ export function particles() {
         if(s.z==0.){c+=vec3(.76);alpha*=.24;}
         if(s.z==1.){alpha*=.58;}
         if(s.z==4.){c=vec3(.49,.36,.23)+light;alpha*=.36;}
-        if(s.z==5.){c=vec3(.67,.81,.89)+light;alpha*=.52;}
+        if(s.z==5.){
+          c=vec3(.73,.84,.89)+light;
+          alpha*=.32*smoothstep(.22,.72,f*.58+noise(u*11.)*.42);
+        }
         if(s.z==3.){
           float heat=clamp(1.68-age*2.2-f*.88-r*.4,0.,1.);
           vec3 flame=mix(vec3(.97,.23,.018),vec3(1.,.99,.61),heat*heat);
@@ -117,7 +127,10 @@ export function particles() {
     let blasts = 0
     for (const e of f.effects) {
       if (e.kind === 'dust') spawn(e, 4, 2, 5, 1.55 * e.power, 2.45)
-      if (e.kind === 'spray') spawn(e, 5, 4, 12, 1.34 * e.power, 1.9)
+      if (e.kind === 'spray') {
+        spawn(e, 5, 4, 7 * e.power, 1.14 * e.power, 1.36)
+        spawn(e, 6, 6, 10 * e.power, 0.066 * e.power, 0.98)
+      }
       if (e.kind === 'rubber') spawn(e, 0, 8, 2.7, 0.96, 2.2)
       if (e.kind === 'smoke') spawn(e, 1, 1, 4, 1.6 * e.power, 5.3)
       if (e.kind === 'sparks') spawn(e, 2, 6, 12, 0.41, 0.62)
@@ -141,7 +154,10 @@ export function particles() {
         continue
       }
       b.p.addScaledVector(b.v, dt)
-      if (b.kind === 2) {
+      if (b.kind === 6) {
+        b.v.y -= 9.81 * dt
+        b.v.multiplyScalar(Math.exp(-dt * 0.93))
+      } else if (b.kind === 2) {
         b.v.y -= 14 * dt
         const h = height(b.p.x, b.p.z)
         if (b.p.y < h) {
@@ -151,24 +167,25 @@ export function particles() {
       } else {
         b.v.multiplyScalar(Math.exp(-dt * 1.65))
         b.v.y += dt * (b.kind === 5 ? -9.8 : b.kind === 4 ? 2.3 : b.kind === 0 ? 1.3 : 8)
-        b.v.x += dt * 3
+        if (b.kind !== 5) b.v.x += dt * 3
       }
     }
     live.sort((a, b) => camera.position.distanceToSquared(b.p) - camera.position.distanceToSquared(a.p))
     live.forEach((b, i) => {
       const t = b.age / b.life
       center.setXYZ(i, b.p.x, b.p.y, b.p.z)
+      velocity.setXYZ(i, b.v.x, b.v.y, b.v.z)
       stats.setXYZW(
         i,
         t,
-        b.radius * (b.kind === 2 ? 1 : 0.47 + Math.sqrt(t) * (b.kind === 1 ? 3.3 : 1.6)),
+        b.radius * (b.kind === 2 || b.kind === 6 ? 1 : 0.47 + Math.sqrt(t) * (b.kind === 1 ? 3.3 : 1.6)),
         b.kind,
         b.seed,
       )
       roll.setX(i, b.spin * (1 + t * 0.44))
     })
     geometry.instanceCount = live.length
-    for (const b of [center, stats, roll]) b.needsUpdate = true
+    for (const b of [center, stats, velocity, roll]) b.needsUpdate = true
   }
   return { mesh, flash, update }
 }
@@ -178,6 +195,7 @@ class Sound {
   master!: GainNode
   engine!: GainNode
   wind!: GainNode
+  splash!: GainNode
   voices: OscillatorNode[] = []
   buffer!: AudioBuffer
   last = -10
@@ -213,6 +231,14 @@ class Sound {
     n.loop = true
     n.connect(low)
     low.connect(this.wind)
+    this.splash = c.createGain()
+    this.splash.gain.value = 0
+    const wash = c.createBiquadFilter()
+    wash.type = 'lowpass'
+    wash.frequency.value = 3100
+    n.connect(wash)
+    wash.connect(this.splash)
+    this.splash.connect(this.master)
     n.start()
   }
   update(fx: Effect[]) {
@@ -222,8 +248,11 @@ class Sound {
       f = sim.f,
       thrust = f.power
     this.master.gain.setTargetAtTime(sim.muted || !sim.flying ? 0 : sim.volume, t, 0.05)
-    this.engine.gain.setTargetAtTime(f.crashed ? 0 : 0.009 + 0.022 * thrust, t, 0.16)
+    const engines = f.health.reduce((a, h) => a + h, 0) / 4
+    this.engine.gain.setTargetAtTime(f.crashed ? 0 : engines * (0.009 + 0.022 * thrust), t, 0.16)
     this.wind.gain.setTargetAtTime(0.05 + clamp(f.ias / 380) * 0.43 + thrust * 0.55, t, 0.18)
+    const spray = fx.reduce((a, e) => (e.kind === 'spray' ? Math.max(a, e.power) : a), 0)
+    this.splash.gain.setTargetAtTime(spray * 0.48, t, spray ? 0.045 : 0.32)
     for (const [i, o] of this.voices.entries())
       o.frequency.setTargetAtTime([51, 53, 103, 108, 483, 489][i] * (0.55 + thrust), t, 0.1)
     if (fx.length && t - this.last > 0.17) {
