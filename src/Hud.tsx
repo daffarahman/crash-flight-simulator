@@ -16,7 +16,9 @@ import {
   Eye,
   House,
   Scan,
+  PlaneLanding,
 } from 'lucide-react'
+import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
 import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
 import { TaxiMap } from './AirportChart'
@@ -112,11 +114,19 @@ function MapImage({ large = false }) {
       w = large ? 850 : 220,
       h = large ? 480 : 220
     const swiss = inEngadin(f.p.x)
+    const flight = sim.normalFlight
+    const gates = flight && !flight.result ? flight.route.gates.slice(flight.captured) : []
+    const exit = gates.findIndex((g) => g.entry)
+    const track = gates.slice(0, exit < 0 ? gates.length : exit + 1).map((g) => g.position)
+    if (flight && !flight.result && exit < 0) track.push(flight.route.threshold)
     const cx = large ? (swiss ? engadinX : -30500) : f.p.x,
       cz = large ? (swiss ? 0 : -11900) : f.p.z
-    const scale = large
-      ? Math.min(swiss ? 0.014 : 0.0099, 393 / (Math.abs(f.p.x - cx) + 1), 207 / (Math.abs(f.p.z - cz) + 1))
-      : 0.012
+    let scale = 0.012
+    if (large) {
+      scale = swiss ? 0.014 : 0.0099
+      for (const p of [f.p, ...track])
+        scale = Math.min(scale, 393 / (Math.abs(p.x - cx) + 1), 207 / (Math.abs(p.z - cz) + 1))
+    }
     const key = swiss ? 'engadin' : 'region'
     const map = bounds(key)
     const x = (v: number) => (v - cx) * scale + w / 2,
@@ -129,6 +139,25 @@ function MapImage({ large = false }) {
     g.fillRect(0, 0, w, h)
     g.textAlign = 'center'
     g.textBaseline = 'middle'
+    if (track.length) {
+      g.beginPath()
+      g.moveTo(x(f.p.x), z(f.p.z))
+      for (const p of track) g.lineTo(x(p.x), z(p.z))
+      g.lineWidth = 3
+      g.strokeStyle = '#64ffab'
+      g.stroke()
+      const next = track[0]
+      g.fillStyle = '#64ffab'
+      g.fillRect(x(next.x) - 5, z(next.z) - 5, 10, 10)
+      if (exit >= 0) {
+        const end = track[exit]
+        g.fillStyle = '#023f2c'
+        g.fillRect(x(end.x) - 24, z(end.z) - 12, 48, 24)
+        g.fillStyle = 'white'
+        g.font = 'bold 15px Inter'
+        g.fillText('END', x(end.x), z(end.z))
+      }
+    }
     for (const field of fieldsAt(f.p.x)) {
       const a = x(field.x),
         b = z(field.z)
@@ -185,7 +214,7 @@ function MapImage({ large = false }) {
       g.fillText('N', 110, 24)
     }
     marker(g, px, py, large ? 18 : 19, f.hdg * rad)
-  }, [large, sim.resetId, Math.floor(f.elapsed * 6)])
+  }, [large, sim.resetId, sim.normalFlight?.captured, Math.floor(f.elapsed * 6)])
   return (
     <canvas
       aria-label={inEngadin(f.p.x) ? 'Moving map of the Engadin' : 'Moving map of the French Alps'}
@@ -323,6 +352,8 @@ const titles = {
 }
 function Modal({ panel }: { panel: Panel }) {
   const f = sim.f
+  const flight = sim.normalFlight
+  const next = flight?.next
   const touch = useTouchMode()
   const nested = sim.panels.length > 1
   const atLimit = panel === 'pause' && f.limit
@@ -516,6 +547,21 @@ function Modal({ panel }: { panel: Panel }) {
         {panel === 'map' && (
           <>
             <MapImage large />
+            {flight && !flight.result && (
+              <div className="setting">
+                {flight.route.destination.name} · RWY {flight.route.runway}
+                <b>{(flight.remaining(f.p) / 1000).toFixed(1)} km</b>
+              </div>
+            )}
+            {next && !flight?.result && (
+              <div className="setting">
+                {next.entry ? 'END' : 'Next gate'}
+                <b>
+                  {hdg(heading(Math.atan2(next.position.x - f.p.x, f.p.z - next.position.z)))}° ·{' '}
+                  {round(next.position.y * 3.28084)} ft
+                </b>
+              </div>
+            )}
             {fieldsAt(f.p.x).map((a) => (
               <div className="setting" key={a.id}>
                 {a.name} · {a.id}
@@ -528,6 +574,34 @@ function Modal({ panel }: { panel: Panel }) {
           </>
         )}
       </div>
+    </div>
+  )
+}
+function MapTransfer({ flight }: { flight: NormalFlight }) {
+  const { transition, route } = flight
+  useEffect(() => {
+    // Show the cover before building terrain, even if all textures are cached.
+    if (transition === 'rendering') return
+    const timer = window.setTimeout(
+      () => {
+        if (flight !== sim.normalFlight) return
+        if (transition === 'loading') flight.enterMap(sim.f)
+        else flight.transition = undefined
+        sim.dirty()
+      },
+      transition === 'loading' ? 600 : 950,
+    )
+    return () => clearTimeout(timer)
+  }, [flight, transition])
+  return (
+    <div className="loading map-transfer" role="status" data-phase={transition}>
+      <PlaneLanding aria-hidden="true" />
+      <span>Loading {inEngadin(route.destination.x) ? 'the Engadin' : 'the French Alps'}</span>
+      <strong>{route.destination.name}</strong>
+      <span>
+        {route.destination.id} · Runway {route.runway}
+      </span>
+      <progress aria-label="Loading scenery" />
     </div>
   )
 }
@@ -585,7 +659,10 @@ export function HUD() {
       {sim.menu ? (
         <MainMenu step={sim.menu} />
       ) : !sim.hidden ? (
-        <div className={cockpit ? 'instruments cockpit' : 'instruments'} inert={!!sim.panel}>
+        <div
+          className={cockpit ? 'instruments cockpit' : 'instruments'}
+          inert={!!sim.panel || !!sim.normalFlight?.transition}
+        >
           <div className="flightTools" role="group" aria-label="Flight tools">
             <button
               className="pauseButton glass"
@@ -632,10 +709,18 @@ export function HUD() {
               <Expand size={15} />
             </span>
           </button>
-          {status && (
+          {status ? (
             <div className="status glass">
               {(f.crashed || f.stall) && <TriangleAlert size={17} />} {status}
             </div>
+          ) : (
+            sim.normalFlight &&
+            !sim.normalFlight.result &&
+            !sim.normalFlight.next && (
+              <div className="status glass green">
+                Land · {sim.normalFlight.route.destination.id} {sim.normalFlight.route.runway}
+              </div>
+            )
           )}
           {touch && sim.flying && <TouchControls />}
         </div>
@@ -645,6 +730,7 @@ export function HUD() {
         </button>
       )}
       {sim.panel && <Modal key={sim.panel} panel={sim.panel} />}
+      {sim.normalFlight?.transition && <MapTransfer flight={sim.normalFlight} />}
     </div>
   )
 }

@@ -18,11 +18,11 @@ import {
 } from 'lucide-react'
 import { aircraft, models, type Model } from './aircraft'
 import { airborne, finalApproach, startsAt, type GroundStart } from './starts'
-import { S, fields, frenchFields } from './world'
+import { B, J, S, fields } from './world'
 import { DeparturePicker } from './DeparturePicker'
 import { AirportChart, silhouettes } from './AirportChart'
 import { RouteChart } from './RouteChart'
-import { routes } from './normalFlight'
+import { planRoute } from './routes'
 import { sim, prepareEngadin, type MenuStep } from './sim'
 import './menu.css'
 
@@ -69,13 +69,22 @@ function AircraftChoices({ selected, choose, clear }: AircraftChoicesProps) {
 }
 
 function AircraftPicker() {
+  const { start, destination, runway } = sim.route
+  const warning =
+    start.field === J && start.course === J.course
+      ? 'Uphill takeoff on 22 is experimental. Try runway 04.'
+      : sim.f.model === '707' && (start.field === J || destination === J)
+        ? 'Short runway at Courchevel. Try the Cessna 172.'
+        : destination === J && runway === '04'
+          ? 'Runway 04 has a steep approach over the ridge.'
+          : ''
   return (
     <div className="setup-group">
       <div className="menu-label">Aircraft</div>
       <AircraftChoices selected={sim.f.model} choose={(model) => sim.preview(model)} />
-      {sim.menu === 'normal' && sim.f.model === '707' && (
+      {sim.menu === 'normal' && warning && (
         <div className="departure-advice">
-          <TriangleAlert /> Short runway at Courchevel. Try the Cessna 172.
+          <TriangleAlert /> {warning}
         </div>
       )}
     </div>
@@ -85,6 +94,7 @@ function AircraftPicker() {
 function FlightActions({ onAdvance, last = true }: { onAdvance: () => void; last?: boolean }) {
   const swiss =
     (sim.menu === 'free' && sim.departure.field === S) ||
+    (sim.menu === 'normal' && (sim.route.start.field === S || sim.route.destination === S)) ||
     (sim.menu === 'scenarios' && sim.airStart.field === S)
   const [failed, setFailed] = useState(false)
   const waiting = last && swiss && !sim.buildings
@@ -219,38 +229,46 @@ function FreeFlight() {
   )
 }
 
-function RoutePicker() {
+function RouteEndpoint({ arrival = false }: { arrival?: boolean }) {
+  const label = arrival ? 'Destination' : 'Departure'
+  const { start, landing } = sim.route
+  const selected = arrival ? landing : start
+  const Icon = arrival ? PlaneLanding : PlaneTakeoff
+  function choose(runway: GroundStart) {
+    sim.route = arrival ? planRoute(start, runway) : planRoute(runway, landing)
+    sim.dirty()
+  }
   return (
-    <>
-      {['Departure', 'Destination'].map((label) => (
-        <div key={label} className="setup-group" role="group" aria-label={label}>
-          <div className="menu-label">{label}</div>
-          <div className="choice-pair">
-            {frenchFields.map((field) => {
-              const arrival = label === 'Destination'
-              const route = routes.find((r) => (arrival ? r.destination : r.start.field) === field)!
-              return (
-                <button
-                  key={field.id}
-                  aria-pressed={sim.route === route}
-                  onClick={() => {
-                    sim.route = route
-                    sim.dirty()
-                  }}
-                >
-                  <span>
-                    {field.name}
-                    <small>
-                      {field.id} · {arrival ? 'Runway ' + route.runway : route.start.title}
-                    </small>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ))}
-    </>
+    <div className="setup-group route-endpoint">
+      <div className="menu-label">
+        <Icon /> {label}
+      </div>
+      <div className="choice-pair" role="group" aria-label={label}>
+        {fields.map((field) => (
+          <button
+            key={field.id}
+            aria-pressed={selected.field === field}
+            onClick={() => {
+              if (selected.field === field) return
+              const preferred = arrival ? field === J : field === B
+              choose(startsAt(field, 'Runway')[preferred ? 1 : 0])
+            }}
+          >
+            <span>
+              {field.name}
+              <small>{field.id}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="position-types" role="group" aria-label={arrival ? 'Landing runway' : 'Takeoff runway'}>
+        {startsAt(selected.field, 'Runway').map((runway) => (
+          <button key={runway.title} aria-pressed={selected === runway} onClick={() => choose(runway)}>
+            {runway.title} <span>· {runway.detail}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -338,7 +356,14 @@ export function MainMenu({ step }: { step: MenuStep }) {
           <>
             <div className="flight-setup">
               <h1>{normalFlight ? 'Normal Flight' : 'Scenarios'}</h1>
-              {normalFlight ? <RoutePicker /> : <ScenarioPicker />}
+              {normalFlight ? (
+                <>
+                  <RouteEndpoint />
+                  <RouteEndpoint arrival />
+                </>
+              ) : (
+                <ScenarioPicker />
+              )}
               <AircraftPicker />
               <FlightActions onAdvance={() => sim.launch(normalFlight ? sim.route : sim.airStart)} />
             </div>

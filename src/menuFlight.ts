@@ -105,9 +105,13 @@ export class MenuFlight {
     camera.lookAt(this.target)
 
     const width = camera.aspect * 1000
-    const center = column / 2 + (portrait ? 0 : 0.02 * this.setup) + (light ? 0.044 : 0.012)
+    const center =
+      column / 2 +
+      (portrait ? 0 : 0.02 * this.setup) +
+      (light ? 0.044 : 0.012) +
+      (shortPortrait && menu === 'normal' ? 0.21 * this.planning : 0)
     const top = portrait
-      ? 225 + this.planning * (shortPortrait ? 105 : 75)
+      ? 225 + this.planning * (menu === 'normal' ? 137 : shortPortrait ? 105 : 75)
       : this.planning * (compact ? 215 : 150)
     camera.fov = 42
     camera.setViewOffset(width, 1000, -width * center, top, width, 1000)

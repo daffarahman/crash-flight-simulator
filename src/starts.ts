@@ -65,6 +65,14 @@ export type AirStart = {
   description: string
 } & ({ kind: 'cruise' | 'water' } | { kind: 'approach'; runway: GroundStart })
 export type FlightStart = GroundStart | AirStart
+export function runwayNumber({ field, course }: GroundStart) {
+  return field.ends[course === field.course ? 0 : 1]
+}
+// Samedan 21 has a displaced landing threshold. Runway starts still use the full strip.
+export function landingThreshold(runway: GroundStart) {
+  const { field, course } = runway
+  return course === field.course ? 0 : field.length - (field === S ? 110 : 0)
+}
 export function finalApproach(runway: GroundStart): AirStart {
   const { field } = runway
   return {

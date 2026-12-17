@@ -13,7 +13,7 @@ import { water } from './water'
 import { guidance } from './guidance'
 import { MenuFlight, propellerBlur } from './menuFlight'
 import { stepTime } from './flight'
-import { S, height, rad, clamp, smooth } from './world'
+import { inEngadin, height, rad, clamp, smooth } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -81,11 +81,6 @@ function build() {
       fly.set(0, 0, 0)
       accumulator = 0
       fields.reset(sim.runwayObstacle)
-      if (f.scenario.field === S && !village) {
-        village = samedan(sim.buildings!)
-        scene.add(village)
-      }
-      if (village) village.visible = f.scenario.field === S
       planes['707'].group.visible = f.model === '707'
       planes['172'].group.visible = f.model === '172'
     }
@@ -95,12 +90,23 @@ function build() {
         f.step(stepTime, fields.traffic)
         sim.normalFlight?.update(f)
         accumulator -= stepTime
+        if (sim.normalFlight?.transition) {
+          accumulator = 0
+          sim.dirty()
+          break
+        }
         if (f.limit) {
           sim.open('pause')
           break
         }
       }
     }
+    const swiss = inEngadin(f.p.x)
+    if (swiss && !village) {
+      village = samedan(sim.buildings!)
+      scene.add(village)
+    }
+    if (village) village.visible = swiss
     if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
     const plane = planes[f.model]
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
@@ -249,6 +255,11 @@ function Scene() {
     tick(camera as T.PerspectiveCamera, Math.min(dt, 0.16))
     gl.render(world, camera)
     if (sim.view === 'Cockpit') cabin.render(gl, world)
+    // Keep the loading screen opaque through the first frame of the new map.
+    if (sim.normalFlight?.transition === 'rendering') {
+      sim.normalFlight.transition = 'ready'
+      sim.dirty()
+    }
     if (sim.flying || (sim.menu && !sim.panel && !reducedMotion.matches)) invalidate()
   }, 1)
   return <primitive object={scene} />

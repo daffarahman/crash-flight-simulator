@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
-import { routes, NormalFlight } from '../src/normalFlight.ts'
+import { NormalFlight } from '../src/normalFlight.ts'
+import { planRoute } from '../src/routes.ts'
 import { sim } from '../src/sim.ts'
 import { makePlane, parseParts, splitWindshield, updateNoseDoors } from '../src/plane.ts'
 import { captainEye, flightDeck } from '../src/cockpit/section.ts'
@@ -195,11 +196,16 @@ for (const field of [B, J, S]) {
   }
 }
 console.log('Free Flight final approaches start clear of terrain on all six runway headings')
+const runways = groundStarts.filter((s) => s.kind === 'Runway')
+const routes = runways.flatMap((start) => runways.map((landing) => planRoute(start, landing)))
+assert.equal(routes.length, 36)
 for (const route of routes) {
   const flight = new NormalFlight(route)
   f.reset(route.start, '172')
   const origin = f.p.clone()
-  assert(route.start.field !== route.destination)
+  const crossMap = (route.start.field === S) !== (route.destination === S)
+  assert.equal(route.gates.filter(g => g.entry).length, crossMap ? 1 : 0)
+  assert.equal(route.landing.title, 'Runway ' + route.runway)
   assert(Math.abs(flight.remaining(origin) - route.distance) < 2)
   // Fly past a later gate first, then miss the active one vertically.
   f.grounded = false
@@ -212,20 +218,45 @@ for (const route of routes) {
   let previous = origin
   for (const [i, gate] of route.gates.entries()) {
     assert.equal(flight.next, gate)
+    assert(boundary(gate.position.x, gate.position.z) > 1000 + gate.radius)
     const length = previous.distanceTo(gate.position)
-    for (let d = i ? 50 : route.start.field.length; d < length; d += 50) {
+    assert(length > gate.radius * 2)
+    for (let d = i ? 0 : route.start.field.length; d < length; d += 25) {
       const p = previous.clone().lerp(gate.position, d / length)
       assert(p.y > height(p.x, p.z) + 60, 'Route must clear terrain')
     }
     f.p.copy(gate.position)
+    f.grounded = true
     flight.update(f)
+    assert.equal(flight.captured, i)
+    f.grounded = false
+    flight.update(f)
+    if (gate.entry) {
+      assert.equal(flight.transition, 'loading')
+      assert.equal(flight.next, gate)
+      f.v.set(route.start.field === S ? -60 : 60, 1, 0)
+      f.throttle = 0.78
+      f.elapsed = 121
+      const v = f.v.clone()
+      const q = f.q.clone()
+      flight.enterMap(f)
+      assert.equal(flight.transition, 'rendering')
+      assert(f.p.equals(gate.entry) && !f.limit && f.agl > gate.radius)
+      assert(f.v.equals(v) && f.q.equals(q) && f.throttle === 0.78 && f.elapsed === 121)
+      flight.update(f)
+      assert.equal(flight.captured, i + 1)
+      flight.transition = undefined
+    }
     assert.equal(flight.captured, i + 1)
     assert(Math.abs(flight.remaining(f.p) - gate.remaining) < 6)
-    previous = gate.position
+    previous = gate.entry ?? gate.position
   }
   assert(!flight.next && !flight.result)
   const field = route.destination
   assert(Math.abs(field.across(previous.x, previous.z)) < 1e-6)
+  const course = route.landing.course
+  const direction = new Vector3(Math.sin(course * rad), 0, -Math.cos(course * rad))
+  assert(route.threshold.clone().sub(previous).dot(direction) > 800)
   f.grounded = true
   f.p.copy(field.at(150, field.width))
   f.lastTouch = f.elapsed = 1
@@ -234,6 +265,15 @@ for (const route of routes) {
   flight.update(f)
   assert(!flight.result)
   f.p.copy(field.at(150))
+  f.hdg = (course + 180) % 360
+  f.v.copy(direction).multiplyScalar(-35)
+  f.lastTouch = f.elapsed
+  flight.update(f)
+  f.elapsed += 2
+  flight.update(f)
+  assert(!flight.result)
+  f.hdg = course
+  f.v.copy(direction).multiplyScalar(35)
   f.lastTouch = f.elapsed
   flight.update(f)
   f.elapsed += 1
@@ -249,7 +289,7 @@ for (const route of routes) {
   sim.reset(route.start)
   assert.equal(sim.normalFlight, undefined)
 }
-console.log('Normal Flight terrain clearance, ordered gates, distance, landing, crash and restart passed')
+console.log('All 36 Normal Flight routes passed clearance, gate order, transfers, distance, landing direction, crash and restart checks')
 f.reset(groundStarts[0], '172')
 f.touch.yaw = -0.4
 run(0.3)
@@ -559,16 +599,25 @@ run(22, () => {
   else f.keys.delete('ArrowDown')
 })
 assert(!f.grounded && f.agl > 10 && f.integrity === 1 && f.gear === 1)
-f.reset(2)
-run(114, () => {
-  if (f.agl < 4) {
-    f.throttle = 0
-    if (!f.grounded && f.pitch < 4) f.keys.add('ArrowDown')
-    else f.keys.delete('ArrowDown')
-    if (f.grounded) f.keys.add('KeyB')
-  }
-})
-assert(f.grounded && !f.crashed && f.integrity === 1 && f.ias < 1 && B.along(f.p.x, f.p.z) > 0)
+// Fly the final gate and touchdown with the physics solver for both kinds of return.
+const [north, south] = startsAt(B, 'Runway')
+for (const landing of [north, south]) {
+  const circuit = new NormalFlight(planRoute(north, landing))
+  circuit.captured = circuit.route.gates.length - 1
+  f.reset(finalApproach(landing), '172')
+  run(114, () => {
+    circuit.update(f)
+    if (f.agl < 4) {
+      f.throttle = 0
+      if (!f.grounded && f.pitch < 4) f.keys.add('ArrowDown')
+      else f.keys.delete('ArrowDown')
+      if (f.grounded) f.keys.add('KeyB')
+    }
+  })
+  assert.equal(circuit.result, 'complete')
+  assert(f.grounded && !f.crashed && f.integrity === 1 && f.ias < 1 && B.along(f.p.x, f.p.z) > 0)
+}
+console.log('Cessna final approach and touchdown passed for Chambéry 36 to 36 and 36 to 18')
 console.log('Cessna section mapping, cruise, fixed gear, takeoff and landing passed')
 f.reset(3)
 run(73)

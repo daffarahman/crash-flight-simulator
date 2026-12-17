@@ -591,6 +591,36 @@ input {
   width: 220px;
   accent-color: var(--accent);
 }
+.map-transfer {
+  pointer-events: auto;
+  background: #0a192b;
+  color: #c6d3e1;
+  gap: 12px;
+  font: 600 14px var(--mono);
+}
+.map-transfer[data-phase='loading'] {
+  animation: cover-map 0.25s ease-out;
+}
+.map-transfer > svg {
+  width: 38px;
+  height: 38px;
+  color: var(--accent);
+}
+.map-transfer strong {
+  font: italic 800 clamp(48px, 8vw, 96px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+  color: white;
+}
+.map-transfer progress {
+  margin-top: 14px;
+}
+.map-transfer[data-phase='ready'] {
+  animation: cover-map 0.45s ease-in 0.48s reverse forwards;
+}
+@keyframes cover-map {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .touchGuide h3 {
   margin: 16px 0 4px;
 }

@@ -1,6 +1,6 @@
 import { Airframe, type Motion } from './crash.ts'
 import { aircraft, type Model } from './aircraft.ts'
-import { quickStarts, type FlightStart } from './starts.ts'
+import { landingThreshold, quickStarts, type FlightStart } from './starts.ts'
 export { obstacles } from './structure.ts'
 import { Quaternion, Vector3 as V, Euler } from 'three'
 import {
@@ -177,9 +177,9 @@ export class Flight {
         const steep = f.alpine && reverse
         const dist = steep ? 850 : f === B ? 2700 : 2350
         const slope = steep ? 0.23 : 0.0524
-        const offset = f === S && reverse ? 110 : 0
-        this.p.copy(f.at(reverse ? f.length - offset + dist : -dist, 0, dist * slope + 17))
-        if (offset) this.p.y += f.elevation(f.length - offset) - f.elevation(f.length)
+        const threshold = landingThreshold(runway)
+        this.p.copy(f.at(threshold + (reverse ? dist : -dist)))
+        this.p.y = f.elevation(threshold) + dist * slope + 17
         this.flaps = this.flapTarget = this.spec.maxFlaps
         pitch = (light ? 2.7 : 0.65) - (Math.atan(slope) - Math.atan(0.0524)) / rad
         speed = light ? (f === B ? 32 : 35) : f === B ? 73 : 80

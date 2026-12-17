@@ -12,7 +12,7 @@ The simulator opens on the main menu. Choose **Free Flight** for a takeoff or fi
 
 The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
 
-For Switzerland, choose **Free Flight → Samedan · Engadin (LSZS)** or **Scenarios → Engadin valley**. The first selection loads another 33 MB of scenery from local files. The two regions are separate, so Normal Flight routes stay within the French Alps.
+For Switzerland, choose Samedan · Engadin (LSZS) in **Normal Flight** or **Free Flight**, or choose **Scenarios → Engadin valley**. The first selection loads another 33 MB of scenery from local files. The French and Swiss maps are separate. Normal Flight connects them through a marked gate.
 
 ![Cessna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
 
@@ -38,14 +38,27 @@ The Cessna retains its original cockpit and fixed gear. Its black throttle knob 
 
 ## Normal Flight
 
-Choose either endpoint to set the direction. The planner shows the route and selects the runways for you. The Cessna 172 is selected by default because Courchevel's runway is short.
+Choose a departure airport and takeoff runway, then choose the destination and landing runway independently. The chart shows the track and the distance you'll fly. The Cessna 172 is selected by default. Try a circuit at Chambéry first.
 
-| Departure | Destination |
+![Normal Flight setup with Chambéry 36 and Samedan 21 selected on the two maps](docs/normal-flight.jpg)
+
+| Departure | Destination | Route |
+| --- | --- | --- |
+| Chambéry 36 | Chambéry 36 | Fly a circuit back to the same runway end |
+| Chambéry 36 | Chambéry 18 | Turn around over the lake and land in the opposite direction |
+| Courchevel 04 | Chambéry 36 | Follow the French valleys |
+| Courchevel 04 | Samedan 21 | Leave France to the east and enter the Engadin |
+| Samedan 21 | Courchevel 22 | Leave the Engadin to the west and return to France |
+
+Fly through the bright green brackets in order. Fainter brackets show the next turn. If you miss a gate, circle back. Press **M** for the next gate's heading and altitude. After the last gate, touch down on the runway in the selected direction. **R** restarts the whole route at your original departure airport.
+
+On flights between maps, fly through the dark green **END** gate near the edge of the first map. A loading screen shows your destination and runway while the flight pauses. You resume in the air on the other map with the same speed, heading and aircraft settings. The distance counter excludes the jump between maps. Reaching an unmarked edge still pauses the flight.
+
+| Leaving the French Alps | Loading the Engadin |
 | --- | --- |
-| Courchevel 04 | Chambéry 36 |
-| Chambéry 18 | Courchevel 22 |
+| ![Cessna approaching the END gate for Samedan](docs/end-gate.jpg) | ![Loading screen showing Samedan runway 21](docs/map-transfer.jpg) |
 
-Fly through the bright green square brackets. The number beside them shows the kilometres left along the route to the destination runway. Fainter brackets show the next turn. If you miss a marker, look around and circle back. After the last marker, finish the approach and land. **R** restarts the route.
+Courchevel's short runway and surrounding ridges make some combinations experimental, especially uphill departures on 22 and flights in the 707. Try departing downhill on 04 and landing uphill on 22.
 
 ## Free Flight
 
@@ -152,7 +165,7 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 ## Tests and assets
 
-- `npm test` covers both Normal Flight routes, all six Free Flight approach directions, ground starts and resets for both aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It also repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for both aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:browser` drives local Chrome with Playwright while the dev server is running. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server, including a production preview.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate both aircraft from `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.

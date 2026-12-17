@@ -283,6 +283,52 @@
 .position-types button > svg {
   max-width: 17px;
 }
+.route-endpoint .menu-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.route-endpoint .menu-label svg {
+  width: 1em;
+  height: 1em;
+  color: var(--accent);
+}
+.route-endpoint .choice-pair {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.route-endpoint .choice-pair button {
+  font-size: clamp(13px, 1.06vw, 17px);
+}
+.route-endpoint small {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.08em;
+}
+.route-endpoint .position-types {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 6px 0 0;
+  padding: 2px;
+}
+.route-endpoint .position-types button {
+  gap: 4px;
+}
+.route-endpoint .position-types button:hover {
+  background-color: #344c64;
+}
+.route-endpoint .position-types span {
+  opacity: 0.82;
+  font-weight: 500;
+}
+.route-chart .chart-data strong {
+  font-size: clamp(11px, 3.5cqw, 17px);
+  letter-spacing: 0;
+}
+.route-chart .chart-map svg {
+  min-height: 0;
+}
+.menu-normal :is(h1, .menu-label) {
+  text-shadow: 0 1px 6px #071729aa;
+}
 .menu-free .flight-types {
   grid-template-columns: 1fr 1fr;
   margin: 0;
@@ -519,6 +565,12 @@
     align-self: end;
     justify-self: center;
   }
+  .menu-normal {
+    background: linear-gradient(#07192c44, transparent 12%, #07152796 26%, #071320ef);
+  }
+  .menu-normal .choice-pair button {
+    min-height: clamp(44px, 6vh, 56px);
+  }
   .menu-mode h1 {
     font-size: clamp(52px, 16.8vw, 104px);
     margin-bottom: 4vh;
@@ -619,11 +671,47 @@
   }
 }
 @media (max-aspect-ratio: 108/100) and (max-height: 880px) {
-  .menu-normal .menu-body {
-    margin-top: calc(20dvh + 14vw - 50px - max(0px, var(--safe-top) - 12px));
-  }
   .menu-scenarios .menu-body {
     margin-top: calc(27dvh + 16vw - 50px - max(0px, var(--safe-top) - 12px));
+  }
+}
+@media (max-aspect-ratio: 108/100) and (max-height: 760px) {
+  .menu-normal .flight-actions {
+    order: 0;
+  }
+  .menu-normal .route-chart {
+    display: grid;
+    grid-template-columns: 56% 1fr;
+  }
+  .menu-normal .chart-data {
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    padding: 6px 0;
+  }
+  .menu-normal .chart-data strong {
+    font-size: clamp(10px, 3.1cqw, 14px);
+  }
+  .menu-normal .aircraft-choices small {
+    display: none;
+  }
+}
+@media (max-width: 380px), (max-height: 660px) {
+  .route-endpoint .position-types span {
+    display: none;
+  }
+  .route-endpoint .choice-pair button {
+    font-size: 12px;
+  }
+}
+@media (min-aspect-ratio: 108/100) and (max-height: 610px) {
+  .route-endpoint .choice-pair small,
+  .menu-normal .aircraft-choices small {
+    display: none;
+  }
+  .route-endpoint .choice-pair button,
+  .menu-normal .aircraft-choices button {
+    min-height: 44px;
   }
 }
 @media (max-aspect-ratio: 108/100) and (max-height: 615px) {
@@ -671,8 +759,18 @@
   .position-types + .choice-pair {
     margin-top: 4px;
   }
-  .setup-group:has(.position-types) .menu-label {
+  .menu-free .setup-group:has(.position-types) .menu-label {
     display: none;
+  }
+  .menu-normal .aircraft-choices {
+    margin-top: 2px;
+  }
+  .menu-normal .setup-group:has(.aircraft-choices) .menu-label {
+    display: none;
+  }
+  .route-endpoint .menu-label {
+    font-size: 16px;
+    margin-bottom: 4px;
   }
   .menu:not(.menu-free) .flight-actions {
     grid-column: 2;
@@ -789,10 +887,32 @@
   .flight-setup .setup-group .menu-label {
     display: none;
   }
+  .route-endpoint {
+    position: relative;
+  }
+  .flight-setup .route-endpoint .menu-label {
+    position: absolute;
+    display: flex;
+    font-size: 0;
+    margin: 0;
+    left: 7px;
+    bottom: 13px;
+  }
+  .route-endpoint .menu-label svg {
+    width: 18px;
+    height: 18px;
+  }
   .flight-setup .choice-pair button,
   .flight-setup .menu-action {
     min-height: 44px;
     height: 46px;
+  }
+  .menu-normal .flight-setup .choice-pair button {
+    height: 44px;
+  }
+  .route-endpoint .position-types {
+    margin-top: 2px;
+    padding: 0 0 0 31px;
   }
 }
 @media (orientation: landscape) and (max-width: 620px) {

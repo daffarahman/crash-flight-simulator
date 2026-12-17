@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { Flight } from './flight'
-import { S, loadDEM, loadLand, loadEngadin, clamp } from './world'
+import { B, J, S, loadDEM, loadLand, loadEngadin, clamp } from './world'
 import { photos, type Images } from './terrain'
 import { parseParts, type PlaneData } from './plane'
 import { models, type Model } from './aircraft'
-import { airborne, groundStarts, type FlightStart } from './starts'
-import { NormalFlight, routes, type Route } from './normalFlight'
+import { airborne, groundStarts, startsAt, type FlightStart } from './starts'
+import { NormalFlight } from './normalFlight'
+import { planRoute, type Route } from './routes'
 
 const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
 type CameraView = (typeof views)[number]
@@ -21,7 +22,7 @@ export const sim = {
   departure: groundStarts[0],
   runwayObstacle: undefined as Flight | undefined,
   airStart: airborne[0],
-  route: routes[0],
+  route: planRoute(startsAt(J, 'Runway')[0], startsAt(B, 'Runway')[0]),
   normalFlight: undefined as NormalFlight | undefined,
   ready: false,
   running: false,
@@ -96,7 +97,7 @@ export const sim = {
     this.dirty()
   },
   get flying() {
-    return !this.menu && this.running && !this.panel && this.ready
+    return !this.menu && this.running && !this.panel && this.ready && !this.normalFlight?.transition
   },
   start() {
     if (this.menu || this.f.limit) return
@@ -269,6 +270,7 @@ export function keyboard() {
   ]
   window.onkeydown = (e) => {
     if (!sim.ready || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
+    if (sim.normalFlight?.transition && e.code !== 'KeyR') return
     if (e.code === 'Escape' && sim.panel) {
       if (!e.repeat) sim.close()
       return
@@ -299,7 +301,7 @@ export function keyboard() {
   window.onkeyup = (e) => sim.f.keys.delete(e.code)
   window.onblur = () => {
     sim.f.keys.clear()
-    if (sim.flying) sim.open('pause')
+    if (sim.flying || (sim.normalFlight?.transition && !sim.panel)) sim.open('pause')
   }
 }
 export function mouse(canvas: HTMLElement) {
