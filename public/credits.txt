@@ -1,0 +1,38 @@
+707 Flight Simulator / French Alps
+Asset credits
+
+Aircraft
+“boeing 707” by 1883, supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/boeing-707-98277cafde184981a02c11388468b2aa
+https://creativecommons.org/licenses/by/4.0/
+Changes include optimization, rescaling, division into moving and deformable
+parts, procedural materials and a fictional Alpine livery.
+
+Scenery
+Aerial photography © IGN France and partners, ORTHOIMAGERY.ORTHOPHOTOS
+via Géoplateforme WMTS, retrieved 2026-12-17. Cropped and mosaicked for
+this simulator. Licence Ouverte / Open Licence 2.0.
+https://geoservices.ign.fr/bdortho
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+
+Mapzen Terrain Tiles, via AWS Open Data. European terrain derived from
+Copernicus EU-DEM, funded by the European Union. SRTM and GMTED2010
+courtesy of the U.S. Geological Survey. Heights rounded and modified
+near airports. See source attribution and data terms below.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Airport references, SIA France aerodrome charts
+https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_26_NOV_2026/Atlas-VAC/PDF_AIPparSSection/VAC/AD/AD-2.LFLJ.pdf
+https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_26_NOV_2026/FRANCE/AIRAC-2026-11-26/pdf/FR-AD-2.LFLB-fr-FR.pdf
+Simplified runway profiles, original buildings and parked aircraft.
+The simulator and scenery are for entertainment only.
+
+Sky
+Kloofendal 38d Partly Cloudy (Pure Sky) by Greg Zaal and Jarod Guest,
+Poly Haven, CC0. Resized tonemapped panorama.
+https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
+
+Fonts
+Inter and IBM Plex Mono, SIL Open Font License 1.1.
+See /inter-license.txt and /plex-license.txt.

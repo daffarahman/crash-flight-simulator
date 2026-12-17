@@ -1,0 +1,246 @@
+import * as T from 'three'
+import { Flight } from './flight'
+import { loadDEM, loadLand, clamp } from './world'
+import { photos, type Images } from './terrain'
+import { parseParts, type PlaneData } from './plane'
+
+export const views = ['Chase', 'Orbit', 'Wing', 'Flyby']
+export type Panel = 'controls' | 'flights' | 'map' | 'settings' | 'camera' | 'pause' | ''
+export const sim = {
+  f: new Flight(),
+  images: {} as Images,
+  geos: {} as PlaneData,
+  ready: false,
+  running: false,
+  panel: '' as Panel,
+  view: 1,
+  angle: 0.93,
+  elevation: 0.132,
+  zoom: 1,
+  resetId: 0,
+  intro: true,
+  align: 0,
+  hidden: false,
+  muted: true,
+  quality: 1,
+  volume: 0.45,
+  shake: true,
+  redraw: () => {},
+  dirty: () => {},
+  sound: () => {},
+  notify: () => {},
+  reset(k: number) {
+    this.f.reset(k)
+    this.resetId++
+    this.running = false
+    this.panel = ''
+    this.hidden = false
+    this.camera(k ? 0 : 1)
+    this.intro = k === 0
+  },
+  camera(i: number) {
+    this.intro = false
+    this.align = 0
+    this.view = i
+    this.angle = i === 1 ? 0.93 : 0
+    this.elevation = i === 1 ? 0.132 : 0.165
+    this.zoom = 1
+    this.dirty()
+  },
+  get flying() {
+    return this.running && (!this.panel || this.panel === 'camera') && this.ready
+  },
+  start() {
+    if (this.f.limit) {
+      this.open('flights')
+      return
+    }
+    if (this.intro) {
+      this.align = 1
+      this.view = 0
+      this.intro = false
+    }
+    this.running = true
+    this.panel = ''
+    this.sound()
+    this.dirty()
+  },
+  open(p: Panel) {
+    this.f.keys.clear()
+    this.panel = this.panel === p ? '' : p
+    this.dirty()
+  },
+  pause() {
+    if (this.panel) {
+      this.open('')
+      return
+    }
+    if (!this.running) this.start()
+    else this.open('pause')
+  },
+  toggleSound() {
+    this.muted = !this.muted
+    if (!this.muted) this.sound()
+    this.dirty()
+  },
+  action(code: string) {
+    const f = this.f
+    switch (code) {
+      case 'KeyC':
+        this.camera((this.view + 1) % views.length)
+        break
+      case 'KeyR':
+        this.reset(f.scenario)
+        break
+      case 'KeyP':
+        this.pause()
+        break
+      case 'Escape':
+        if (this.running || this.panel) this.pause()
+        break
+      case 'KeyH':
+        this.hidden = !this.hidden
+        break
+      case 'KeyM':
+        this.open('map')
+        break
+      case 'KeyK':
+        this.open('controls')
+        break
+      case 'KeyG':
+        f.toggleGear()
+        break
+      case 'KeyF':
+        f.lever(1)
+        break
+      case 'KeyV':
+        f.lever(-1)
+        break
+      case 'KeyX':
+        f.spoiler = !f.spoiler
+        break
+      case 'KeyT':
+        if (f.grounded) {
+          f.throttle = 0
+          f.reverse = !f.reverse
+        } else f.message('Reverse requires touchdown')
+        break
+      case 'KeyL':
+        f.brake = !f.brake
+        break
+      case 'Digit1':
+      case 'Digit2':
+      case 'Digit3':
+      case 'Digit4':
+        this.reset(+code[5] - 1)
+        break
+    }
+    this.dirty()
+  },
+}
+export async function init(progress: (n: number) => void) {
+  const loader = new T.TextureLoader()
+  const names = [...Object.keys(photos), 'sky']
+  let i = 0
+  await Promise.all([
+    ...names.map(async (name) => {
+      sim.images[name] = await loader.loadAsync('/' + name + '.jpg')
+      progress(++i)
+    }),
+    fetch('/land.bin')
+      .then((r) => r.arrayBuffer())
+      .then((buffer) => {
+        loadLand(buffer)
+        progress(++i)
+      }),
+    fetch('/alps.bin')
+      .then((r) => r.arrayBuffer())
+      .then((b) => {
+        loadDEM(b)
+        progress(++i)
+      }),
+    Promise.all([
+      fetch('/707.json').then((r) => r.json()),
+      fetch('/707.bin').then((r) => r.arrayBuffer()),
+    ]).then(([meta, b]) => {
+      sim.geos = parseParts(meta, b)
+      progress(++i)
+    }),
+  ])
+  sim.reset(0)
+}
+export function keyboard() {
+  const flightKeys = [
+    'KeyW',
+    'KeyS',
+    'ShiftLeft',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowRight',
+    'ArrowLeft',
+    'KeyA',
+    'KeyD',
+    'KeyQ',
+    'KeyE',
+    'BracketLeft',
+    'BracketRight',
+    'KeyB',
+    'Space',
+  ]
+  window.onkeydown = (e) => {
+    if (!sim.ready || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
+    if (e.code === 'Escape' && sim.panel) {
+      sim.open('')
+      return
+    }
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+    if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
+    if (flightKeys.includes(e.code)) e.preventDefault()
+    if (e.repeat) return
+    if (sim.panel && sim.panel !== 'camera') {
+      if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.open('')
+      else if (sim.panel === 'flights' && /^Digit[1-4]$/.test(e.code)) sim.action(e.code)
+      else if ((e.code === 'KeyK' && sim.panel === 'controls') || (e.code === 'KeyM' && sim.panel === 'map'))
+        sim.open('')
+      else if (e.code === 'KeyR') sim.reset(sim.f.scenario)
+      return
+    }
+    if (flightKeys.includes(e.code)) {
+      if (!sim.running) {
+        sim.start()
+        if (e.code === 'Space') return
+      }
+      sim.f.keys.add(e.code)
+    } else sim.action(e.code)
+  }
+  window.onkeyup = (e) => sim.f.keys.delete(e.code)
+  window.onblur = () => {
+    sim.f.keys.clear()
+    if (sim.flying) sim.open('pause')
+  }
+}
+export function mouse(canvas: HTMLElement) {
+  let anchor: number | null = null
+  canvas.onpointerdown = (e) => {
+    if (sim.panel) {
+      sim.open('')
+      return
+    }
+    anchor = e.pointerId
+    canvas.setPointerCapture(anchor)
+  }
+  canvas.onpointermove = (e) => {
+    if (e.pointerId !== anchor) return
+    sim.intro = false
+    sim.align = 0
+    sim.view = 1
+    sim.angle -= e.movementX * 0.006
+    sim.elevation = clamp(sim.elevation + e.movementY * 0.005, -1.2, 1.46)
+    sim.dirty()
+  }
+  canvas.onpointercancel = canvas.onpointerup = () => (anchor = null)
+  canvas.onwheel = (e) => {
+    sim.zoom = clamp(sim.zoom * Math.exp(e.deltaY * 0.0008), 0.55, 3)
+    sim.dirty()
+  }
+}

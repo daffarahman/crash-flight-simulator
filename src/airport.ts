@@ -1,0 +1,243 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { B, J, Field, rad, height } from './world'
+import { obstacles } from './flight'
+
+function surface(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  draw(canvas.getContext('2d')!)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 8
+  return map
+}
+function runwayTexture(f: Field) {
+  const W = 512,
+    H = f.alpine ? 4096 : 8192
+  return surface(W, H, (c) => {
+    c.fillStyle = f.alpine ? '#888684' : '#545557'
+    c.fillRect(0, 0, W, H)
+    for (let i = 0; i < 190000; i++) {
+      c.fillStyle = i % 2 ? '#ffffff0b' : '#00000012'
+      c.fillRect(Math.random() * W, Math.random() * H, Math.random() * 6, Math.random() * 12)
+    }
+    c.scale(W / f.width, H / f.length)
+    const w = f.width,
+      l = f.length
+    c.fillStyle = '#f2efe5'
+    for (const x of [1, w - 1.4]) c.fillRect(x, 0, 0.4, l)
+    for (let i = 78; i < l - 78; i += f.alpine ? 27 : 55)
+      c.fillRect(w / 2 - 0.32, i, 0.64, f.alpine ? 15 : 30)
+    for (let i = 0; i < 2; i++) {
+      c.save()
+      c.translate(w * 0.5, i ? 0 : l)
+      if (i) c.rotate(Math.PI)
+      c.fillStyle = '#f7f6ef'
+      if (!f.alpine || !i) {
+        for (let j = 0; j < 6; j++)
+          for (const sign of [-1, 1]) c.fillRect(sign * (j * 2.9 + 2.35) - 0.95, -34, 1.9, 29)
+        c.save()
+        c.font = 'bold 18px Arial'
+        c.textAlign = 'center'
+        c.scale(0.78, 1.65)
+        c.fillText(f.alpine ? '22' : i ? '36' : '18', 0, -29)
+        c.restore()
+      }
+      for (const sign of [-1, 1]) {
+        if (!f.alpine) {
+          c.fillRect(11 * sign - 3, -335, 6, 43)
+          for (let j = 0; j < 3; j++) c.fillRect(sign * (9 + j * 2.5), -168, 1.35, 24)
+        }
+        for (let j = 0; j < 165; j++) {
+          c.fillStyle = 'rgba(12,12,19,' + Math.random() * 0.038 + ')'
+          c.fillRect(
+            sign * (1 + Math.random() * 6),
+            -l * (0.06 + Math.random() * 0.21),
+            0.3 + Math.random() * 0.55,
+            Math.random() * l * 0.08,
+          )
+        }
+      }
+      c.restore()
+    }
+  })
+}
+function facade() {
+  return surface(512, 256, (c) => {
+    c.fillStyle = '#b7b5aa'
+    c.fillRect(0, 0, 512, 256)
+    for (let i = 0; i < 512; i += 5) {
+      c.fillStyle = '#20243224'
+      c.fillRect(i, 0, 1, 256)
+    }
+    c.fillStyle = '#48515b'
+    c.fillRect(0, 1, 512, 15)
+    for (let row = 0; row < 2; row++)
+      for (let i = 0; i < 14; i++) {
+        const x = i * 37,
+          y = row * 103 + 42
+        c.fillStyle = '#343944'
+        c.fillRect(x, y, 35, 64)
+        c.fillStyle = i % 4 ? '#63859b' : '#7996a9'
+        c.fillRect(x + 2, y + 2, 31, 51)
+        c.fillStyle = '#bac7ce'
+        c.fillRect(x + 15, y, 2, 63)
+      }
+    c.fillStyle = '#51545a'
+    c.fillRect(0, 224, 512, 32)
+  })
+}
+function apronJet(target: T.Group, f: Field, d: number, r: number, yaw: number, scale: number) {
+  const p = f.at(d, r, 0.23),
+    rot = -f.course * rad + yaw,
+    parts: T.BufferGeometry[] = []
+  function add(g: T.BufferGeometry, color: number, x: number, y: number, z: number) {
+    const rgb = new T.Color(color),
+      attr = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
+    for (let j = 0; j < attr.count; j++) attr.setXYZ(j, rgb.r, rgb.g, rgb.b)
+    g.setAttribute('color', attr)
+    parts.push(g.translate(x, y, z))
+  }
+  const box = (w: number, h: number, l: number, c: number, x: number, y: number, z: number, a = 0) =>
+    add(new T.BoxGeometry(w, h, l).rotateY(a), c, x, y, z)
+  const stripe = yaw > 0 ? 0x14375e : 0xb93927
+  add(new T.SphereGeometry(1, 18, 12).scale(1.03, 1.08, 8.9), 0xf5f3eb, 0, 1.7, 0)
+  add(new T.SphereGeometry(1, 16, 8).scale(0.78, 0.42, 2.05), 0x223245, 0, 1.99, -6.08)
+  for (const sign of [-1, 1]) {
+    box(8, 0.19, 1.88, 0xd5dadd, sign * 4, 1.39, 1, -sign * 0.26)
+    box(3.43, 0.15, 1.28, 0xe1e6e8, sign * 1.63, 3.55, 7, -sign * 0.22)
+    box(0.27, 0.74, 0.36, 0x24262b, 1.1 * sign, 0.39, 0.5)
+    for (let i = 0; i < 8; i++)
+      box(
+        0.09,
+        0.31,
+        0.38,
+        0x172536,
+        sign * Math.sqrt(1 - ((i * 0.82 - 3.6) / 8.9) ** 2),
+        1.93,
+        i * 0.82 - 3.6,
+      )
+    add(new T.CylinderGeometry(0.59, 0.64, 2.44, 12).rotateX(Math.PI / 2), stripe, sign * 1.37, 2, 4.5)
+  }
+  box(0.2, 2.5, 2, stripe, 0, 2.85, 6.8)
+  box(0.25, 0.93, 0.43, 0x262728, 0, 0.48, -5.6)
+  const mesh = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true }))
+  mesh.rotation.y = rot
+  mesh.position.copy(p)
+  mesh.scale.setScalar(scale)
+  mesh.castShadow = true
+  target.add(mesh)
+  parts.forEach((g) => g.dispose())
+  obstacles.push({
+    p: p.clone().add(new T.Vector3(0, scale * 1.5, 0)),
+    yaw: rot,
+    size: new T.Vector3(2, 1.6, 7).multiplyScalar(scale),
+  })
+}
+export function airports() {
+  const group = new T.Group()
+  obstacles.length = 0
+  const wall = new T.MeshStandardMaterial({ map: facade() })
+  const roof = new T.MeshStandardMaterial({ color: 0x606267 })
+  const paint = new T.MeshStandardMaterial({ color: 0xfac64d })
+  const concrete = new T.MeshStandardMaterial({ color: 0x8b8987 })
+  const lamp = new T.MeshBasicMaterial({ color: 0xfff6cd })
+  for (const f of [J, B]) {
+    const zone = new T.Group()
+    group.add(zone)
+    function block(
+      d: number,
+      r: number,
+      w: number,
+      h: number,
+      l: number,
+      material: T.Material | T.Material[],
+      up = 0,
+      solid = false,
+    ) {
+      const obj = new T.Mesh(new T.BoxGeometry(w, h, l), material)
+      obj.position.copy(f.at(d, r, up + h / 2))
+      obj.rotation.y = -f.course * rad
+      obj.castShadow = h > 1
+      obj.receiveShadow = true
+      zone.add(obj)
+      if (solid)
+        obstacles.push({ p: obj.position, size: new T.Vector3(w / 2, h / 2, l / 2), yaw: obj.rotation.y })
+      return obj
+    }
+    const strips = new T.PlaneGeometry(f.width, f.length, 1, Math.ceil(f.length / 3)).rotateX(-Math.PI / 2)
+    const attr = strips.attributes.position
+    for (let i = 0; i < attr.count; i++)
+      attr.setY(i, f.elevation(f.length / 2 - attr.getZ(i)) - f.base + 0.14)
+    strips.computeVertexNormals()
+    const road = new T.Mesh(
+      strips,
+      new T.MeshStandardMaterial({
+        map: runwayTexture(f),
+        roughness: 0.86,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -3,
+      }),
+    )
+    road.position.copy(f.at(f.length / 2))
+    road.position.y = f.base
+    road.rotation.y = -f.course * rad
+    road.receiveShadow = true
+    zone.add(road)
+    const lights: T.BufferGeometry[] = []
+    for (let d = 3; d < f.length; d += f.alpine ? 22 : 45)
+      for (const sign of [-1, 1]) {
+        const p = f.at(d, sign * (f.width * 0.5 + 0.6), 0.42)
+        lights.push(new T.SphereGeometry(0.29, 6, 5).translate(p.x, p.y, p.z))
+      }
+    zone.add(new T.Mesh(mergeGeometries(lights), lamp))
+    lights.forEach((g) => g.dispose())
+    const terminal = (d: number, r: number, w: number, l: number, h: number, alt = 0) => {
+      block(d, r, w, h, l, [wall, wall, roof, roof, wall, wall], alt, true)
+      block(d, r, w + 1, 0.57, l + 1, roof, h + alt)
+    }
+    const tower = (d: number, r: number) => {
+      terminal(d, r, 7, 7, 16)
+      terminal(d, r, 12, 12, 5, 16)
+      block(d, r, 13, 0.8, 13, roof, 21)
+      block(d, r, 0.3, 6, 0.3, roof, 21)
+    }
+    if (f.alpine) {
+      block(489, 0, 148, 0.11, 121, concrete)
+      terminal(507, -72, 16, 52, 7)
+      terminal(491, 76, 16, 37, 6)
+      tower(452, -68)
+      for (const sign of [-1, 1]) {
+        apronJet(zone, f, 475, sign * 42, sign * 0.75, 0.73)
+        apronJet(zone, f, 510, sign * 45, -sign * 0.85, 0.65)
+      }
+      for (let j = 0; j < 5; j++) {
+        const d = 415 - j * 45,
+          r = -115 - j * 9,
+          p = f.at(d, r)
+        terminal(d, r, 23, 31, 9, height(p.x, p.z) - p.y - 3)
+      }
+    } else {
+      block(788, -241, 138, 0.09, 743, concrete)
+      block(916, -148, 23, 0.09, 1640, concrete)
+      for (const d of [113, 710, 1723]) {
+        block(d, -80, 143, 0.085, 23, concrete)
+        block(d, -80, 142, 0.02, 0.55, paint, 0.096)
+      }
+      block(916, -148, 0.54, 0.025, 1621, paint, 0.096)
+      for (let j = 0; j < 9; j++) {
+        const d = 480 + j * 78
+        block(d, -223, 139, 0.025, 0.52, paint, 0.101)
+        if (j % 3 !== 2) apronJet(zone, f, d, -258, j % 2 ? 1.5 : 1.07, j % 2 ? 1.62 : 1.14)
+      }
+      terminal(848, -326, 42, 227, 11)
+      for (let i = 0; i < 4; i++) terminal(491 + i * 63, -325, 37, 57, 13)
+      tower(1020, -299)
+      for (let i = 0; i < 5; i++) terminal(1190 + i * 89, -259, 45, 61, 12)
+    }
+  }
+  return group
+}

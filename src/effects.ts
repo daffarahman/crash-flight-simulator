@@ -1,0 +1,250 @@
+import * as T from 'three'
+import { type Effect } from './flight'
+import { height, clamp } from './world'
+import { sim } from './sim'
+
+type Puff = {
+  p: T.Vector3
+  v: T.Vector3
+  kind: number
+  life: number
+  age: number
+  radius: number
+  spin: number
+  seed: number
+}
+const rand = () => Math.random() - 0.5
+
+// Camera-facing puffs, with independent momentum, buoyancy and lifetimes.
+// One draw call for sparks, dust, fire and smoke.
+export function particles() {
+  const max = 1900,
+    live: Puff[] = []
+  const geometry = new T.InstancedBufferGeometry(),
+    quad = new T.PlaneGeometry(2, 2)
+  geometry.index = quad.index
+  geometry.setAttribute('position', quad.attributes.position)
+  const add = (name: string, n: number) => {
+    const buf = new T.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(T.DynamicDrawUsage)
+    geometry.setAttribute(name, buf)
+    return buf
+  }
+  const center = add('center', 3),
+    stats = add('stats', 4),
+    roll = add('roll', 1)
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    vertexShader: `
+      attribute vec3 center;
+      attribute vec4 stats;
+      attribute float roll;
+      varying vec4 s;
+      varying vec2 point;
+      void main(){
+        s=stats;point=position.xy;
+        float a=roll;
+        vec2 q=position.xy*stats.y;
+        if(stats.z==2.)q.x*=.12;
+        vec4 p=viewMatrix*vec4(center,1.);
+        p.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader: `
+      varying vec4 s;
+      varying vec2 point;
+      float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+      float noise(vec2 v){
+        vec2 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1.,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+      }
+      void main(){
+        float r=length(point),age=s.x;
+        if(r>1.)discard;
+        if(s.z==2.){gl_FragColor=vec4(1.,.45+.54*(1.-r),.16,1.-age);return;}
+        vec2 u=point*2.85+s.w;
+        float f=noise(u)*.51+noise(u*2.2)*.31+noise(u*5.)*.18;
+        float alpha=(1.-smoothstep(.27,1.,r+(f-.5)*.53))*(1.-smoothstep(.29,1.,age));
+        float light=point.y*.075+.23*f;
+        vec3 c=vec3(.088,.097,.11)+light;
+        if(s.z==0.){c+=vec3(.76);alpha*=.24;}
+        if(s.z==1.){alpha*=.58;}
+        if(s.z==4.){c=vec3(.49,.36,.23)+light;alpha*=.36;}
+        if(s.z==5.){c=vec3(.67,.81,.89)+light;alpha*=.52;}
+        if(s.z==3.){
+          float heat=clamp(1.68-age*2.2-f*.88-r*.4,0.,1.);
+          vec3 flame=mix(vec3(.97,.23,.018),vec3(1.,.99,.61),heat*heat);
+          c=mix(c,flame,smoothstep(.0,.33,heat));alpha*=.94;
+        }
+        gl_FragColor=vec4(c,alpha);
+      }`,
+  })
+  const mesh = new T.Mesh(geometry, mat)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 9
+  const flash = new T.PointLight(0xff9b39, 0, 60)
+  let prev = 0,
+    id = -1
+  const spawn = (e: Effect, k: number, count: number, spd: number, r: number, life: number) => {
+    for (let i = 0; i < count; i++) {
+      const p = e.p.clone().add(new T.Vector3(rand(), 0.5 + rand(), rand()).multiplyScalar(r * 0.74))
+      const v = new T.Vector3(rand() * 1.5, Math.random(), rand() * 1.5).multiplyScalar(spd).add(e.v)
+      live.push({
+        p,
+        v,
+        kind: k,
+        life: life * (0.65 + Math.random() * 0.7),
+        age: 0,
+        radius: r * (0.7 + Math.random() * 0.65),
+        spin: rand() * 6,
+        seed: Math.random() * 53,
+      })
+    }
+  }
+  function update(camera: T.Camera) {
+    const f = sim.f
+    if (id !== sim.resetId) {
+      live.length = 0
+      prev = 0
+      id = sim.resetId
+      flash.intensity = 0
+    }
+    const dt = f.elapsed - prev
+    prev = f.elapsed
+    flash.intensity *= Math.exp(-5 * dt)
+    let blasts = 0
+    for (const e of f.effects) {
+      if (e.kind === 'dust') spawn(e, 4, 2, 5, 1.55 * e.power, 2.45)
+      if (e.kind === 'spray') spawn(e, 5, 4, 12, 1.34 * e.power, 1.9)
+      if (e.kind === 'rubber') spawn(e, 0, 8, 2.7, 0.96, 2.2)
+      if (e.kind === 'smoke') spawn(e, 1, 1, 4, 1.6 * e.power, 5.3)
+      if (e.kind === 'sparks') spawn(e, 2, 6, 12, 0.41, 0.62)
+      if (e.kind === 'burst' && blasts++ < 3) {
+        spawn(e, 3, 22, 13, 4.2 * e.power, 1.52)
+        spawn(e, 2, 36, 23, 0.65, 1.25)
+        spawn(e, 1, 9, 8, 2.24, 6.2)
+        flash.position.copy(e.p)
+        flash.position.y += 2
+        flash.intensity = 1700 * e.power
+      }
+    }
+    sound.update(f.effects)
+    f.effects.length = 0
+    if (live.length > max) live.splice(0, live.length - max)
+    for (let i = live.length - 1; i >= 0; i--) {
+      const b = live[i]
+      b.age += dt
+      if (b.age >= b.life) {
+        live.splice(i, 1)
+        continue
+      }
+      b.p.addScaledVector(b.v, dt)
+      if (b.kind === 2) {
+        b.v.y -= 14 * dt
+        const h = height(b.p.x, b.p.z)
+        if (b.p.y < h) {
+          b.p.y = h
+          b.v.y *= -0.33
+        }
+      } else {
+        b.v.multiplyScalar(Math.exp(-dt * 1.65))
+        b.v.y += dt * (b.kind === 5 ? -9.8 : b.kind === 4 ? 2.3 : b.kind === 0 ? 1.3 : 8)
+        b.v.x += dt * 3
+      }
+    }
+    live.sort((a, b) => camera.position.distanceToSquared(b.p) - camera.position.distanceToSquared(a.p))
+    live.forEach((b, i) => {
+      const t = b.age / b.life
+      center.setXYZ(i, b.p.x, b.p.y, b.p.z)
+      stats.setXYZW(
+        i,
+        t,
+        b.radius * (b.kind === 2 ? 1 : 0.47 + Math.sqrt(t) * (b.kind === 1 ? 3.3 : 1.6)),
+        b.kind,
+        b.seed,
+      )
+      roll.setX(i, b.spin * (1 + t * 0.44))
+    })
+    geometry.instanceCount = live.length
+    for (const b of [center, stats, roll]) b.needsUpdate = true
+  }
+  return { mesh, flash, update }
+}
+
+class Sound {
+  context?: AudioContext
+  master!: GainNode
+  engine!: GainNode
+  wind!: GainNode
+  voices: OscillatorNode[] = []
+  buffer!: AudioBuffer
+  last = -10
+  start() {
+    if (sim.muted) return
+    if (this.context) {
+      void this.context.resume()
+      return
+    }
+    const c = (this.context = new AudioContext())
+    this.master = c.createGain()
+    this.master.gain.value = 0
+    this.master.connect(c.destination)
+    this.engine = c.createGain()
+    this.engine.connect(this.master)
+    this.wind = c.createGain()
+    this.wind.connect(this.master)
+    for (let i = 0; i < 6; i++) {
+      const o = c.createOscillator()
+      o.type = i < 2 ? 'triangle' : 'sine'
+      o.connect(this.engine)
+      o.start()
+      this.voices.push(o)
+    }
+    const b = (this.buffer = c.createBuffer(1, c.sampleRate * 3, c.sampleRate))
+    const data = b.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = rand() * 2
+    const n = c.createBufferSource(),
+      low = c.createBiquadFilter()
+    low.type = 'lowpass'
+    low.frequency.value = 720
+    n.buffer = b
+    n.loop = true
+    n.connect(low)
+    low.connect(this.wind)
+    n.start()
+  }
+  update(fx: Effect[]) {
+    const c = this.context
+    if (!c) return
+    const t = c.currentTime,
+      f = sim.f,
+      thrust = f.power
+    this.master.gain.setTargetAtTime(sim.muted || !sim.flying ? 0 : sim.volume, t, 0.05)
+    this.engine.gain.setTargetAtTime(f.crashed ? 0 : 0.009 + 0.022 * thrust, t, 0.16)
+    this.wind.gain.setTargetAtTime(0.05 + clamp(f.ias / 380) * 0.43 + thrust * 0.55, t, 0.18)
+    for (const [i, o] of this.voices.entries())
+      o.frequency.setTargetAtTime([51, 53, 103, 108, 483, 489][i] * (0.55 + thrust), t, 0.1)
+    if (fx.length && t - this.last > 0.17) {
+      const boom = fx.some((e) => e.kind === 'burst')
+      if (!boom && !fx.some((e) => e.kind === 'rubber' || e.kind === 'sparks')) return
+      this.last = t
+      const n = c.createBufferSource(),
+        g = c.createGain(),
+        filter = c.createBiquadFilter()
+      n.buffer = this.buffer
+      n.playbackRate.value = boom ? 0.45 : 1
+      filter.frequency.value = boom ? 420 : 1700
+      g.gain.value = boom ? 2.1 : 0.36
+      g.gain.exponentialRampToValueAtTime(0.001, t + (boom ? 2 : 0.48))
+      n.connect(filter)
+      filter.connect(g)
+      g.connect(this.master)
+      n.start(t)
+      n.stop(t + 2)
+    }
+  }
+}
+export const sound = new Sound()
+sim.sound = () => sound.start()

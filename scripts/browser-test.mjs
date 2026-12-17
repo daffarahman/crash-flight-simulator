@@ -1,0 +1,71 @@
+import { chromium } from 'playwright'
+import { strict as assert } from 'node:assert'
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || 'chrome',
+  headless: true,
+  args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } })
+  const errors = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.setDefaultTimeout(20000)
+  await page.goto(process.env.TEST_URL || 'http://localhost:5173/')
+  const click = async (s) => page.locator(s).click()
+  const press = async (k) => page.keyboard.press(k)
+  const wait = async (s) => page.locator(s).waitFor({ state: 'visible' })
+  await wait('.primary')
+  await page.waitForFunction(() => document.querySelector('.game canvas')?.width >= 1280)
+  await page.waitForTimeout(1500)
+  await click('.aircraft')
+  await wait('.panel.flights')
+  await click('.flights .option:nth-of-type(2)')
+  await wait('.aircraft:has-text("Chambéry")')
+  await click('.viewButton')
+  await click('.viewPicker button:nth-child(3)')
+  await wait('.viewButton:has-text("Wing")')
+  await click('.tools button:first-child')
+  await wait('[title="Mute sound"]')
+  await click('.tools button:last-child')
+  await wait('.panel.settings')
+  await page.selectOption('select', '0.7')
+  await press('Escape')
+  await page.waitForFunction(() => document.querySelector('.game canvas')?.width === 896)
+  await press('k')
+  await wait('.panel.controls')
+  await press('Escape')
+  await press('m')
+  await wait('.panel.map')
+  await press('Escape')
+  await press('1')
+  await wait('.aircraft:has-text("Courchevel")')
+  await press('Space')
+  await wait('.primary:has-text("Pause")')
+  await wait('.viewButton:has-text("Chase")')
+  await press('g')
+  await press('f')
+  await wait('.systems:has-text("EXT")')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => Number(document.querySelector('input[aria-label=Throttle]')?.value) > 40)
+  await page.keyboard.up('w')
+  await press('p')
+  await wait('.panel.pause')
+  await press('p')
+  await click('.dock button:last-child')
+  await wait('.primary:has-text("Fly")')
+  await wait('.systems:has-text("UP")')
+  await press('3')
+  await wait('.aircraft:has-text("Chambéry")')
+  await wait('.systems:has-text("DOWN")')
+  await press('4')
+  await wait('.aircraft:has-text("Courchevel")')
+  assert.deepEqual(errors, [])
+  console.log(
+    'Browser smoke test passed for all four starts, views, sound switch, resolution, keyboard controls, map, gear, throttle, pause and reset',
+  )
+} finally {
+  await browser.close()
+}
