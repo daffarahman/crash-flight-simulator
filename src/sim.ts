@@ -1,19 +1,19 @@
-import * as T from 'three'
 import { Flight } from './flight'
-import { B, J, S, loadDEM, loadLand, loadEngadin, clamp } from './world'
-import { photos, type Images } from './terrain'
-import { parseParts, type PlaneData } from './plane'
-import { models, type Model } from './aircraft'
+import { B, J, S, clamp } from './world'
+import type { Images } from './terrain'
+import type { PlaneData } from './plane'
+import type { Model } from './aircraft'
+import { preferences, savePreferences } from './preferences'
 import { airborne, groundStarts, startsAt, type FlightStart } from './starts'
 import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 
 const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'map' | 'settings' | 'pause'
+export type Panel = 'controls' | 'map' | 'settings' | 'pause' | 'downloads' | 'install'
 export type MenuStep = 'mode' | 'free' | 'normal' | 'scenarios'
 export const sim = {
-  f: new Flight(),
+  f: new Flight(preferences.model),
   images: {} as Images,
   buildings: undefined as Float32Array | undefined,
   geos: {} as Record<Model, PlaneData>,
@@ -25,6 +25,7 @@ export const sim = {
   route: planRoute(startsAt(J, 'Runway')[0], startsAt(B, 'Runway')[0]),
   normalFlight: undefined as NormalFlight | undefined,
   ready: false,
+  initialized: false,
   running: false,
   panels: [] as Panel[],
   get panel() {
@@ -38,10 +39,16 @@ export const sim = {
   intro: true,
   align: 0,
   hidden: false,
-  muted: true,
-  quality: 1,
-  volume: 0.45,
-  shake: true,
+  muted: preferences.muted,
+  quality: preferences.quality,
+  adaptive: preferences.adaptive,
+  battery: preferences.battery,
+  volume: preferences.volume,
+  shake: preferences.shake,
+  remember() {
+    savePreferences(this)
+    this.dirty()
+  },
   redraw: () => {},
   dirty: () => {},
   sound: () => {},
@@ -57,7 +64,11 @@ export const sim = {
     this.dirty()
   },
   preview(model: Model) {
-    if (this.f.model !== model) this.reset(airborne[0], model)
+    if (this.f.model !== model) {
+      if (!this.initialized) this.f = new Flight(model)
+      else this.reset(airborne[0], model)
+      this.remember()
+    }
   },
   launch(start: FlightStart | Route, obstacle?: Model) {
     this.menu = ''
@@ -131,8 +142,9 @@ export const sim = {
   },
   toggleSound() {
     this.muted = !this.muted
+    if (!this.volume && !this.muted) this.volume = 0.45
     if (!this.muted) this.sound()
-    this.dirty()
+    this.remember()
   },
   action(code: string) {
     const f = this.f
@@ -192,63 +204,9 @@ export const sim = {
     this.dirty()
   },
 }
-// Keep the second region off the initial loading path. Start fetching as soon
-// as it is selected and share the work across setup steps and repeat flights.
-let loadingSwiss: Promise<void> | undefined
-export function prepareEngadin() {
-  return (loadingSwiss ??= (async () => {
-    const loader = new T.TextureLoader()
-    async function binary(name: string) {
-      const response = await fetch('/' + name + '.bin')
-      if (!response.ok) throw new Error('Could not load ' + name)
-      return response.arrayBuffer()
-    }
-    const [dem, boxes, ...images] = await Promise.all([
-      binary('engadin'),
-      binary('samedan'),
-      ...['engadin', 'upperEngadin', 'lszs', 'lszs-south', 'lszs-north'].map(
-        async (name) => [name, await loader.loadAsync('/' + name + '.jpg')] as const,
-      ),
-    ])
-    loadEngadin(dem)
-    Object.assign(sim.images, Object.fromEntries(images))
-    sim.buildings = new Float32Array(boxes)
-  })().catch((error) => {
-    loadingSwiss = undefined
-    throw error
-  }))
-}
-export async function init(progress: (n: number) => void) {
-  const loader = new T.TextureLoader()
-  const names = [...Object.keys(photos), 'sky']
-  let i = 0
-  await Promise.all([
-    ...names.map(async (name) => {
-      sim.images[name] = await loader.loadAsync('/' + name + '.jpg')
-      progress(++i)
-    }),
-    fetch('/land.bin')
-      .then((r) => r.arrayBuffer())
-      .then((buffer) => {
-        loadLand(buffer)
-        progress(++i)
-      }),
-    fetch('/alps.bin')
-      .then((r) => r.arrayBuffer())
-      .then((b) => {
-        loadDEM(b)
-        progress(++i)
-      }),
-    ...models.map(async (model) => {
-      const [meta, b] = await Promise.all([
-        fetch('/' + model + '.json').then((r) => r.json()),
-        fetch('/' + model + '.bin').then((r) => r.arrayBuffer()),
-      ])
-      sim.geos[model] = parseParts(meta, b)
-      progress(++i)
-    }),
-  ])
-  sim.mainMenu()
+export function pauseForInterruption() {
+  sim.f.keys.clear()
+  if (sim.flying || (sim.normalFlight?.transition && !sim.panel)) sim.open('pause')
 }
 export function keyboard() {
   const flightKeys = [
@@ -269,7 +227,7 @@ export function keyboard() {
     'Space',
   ]
   window.onkeydown = (e) => {
-    if (!sim.ready || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
+    if ((!sim.ready && !sim.menu) || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
     if (sim.normalFlight?.transition && e.code !== 'KeyR') return
     if (e.code === 'Escape' && sim.panel) {
       if (!e.repeat) sim.close()
@@ -299,9 +257,18 @@ export function keyboard() {
     } else sim.action(e.code)
   }
   window.onkeyup = (e) => sim.f.keys.delete(e.code)
-  window.onblur = () => {
-    sim.f.keys.clear()
-    if (sim.flying || (sim.normalFlight?.transition && !sim.panel)) sim.open('pause')
+  const visibility = () => {
+    if (document.hidden) pauseForInterruption()
+    sim.redraw()
+  }
+  window.addEventListener('blur', pauseForInterruption)
+  window.addEventListener('pagehide', pauseForInterruption)
+  document.addEventListener('visibilitychange', visibility)
+  return () => {
+    window.onkeydown = window.onkeyup = null
+    window.removeEventListener('blur', pauseForInterruption)
+    window.removeEventListener('pagehide', pauseForInterruption)
+    document.removeEventListener('visibilitychange', visibility)
   }
 }
 export function mouse(canvas: HTMLElement) {

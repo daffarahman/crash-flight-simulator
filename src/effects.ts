@@ -253,7 +253,7 @@ class Sound {
     const t = c.currentTime,
       f = sim.f,
       thrust = f.power
-    const level = sim.flying ? 1 : sim.menu && !sim.panel ? 0.35 : 0
+    const level = document.hidden ? 0 : sim.flying ? 1 : sim.menu && !sim.panel ? 0.35 : 0
     this.master.gain.setTargetAtTime(sim.muted ? 0 : sim.volume * level, t, 0.05)
     const engines = f.health.reduce((a, h) => a + h, 0) / f.health.length
     this.engine.gain.setTargetAtTime(f.crashed ? 0 : engines * (0.009 + 0.022 * thrust), t, 0.16)
@@ -288,3 +288,6 @@ class Sound {
 }
 export const sound = new Sound()
 sim.sound = () => sound.start()
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  if (document.hidden && sound.context) sound.master.gain.setTargetAtTime(0, sound.context.currentTime, 0.03)
+})

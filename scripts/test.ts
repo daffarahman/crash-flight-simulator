@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
+import { FrameBudget } from '../src/frameBudget.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
 import { sim } from '../src/sim.ts'
@@ -31,6 +32,25 @@ import {
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 loadEngadin(readFileSync('public/engadin.bin').buffer)
+for (const hz of [60, 90, 120, 144]) {
+  const budget = new FrameBudget()
+  let elapsed = 0, draws = 0
+  for (let i = 0; i < hz * 10; i++) {
+    const dt = budget.frame(1 / hz, true, true, false)
+    if (dt) draws++
+    elapsed += dt
+  }
+  assert.equal(draws, 300)
+  assert(Math.abs(elapsed - 10) < 1e-6)
+}
+{
+  const budget = new FrameBudget()
+  for (let i = 0; i < 200; i++) budget.frame(1 / 20, true, false, true)
+  assert.equal(budget.quality, 0.6)
+  for (let i = 0; i < 1000; i++) budget.frame(1 / 60, true, false, true)
+  assert.equal(budget.quality, 1)
+}
+console.log('Battery saver timing and adaptive resolution passed')
 const f = new Flight()
 for (const model of models) {
   f.reset(airborne[0], model)

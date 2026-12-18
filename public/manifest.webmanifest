@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Crash Flight Sim · The Alps",
+  "short_name": "Flight Sim",
+  "description": "Fly a Boeing 707 or Cessna 172 over the French and Swiss Alps.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121921",
+  "theme_color": "#121921",
+  "categories": ["games", "simulation"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

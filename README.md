@@ -6,13 +6,13 @@ Fly a Boeing 707 or a Cessna 172 over the French or Swiss Alps. Both aircraft us
 
 ## Running it
 
-From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The app loads around 51 MB of local scenery and model data. It needs a browser with WebGL 2 and works best with hardware acceleration. Settings includes a Performance mode that reduces resolution and hides instanced trees.
+From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The simulator needs a browser with WebGL 2 and works best with hardware acceleration. For offline use, run `npm run build` and `npm run preview`, then open the preview URL. The development server does not install a service worker.
 
 The simulator opens on the main menu. Choose **Free Flight** for a takeoff or final approach, **Normal Flight** for a guided trip between airports, or **Scenarios** for a preset airborne start. Select your aircraft and press **Start flight** once. The simulation begins immediately.
 
 The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
 
-For Switzerland, choose Samedan · Engadin (LSZS) in **Normal Flight** or **Free Flight**, or choose **Scenarios → Engadin valley**. The first selection loads another 33 MB of scenery from local files. The French and Swiss maps are separate. Normal Flight connects them through a marked gate.
+For Switzerland, choose Samedan · Engadin (LSZS) in **Normal Flight** or **Free Flight**, or choose **Scenarios → Engadin valley**. The first selection loads 31.7 MB of scenery if you haven't already saved it. The French and Swiss maps are separate. Normal Flight connects them through a marked gate.
 
 ![Cessna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
 
@@ -20,7 +20,30 @@ Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
 Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
-The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing and Flyby. Outside the aircraft, drag the scene to orbit manually and scroll to zoom. Audio is muted initially. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing and Flyby. Outside the aircraft, drag the scene to orbit manually and scroll to zoom. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+
+## Install and fly offline
+
+Choose **Install game** from the main menu to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
+
+Open **Downloads** from the menu or **Manage downloads** in Settings. Wait for **Ready for offline flight** before disconnecting. The French Alps pack includes both aircraft and the scenery used by the menu. All flights need it. Choose **Save** next to Swiss Alps before flying to or from Samedan offline.
+
+| Pack | Saved files | Transfer with Brotli for binary data |
+| --- | ---: | ---: |
+| French Alps and both aircraft | 51.8 MB | 31.7 MB |
+| Swiss Alps | 31.7 MB | 26.2 MB |
+
+Progress measures file bytes after decompression. **Retry scenery** reuses complete files and downloads the missing or damaged files. Removing a pack clears its saved files. A map already loaded in memory remains usable until you close the game. After removing the base pack, use **Downloads** to restore it. Browsers can reclaim site storage, so check saved maps before going offline.
+
+The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
+
+The simulator requests a screen wake lock during flight when supported. Switching apps pauses the flight. If the graphics context is lost, wait for the 3D view to return and choose **Resume flight**. Game updates appear in the main menu. Choose **Update game** to reload there.
+
+### Production hosting
+
+Serve the contents of `dist` at the origin root over HTTPS. Keep `/sw.js` and `/index.html` revalidatable. The build writes Brotli sidecars next to the original `.bin` files. The preview server negotiates them automatically. Configure your host to serve the matching `.bin.br` for a `.bin` request when the client accepts Brotli, with `Content-Encoding: br`, `Content-Type: application/octet-stream` and `Vary: Accept-Encoding`. Keep the original files for other clients. The game works without this optimization.
+
+The service worker caches the menu, renderer, fonts, icons and previews. Map and aircraft files use individual SHA-256 revisions, so a code-only release keeps existing downloads. Preserve query strings and serve the original file bytes after HTTP decoding. Automatic image conversion changes the checksums.
 
 ## Cockpit view
 
@@ -167,6 +190,7 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 - `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for both aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
+- `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, map removal, graphics recovery and updates.
 - `npm run test:browser` drives local Chrome with Playwright while the dev server is running. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server, including a production preview.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate both aircraft from `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 

@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "tsx scripts/test.ts",
-    "test:browser": "node scripts/browser-test.mjs"
+    "test:browser": "node scripts/browser-test.mjs",
+    "test:pwa": "node scripts/pwa-test.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
 import {
   ArrowLeft,
+  ArrowRight,
   Camera,
   Keyboard,
   Maximize,
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
+import { Downloads, InstallHelp } from './Offline'
+import { useFlightWakeLock } from './pwa'
 import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
 import { TaxiMap } from './AirportChart'
 import { sim, type Panel } from './sim'
@@ -345,12 +348,22 @@ const bindings = [
   ],
 ] as const
 const titles = {
+  downloads: 'Downloads',
+  install: 'Install game',
   controls: 'Flight controls',
   map: 'Navigation map',
   settings: 'Settings',
   pause: 'Flight paused',
 }
 function Modal({ panel }: { panel: Panel }) {
+  const dialog = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const previous = document.activeElement
+    dialog.current?.focus()
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+    }
+  }, [])
   const f = sim.f
   const flight = sim.normalFlight
   const next = flight?.next
@@ -365,6 +378,9 @@ function Modal({ panel }: { panel: Panel }) {
   return (
     <div className="overlay" onPointerDown={() => sim.close()}>
       <div
+        ref={dialog}
+        tabIndex={-1}
+        aria-modal="true"
         role="dialog"
         aria-label={title}
         className={'panel ' + panel}
@@ -381,6 +397,8 @@ function Modal({ panel }: { panel: Panel }) {
             </button>
           )}
         </header>
+        {panel === 'downloads' && <Downloads />}
+        {panel === 'install' && <InstallHelp />}
         {panel === 'controls' && touch && (
           <div className="touchGuide">
             <h3>Left joystick</h3>
@@ -474,19 +492,22 @@ function Modal({ panel }: { panel: Panel }) {
                   sim.volume = +e.target.value / 100
                   sim.muted = !sim.volume
                   sim.sound()
-                  sim.dirty()
+                  sim.remember()
                 }}
               />
             </div>
             <div className="setting">
               Render quality
               <select
-                value={sim.quality}
+                aria-label="Render quality"
+                value={sim.adaptive ? 'auto' : sim.quality}
                 onChange={(e) => {
-                  sim.quality = +e.target.value
-                  sim.dirty()
+                  sim.adaptive = e.target.value === 'auto'
+                  sim.quality = sim.adaptive ? 1 : +e.target.value
+                  sim.remember()
                 }}
               >
+                <option value="auto">Adaptive</option>
                 <option value="0.7">Performance</option>
                 <option value="1">Standard</option>
                 <option value="1.5">High</option>
@@ -494,12 +515,25 @@ function Modal({ panel }: { panel: Panel }) {
             </div>
             <button
               className="setting"
+              aria-pressed={sim.battery}
+              onClick={() => {
+                sim.battery = !sim.battery
+                sim.remember()
+              }}
+            >
+              Battery saver · 30 FPS <b>{sim.battery ? 'On' : 'Off'}</b>
+            </button>
+            <button
+              className="setting"
               onClick={() => {
                 sim.shake = !sim.shake
-                sim.dirty()
+                sim.remember()
               }}
             >
               Impact camera shake <b>{sim.shake ? 'On' : 'Off'}</b>
+            </button>
+            <button className="setting" onClick={() => sim.open('downloads')}>
+              Manage downloads <ArrowRight />
             </button>
             {document.fullscreenEnabled && (
               <button className="setting" onClick={fullscreen}>
@@ -606,6 +640,7 @@ function MapTransfer({ flight }: { flight: NormalFlight }) {
   )
 }
 export function HUD() {
+  useFlightWakeLock(sim.flying)
   const touch = useTouchMode()
   const cockpit = sim.view === 'Cockpit'
   const [, update] = useReducer((x) => x + 1, 0)
@@ -656,6 +691,7 @@ export function HUD() {
       }}
     >
       {!sim.menu && !sim.hidden && !cockpit && <div className="shade" />}
+      {!sim.ready && <div className="menu-poster" />}
       {sim.menu ? (
         <MainMenu step={sim.menu} />
       ) : !sim.hidden ? (

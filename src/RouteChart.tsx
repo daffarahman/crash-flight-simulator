@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three'
 import { bounds } from './terrain'
+import { photoURL, useDownloads } from './downloads'
 import { runwayNumber } from './starts'
 import { clamp, inEngadin } from './world'
 import type { Route } from './routes'
@@ -18,6 +19,7 @@ function Track({
   arrival: boolean
 }) {
   const width = split ? 425 : 850
+  useDownloads()
   const swiss = inEngadin(points[0].x)
   const key = swiss ? 'engadin' : 'region'
   const map = bounds(key)
@@ -46,7 +48,7 @@ function Track({
   return (
     <svg x={split && swiss ? width : 0} width={width} height="390" overflow="hidden">
       <image
-        href={'/' + key + '.jpg'}
+        href={photoURL(key)}
         preserveAspectRatio="none"
         x={(map.x - ox) * scale}
         y={(map.y - oz) * scale}

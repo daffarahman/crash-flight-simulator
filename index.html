@@ -5,11 +5,20 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover" />
     <meta name="theme-color" content="#121921" />
     <link rel="icon" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Flight Sim" />
     <title>Crash Flight Sim · The Alps</title>
     <meta name="description" content="Fly a Boeing 707 or Cessna 172 over the French and Swiss Alps." />
   </head>
-  <body style="margin: 0; background: #18232f">
-    <div id="root"></div>
+  <body style="margin: 0; background: #121921">
+    <div id="root">
+      <div style="height:100dvh;display:grid;place-content:center;justify-items:center;gap:16px;color:white;font:italic 800 24px system-ui">
+        <img src="/icon.svg" width="76" height="76" alt="" />
+        CRASH FLIGHT SIM
+        <noscript>Enable JavaScript to fly.</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

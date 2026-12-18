@@ -1,0 +1,213 @@
+.menu-poster {
+  position: absolute;
+  inset: 0;
+  background: #18232f url('/preview.jpg') center / cover;
+}
+@media (max-aspect-ratio: 108/100) {
+  .menu-poster {
+    background-image: url('/preview-portrait.jpg');
+  }
+}
+
+.menu-bar {
+  gap: 12px;
+  min-width: 0;
+}
+.menu .pack-status {
+  max-width: 260px;
+  position: relative;
+  min-width: 0;
+  padding: 0 14px;
+  height: 44px;
+  border-radius: 12px;
+  color: white;
+  background: #08192dc9;
+  text-align: left;
+  font-size: 13px;
+  overflow: hidden;
+}
+.pack-status span {
+  min-width: 0;
+}
+.pack-status small,
+.pack-status span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pack-status small {
+  display: block;
+  font: 11px var(--mono);
+  color: #d5dfe8;
+}
+.pack-status progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+.pack-status:hover,
+.pack-buttons button:not(.active):hover {
+  background: #30475c;
+}
+.pack-status svg,
+.pack-row > svg,
+.offline-summary svg {
+  color: var(--accent);
+}
+.pack-status progress,
+.pack progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  accent-color: var(--accent);
+}
+.pack-status progress::-webkit-progress-bar,
+.pack progress::-webkit-progress-bar {
+  background: #354657;
+}
+.pack-status progress::-webkit-progress-value,
+.pack progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.pack progress {
+  margin-top: 10px;
+}
+.panel.downloads {
+  width: 476px;
+}
+.offline-summary,
+.pack-row,
+.pack-buttons {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.offline-summary {
+  background: #233447;
+  padding: 16px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+}
+.offline-summary small,
+.pack small {
+  display: block;
+  color: #bdccdb;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.pack {
+  padding: 16px 0;
+  border-bottom: 1px solid #ffffff24;
+}
+.pack-buttons {
+  gap: 6px;
+  margin-left: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.pack-buttons button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  background-color: #ffffff0f;
+}
+.pack-buttons button.active {
+  background: var(--accent);
+}
+.pack-buttons button.active:hover {
+  background: #ffa465;
+}
+.pack-buttons > button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.pack > .pack-buttons {
+  margin-top: 10px;
+}
+.pack p[role='alert'] {
+  color: #ffa465;
+}
+.panel:focus {
+  outline: none;
+}
+.panel:is(.downloads, .install, .settings) header button {
+  width: 44px;
+  height: 44px;
+}
+.graphics-error {
+  text-align: center;
+  padding: 24px;
+}
+.graphics-error strong {
+  font-size: 22px;
+}
+.graphics-error span {
+  max-width: 370px;
+  line-height: 1.55;
+}
+.graphics-error button {
+  width: auto;
+  margin: 0;
+}
+@media (max-width: 940px) {
+  .menu .menu-tools span {
+    display: none;
+  }
+  .menu .menu-tools button {
+    padding: 0;
+    width: 44px;
+  }
+}
+@media (max-width: 520px) {
+  .menu .menu-bar {
+    gap: 6px;
+  }
+  .menu .menu-tools {
+    gap: 4px;
+  }
+  .menu .pack-status {
+    padding: 0 8px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+  .menu .pack-status svg {
+    display: none;
+  }
+  .pack-status small {
+    font-size: 10px;
+  }
+  .pack-row > svg {
+    display: none;
+  }
+  .pack-row {
+    gap: 8px;
+  }
+  .pack-buttons button {
+    padding: 0 9px;
+  }
+  .pack-buttons button.active svg {
+    display: none;
+  }
+  .pack small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 420px) {
+  .menu-mode .menu-bar:has(.pack-status) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .menu-mode .menu-bar:has(.pack-status) .menu-tools {
+    justify-content: space-between;
+  }
+  .menu-mode .pack-status {
+    max-width: none;
+  }
+  .menu-mode .pack-status span {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+}

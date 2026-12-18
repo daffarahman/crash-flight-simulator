@@ -1,5 +1,6 @@
 import { MoveHorizontal } from 'lucide-react'
 import { memo } from 'react'
+import { photoURL, useDownloads } from './downloads'
 import { aircraft, type Model } from './aircraft'
 import { startsAt, type GroundStart } from './starts'
 import { bounds } from './terrain'
@@ -15,6 +16,7 @@ export const silhouettes = {
 
 // Local X follows the reference runway, local Y points to its right.
 const AirportSurface = memo(function AirportSurface({ field, scale }: { field: Field; scale: number }) {
+  useDownloads()
   const key = field.id.toLowerCase()
   const photo = bounds(key)
   const north = 90 - field.course
@@ -23,7 +25,7 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
     return (
       <>
         <image
-          href="/lszs.jpg"
+          href={photoURL('lszs')}
           transform={`rotate(${north})`}
           x={photo.x - field.x}
           y={photo.y - field.z}
@@ -31,15 +33,15 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
           height={photo.w}
         />
         <g transform="rotate(90)">
-          <image href="/lszs-south.jpg" x="-216" y="-944" width="384" height="1024" />
-          <image href="/lszs-north.jpg" x="-216" y="-1920" width="384" height="1024" />
+          <image href={photoURL('lszs-south')} x="-216" y="-944" width="384" height="1024" />
+          <image href={photoURL('lszs-north')} x="-216" y="-1920" width="384" height="1024" />
         </g>
       </>
     )
   return (
     <>
       <image
-        href={'/' + key + '.jpg'}
+        href={photoURL(key)}
         transform={`rotate(${north})`}
         x={photo.x - field.x}
         y={photo.y - field.z}

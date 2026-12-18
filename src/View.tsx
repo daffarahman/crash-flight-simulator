@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
-import { sim, mouse } from './sim'
+import { sim, mouse, pauseForInterruption } from './sim'
+import { FrameBudget } from './frameBudget'
 import { landscape, environment, woods, sunlight } from './terrain'
 import { aircraftLayer, cockpit } from './cockpit'
 import { makePlane } from './plane'
@@ -72,7 +73,7 @@ function build() {
     lastId = -1,
     lastTime = 0,
     first = true
-  function tick(camera: T.PerspectiveCamera, delta: number) {
+  function tick(camera: T.PerspectiveCamera, delta: number, quality: number) {
     const f = sim.f
     const scale = f.spec.scale
     const fresh = lastId !== sim.resetId
@@ -117,7 +118,7 @@ function build() {
     propeller.visible = previewTime > 0 && f.model === '172'
     if (propeller.visible) propeller.rotation.z = previewTime * 18
     fields.update()
-    forest.visible = sim.quality >= 1
+    forest.visible = quality >= 1
     sun.castShadow = f.agl < 95
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
@@ -132,7 +133,7 @@ function build() {
     }
     terrain.update(plane.group.position)
     markers.update(sim.normalFlight, f.p, camera)
-    lakes.update(f, camera, sim.quality)
+    lakes.update(f, camera, quality)
     fx.update(camera)
     sky.position.copy(camera.position)
     flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
@@ -232,27 +233,46 @@ function build() {
   }
   return { scene, tick, dispose, cabin, reducedMotion }
 }
-function Scene() {
+type ViewProps = { setLost: (value: boolean) => void }
+function Scene({ setLost }: ViewProps) {
   const { scene, tick, dispose, cabin, reducedMotion } = useMemo(build, [])
   const { gl, setDpr, invalidate } = useThree()
-  const resolution = useMemo(() => ({ value: 1 }), [])
+  const budget = useMemo(() => new FrameBudget(), [])
   useEffect(() => {
     sim.redraw = invalidate
     mouse(gl.domElement)
     invalidate()
     const refresh = () => invalidate()
+    const lost = (event: Event) => {
+      event.preventDefault()
+      pauseForInterruption()
+      setLost(true)
+    }
+    const restored = () => {
+      setLost(false)
+      invalidate()
+    }
+    gl.domElement.addEventListener('webglcontextlost', lost)
+    gl.domElement.addEventListener('webglcontextrestored', restored)
     reducedMotion.addEventListener('change', refresh)
     return () => {
+      gl.domElement.removeEventListener('webglcontextlost', lost)
+      gl.domElement.removeEventListener('webglcontextrestored', restored)
       reducedMotion.removeEventListener('change', refresh)
       dispose()
     }
-  }, [gl, invalidate, dispose, reducedMotion])
-  useFrame(({ camera, scene: world }, dt) => {
-    if (resolution.value !== sim.quality) {
-      resolution.value = sim.quality
-      setDpr(sim.quality)
+  }, [gl, invalidate, dispose, reducedMotion, setLost])
+  useFrame(({ camera, scene: world, viewport }, dt) => {
+    if (document.hidden || gl.getContext().isContextLost()) return
+    const moving = sim.flying || !!(sim.menu && !sim.panel && !reducedMotion.matches)
+    const delta = budget.frame(dt, moving, sim.battery, sim.adaptive)
+    if (!delta && moving && sim.ready) {
+      invalidate()
+      return
     }
-    tick(camera as T.PerspectiveCamera, Math.min(dt, 0.16))
+    const quality = sim.adaptive ? budget.quality : sim.quality
+    if (viewport.dpr !== quality) setDpr(quality)
+    tick(camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
     gl.render(world, camera)
     if (sim.view === 'Cockpit') cabin.render(gl, world)
     // Keep the loading screen opaque through the first frame of the new map.
@@ -264,7 +284,7 @@ function Scene() {
   }, 1)
   return <primitive object={scene} />
 }
-export function View() {
+export function View({ setLost }: ViewProps) {
   return (
     <Canvas
       camera={{ near: 0.34, far: 49000, fov: 42 }}
@@ -275,7 +295,7 @@ export function View() {
       flat
     >
       <fogExp2 attach="fog" args={['#becfdf', 0.000139]} />
-      <Scene />
+      <Scene setLost={setLost} />
     </Canvas>
   )
 }

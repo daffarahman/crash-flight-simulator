@@ -5,6 +5,7 @@ import {
   Check,
   CircleOff,
   Flag,
+  HardDriveDownload,
   Keyboard,
   MapPin,
   MountainSnow,
@@ -23,7 +24,10 @@ import { DeparturePicker } from './DeparturePicker'
 import { AirportChart, silhouettes } from './AirportChart'
 import { RouteChart } from './RouteChart'
 import { planRoute } from './routes'
-import { sim, prepareEngadin, type MenuStep } from './sim'
+import { sim, type MenuStep } from './sim'
+import { base, download, engadin, useDownloads } from './downloads'
+import { InstallButton, MenuStatus } from './Offline'
+import { usePwa } from './pwa'
 import './menu.css'
 
 function go(step: MenuStep) {
@@ -96,18 +100,19 @@ function FlightActions({ onAdvance, last = true }: { onAdvance: () => void; last
     (sim.menu === 'free' && sim.departure.field === S) ||
     (sim.menu === 'normal' && (sim.route.start.field === S || sim.route.destination === S)) ||
     (sim.menu === 'scenarios' && sim.airStart.field === S)
-  const [failed, setFailed] = useState(false)
-  const waiting = last && swiss && !sim.buildings
-  function prepare() {
-    setFailed(false)
-    prepareEngadin().then(
-      () => sim.dirty(),
-      () => setFailed(true),
-    )
+  useDownloads()
+  const { online, applying } = usePwa()
+  const missing = !base.loaded ? base : swiss && !engadin.loaded ? engadin : undefined
+  const waiting = last && missing
+  let label = last ? 'Start flight' : 'Next'
+  if (waiting) {
+    if (waiting.busy) label = 'Loading…'
+    else if (!online) label = 'Offline'
+    else label = waiting.error ? 'Retry scenery' : 'Download'
   }
   useEffect(() => {
-    if (swiss) prepare()
-  }, [swiss])
+    if (swiss && !engadin.error && !engadin.busy) void download(engadin)
+  }, [swiss, engadin.busy])
   return (
     <div className="flight-actions">
       <button className="menu-back" onClick={() => sim.menuBack()}>
@@ -115,10 +120,10 @@ function FlightActions({ onAdvance, last = true }: { onAdvance: () => void; last
       </button>
       <button
         className="menu-action"
-        onClick={waiting && failed ? prepare : onAdvance}
-        disabled={(last && !sim.ready) || (waiting && !failed)}
+        onClick={waiting ? () => download(waiting) : onAdvance}
+        disabled={applying || (waiting ? waiting.busy || !online : last && !sim.ready)}
       >
-        {waiting ? (failed ? 'Retry scenery' : 'Loading…') : last ? 'Start flight' : 'Next'} <ArrowRight />
+        {label} <ArrowRight />
       </button>
     </div>
   )
@@ -310,14 +315,13 @@ export function MainMenu({ step }: { step: MenuStep }) {
   return (
     <main className={'menu menu-' + step} inert={!!sim.panel}>
       <header className="menu-bar">
-        <svg className="menu-brand" viewBox="0 0 68 32" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M0 4h25l3 6H6zm9 9h20l2 5H15zm10 8h12l1 5h-7zM68 4H43l-3 6h22zm-9 9H39l-2 5h16zm-10 8H37l-1 5h7z"
-          />
-          <path fill="#fff" d="M34 0l5 12-5 20-5-20z" />
-        </svg>
+        <MenuStatus />
         <div className="menu-tools">
+          {step === 'mode' && <InstallButton />}
+          <button title="Downloads" onClick={() => sim.open('downloads')}>
+            <HardDriveDownload />
+            <span>Downloads</span>
+          </button>
           <button title="Controls" onClick={() => sim.open('controls')}>
             <Keyboard />
             <span>Controls</span>
