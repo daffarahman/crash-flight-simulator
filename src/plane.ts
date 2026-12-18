@@ -3,9 +3,10 @@ import { Flight } from './flight'
 import { aircraft, type Model } from './aircraft'
 import { buildStructure, type Seam } from './structure'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { clamp, smooth } from './world'
+import { smooth } from './world'
 import { skyShader, sunlight } from './terrain'
 import { glassShader } from './cockpit/glass'
+import { airbusDeformation, airbusFinish } from './airbusMaterial'
 
 export type PlaneData = Record<string, T.BufferGeometry>
 export function parseParts(meta: Record<string, number[]>, bin: ArrayBuffer) {
@@ -61,7 +62,7 @@ function skin(id: string, g: T.BufferGeometry, layout: Layout) {
       if (s.b.kind === 'engine' && s.b.id !== 'engine') continue
       if (s.b.kind === 'wing' && self.kind !== 'wing' && !id.startsWith('root')) continue
       if (id.startsWith('root') && s.b.kind !== 'wing') continue
-      if (s.b.kind === 'tail' && self.kind === 'hull' && s.b.id !== 'fin' && z < (self.scale < 1 ? 3.9 : 18))
+      if (s.b.kind === 'tail' && self.kind === 'hull' && s.b.id !== 'fin' && z < s.center.z - 3 * self.scale)
         continue
       const d = Math.abs(cut(s, x, y, z))
       if (d < distance) {
@@ -93,7 +94,7 @@ export function updateNoseDoors(f: Flight, left: T.Matrix4, right: T.Matrix4) {
   }
 }
 
-const deformationFor = (count: number, model: Model) => `
+const deformationFor = (count: number, model: Model, { root, tip }: Layout['wingGeometry']) => `
     const float unitScale = ${aircraft[model].scale.toFixed(3)};
     attribute vec4 frame;
     attribute float surface,edgeDistance;
@@ -102,7 +103,9 @@ const deformationFor = (count: number, model: Model) => `
     // Pack seam strain and scorching into the two unused position components.
     uniform vec4 dent[${count * 2}],pressure[${count * 2}];
     float failure(int id){return dent[id*2].w;}
-    uniform float flap,ailerons,pitch,rudder,flex,propAngle,throttle;
+    uniform float flap,ailerons,pitch,rudder,propAngle,throttle,bay;
+    uniform vec2 flex;
+    uniform vec4 travel[${Math.ceil(count / 4)}];
     mat4 skinTransform(){
       float blend=frame.z*(1.-step(.999,failure(int(frame.w))));
       mat4 skin=pose[int(frame.x)]*(1.-blend)+pose[int(frame.y)]*blend;
@@ -142,28 +145,32 @@ const deformationFor = (count: number, model: Model) => `
       float x=abs(a.x);
       float side=sign(a.x);
       float torn=failure(int(frame.w));
+      float drive=travel[id/4][id%4];
+      float span=clamp((x-${root.toFixed(3)})/${(tip - root).toFixed(3)},0.,1.);
+      float bend=span*span*(side<0. ? flex.x : flex.y);
       // +Y is up. Pull raises both elevators, right roll raises the
       // right aileron and lowers the left. Flaps always travel down.
       #if LIGHT_PLANE
       // The left push-pull knob and its stem are already in the 172 mesh.
       if(surface==2. && abs(a.x+.0033)<.017 && abs(a.y-.0067)<.018 && a.z>-.679)
         a.z+=.036*(1.-throttle)*smoothstep(-.679,-.665,a.z);
-      if(surface==14.)deflect(a,norm,.83,0.,-flap);
-      if(surface==15.)deflect(a,norm,1.04,-.10*side,side*ailerons*.36);
-      if(surface==12.)deflect(a,norm,4.78,0.,pitch*.36);
-      if(surface==13.)deflect(a.yxz,norm.yxz,4.76,.39,rudder*.48);
-      if(a.y>.45 && a.z<1.2)a.y+=x*x*flex;
+      if(surface==14.)deflect(a,norm,.83,0.,-flap*drive);
+      if(surface==15.)deflect(a,norm,1.04,-.10*side,side*ailerons*.36*drive);
+      if(surface==12.)deflect(a,norm,4.78,0.,pitch*.36*drive);
+      if(surface==13.)deflect(a.yxz,norm.yxz,4.76,.39,rudder*.48*drive);
+      if(a.y>.45 && a.z<1.2)a.y+=bend;
+      #elif AIRBUS
+      ${airbusDeformation}
       #else
-      float span=max(0.,x-2.45);
       if(x>2.14 && a.z<13. && a.y>-2.1 && (surface==1.||surface==20.||surface==3.)){
         // The outboard hinge follows the sweep about a metre ahead of the trailing edge.
-        if(x<12.)deflect(a,norm,1.65,.48*side,-flap);
-        else deflect(a,norm,.78,.48*side,side*ailerons*.35);
-        a.y+=span*span*flex;
+        if(x<12.)deflect(a,norm,1.65,.48*side,-flap*drive);
+        else deflect(a,norm,.78,.48*side,side*ailerons*.35*drive);
+        a.y+=bend;
       }else if(a.z>14.){
-        if(x>1.)deflect(a,norm,21.5,.52*side,pitch*.26);
-        if(a.y>3.)deflect(a.yxz,norm.yxz,21.,.22,rudder*.45);
-      }else if(x>6.)a.y+=span*span*flex;
+        if(x>1.)deflect(a,norm,21.5,.52*side,pitch*.26*drive);
+        if(a.y>3.)deflect(a.yxz,norm.yxz,21.,.22,rudder*.45*drive);
+      }else if(x>6.)a.y+=bend;
       #endif
       float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
       float edge=1.-smoothstep(.02,.64,edgeDistance/unitScale);
@@ -183,9 +190,9 @@ const deformationFor = (count: number, model: Model) => `
     }
 `
 
-function finish(sky: T.Texture, count: number, deformation: string, light: boolean) {
+function finish(sky: T.Texture, count: number, deformation: string, model: Model) {
   return new T.ShaderMaterial({
-    defines: { LIGHT_PLANE: +light },
+    defines: { LIGHT_PLANE: +(model === '172'), AIRBUS: +(model === '320') },
     side: T.DoubleSide,
     uniforms: {
       sun: { value: sunlight },
@@ -193,6 +200,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       propAngle: { value: 0 },
       previewTime: { value: -1 },
       throttle: { value: 0 },
+      bay: { value: 1 },
       panel: { value: null as T.Texture | null },
       inside: { value: false },
       pose: { value: Array.from({ length: count }, () => new T.Matrix4()) },
@@ -202,7 +210,8 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       // which otherwise starts at 1 (full scorch, strain and dent depth).
       dent: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
       pressure: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
-      flex: { value: 0 },
+      flex: { value: new T.Vector2() },
+      travel: { value: new Float32Array(Math.ceil(count / 4) * 4) },
       flap: { value: 0 },
       ailerons: { value: 0 },
       pitch: { value: 0 },
@@ -214,8 +223,13 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       varying vec3 p,n,viewDir;
       void main(){
         p=position;mat=surface;
+        #if AIRBUS
+        // Only print legends on the faces, leaving the button sides shaded.
+        cabinFacing=abs(surface==52. || surface==47. ? normal.y : normal.z);
+        #else
         // The panel faces aft and the lining faces the cabin centre.
         cabinFacing=surface==2. ? normal.z : -dot(position.xy,normal.xy);
+        #endif
         mat4 skin=mat4(1.);
         damage=0.;soot=0.;
         if(frame.x>=0.){
@@ -242,7 +256,7 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
       ${skyShader}
       uniform sampler2D panel;
       uniform bool inside;
-      uniform float previewTime;
+      uniform float previewTime,propAngle;
       varying float damage,soot;
       float grain(vec3 p){
         vec3 h=fract(p*.1031);
@@ -301,6 +315,8 @@ function finish(sky: T.Texture, count: number, deformation: string, light: boole
         if(m==14||m==15||m==12||m==13)c*=.95;
         if(x>.72&&y>.59&&z<1.2)c*=1.-.09*line(x,.66,.004);
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
+        #elif AIRBUS
+        ${airbusFinish}
         #else
         bool painted=m==1 || m==3 || (m>=11 && m<=15) || m==20 || m==24 || m==25;
         if((inside || !gl_FrontFacing) && z< -17.5 && m!=10){
@@ -400,17 +416,18 @@ export function splitWindshield(nose: T.BufferGeometry) {
 export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707') {
   const layout = buildStructure(model)
   const count = layout.parts.length
-  const deformation = deformationFor(count, model)
+  const deformation = deformationFor(count, model, layout.wingGeometry)
   const light = model === '172'
+  const airbus = model === '320'
   let windows: T.Mesh<T.BufferGeometry, T.ShaderMaterial> | undefined
   const group = new T.Group(),
-    mat = finish(sky, count, deformation, light),
+    mat = finish(sky, count, deformation, model),
     parts: Record<string, T.Mesh> = {}
   for (const [name, geo] of Object.entries(geos)) {
     // Instances share the rest mesh and skin weights, never damage uniforms.
     if (!geo.hasAttribute('frame')) skin(name, geo, layout)
     let geometry = geo
-    if (!light && name === 'hull0') {
+    if (model === '707' && name === 'hull0') {
       const { body, panes } = splitWindshield(geo)
       geometry = body
       const glass = new T.ShaderMaterial({
@@ -438,7 +455,7 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, mat.uniforms)
     shader.vertexShader =
-      `#define LIGHT_PLANE ${+light}\n` +
+      `#define LIGHT_PLANE ${+light}\n#define AIRBUS ${+airbus}\n` +
       deformation +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -449,7 +466,9 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
   const legs = ['N', 'L', 'R'].map((id, i) => {
     const pivot = new T.Group()
     const { x, z } = aircraft[model].wheels[i]
-    const joint = light ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z) : new T.Vector3(x, -1.4, z)
+    const joint = light
+      ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
+      : new T.Vector3(x, airbus ? -1.1 : -1.4, z)
     group.add(pivot)
     const strut = parts['gear' + id]
     pivot.add(strut)
@@ -460,7 +479,9 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
       const axle = new T.Group(),
         center = light
           ? new T.Vector3(x, i ? -1.043 : -1.083, z)
-          : new T.Vector3(x, i ? -3.205 : -3.365, i ? (j ? 2.375 : 0.937) : -15.82)
+          : airbus
+            ? new T.Vector3(x, aircraft[model].wheels[i].y + aircraft[model].radii[i], z)
+            : new T.Vector3(x, i ? -3.205 : -3.365, i ? (j ? 2.375 : 0.937) : -15.82)
       axle.position.copy(center).sub(joint)
       axle.add(mesh)
       mesh.position.copy(center).negate()
@@ -475,15 +496,17 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
     const u = mat.uniforms
     u.inside.value = inside
     u.throttle.value = f.throttle
+    u.bay.value = f.wheels[0].busted ? 1 : smooth(0, 0.32, f.gear)
     u.previewTime.value = previewTime
-    u.propAngle.value = f.propAngle
+    u.propAngle.value = airbus && previewTime >= 0 ? previewTime * 19 : f.propAngle
     u.flap.value = f.flaps / (light ? 49 : 65)
-    u.ailerons.value = f.rollInput
-    u.pitch.value = f.pitchInput
+    u.ailerons.value = f.fbw?.aileron ?? f.rollInput
+    u.pitch.value = f.fbw?.elevator ?? f.pitchInput
     u.rudder.value = f.yawInput
-    u.flex.value = f.frame.active ? 0 : clamp(f.load, -2, 3) * 0.0011
+    u.flex.value.fromArray(f.wingFlex)
     const inverse = f.q.clone().invert()
     f.frame.rig.parts.forEach((s) => {
+      u.travel.value[s.index] = s.attached && !f.crashed ? s.control : 0
       const transform = u.pose.value[s.index] as T.Matrix4
       if (f.frame.active) {
         const q = inverse.clone().multiply(s.q)
@@ -504,7 +527,7 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
         u.pressure.value[j].set(axis.x, axis.y, axis.z, depth)
       })
     })
-    if (!light) updateNoseDoors(f, u.noseDoorL.value, u.noseDoorR.value)
+    if (model === '707') updateNoseDoors(f, u.noseDoorL.value, u.noseDoorR.value)
     legs.forEach(({ pivot, tyres, joint }, i) => {
       const w = f.wheels[i],
         retract = w.busted ? 0 : 1 - f.gear
@@ -528,8 +551,8 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
   // One draw per parked aircraft. Reuse the exact cut meshes and finish,
   // with independent uniforms so flying, retracting and crashing stay local.
   function parkedMesh() {
-    const material = finish(sky, count, deformation, light)
-    if (!light) {
+    const material = finish(sky, count, deformation, model)
+    if (model === '707') {
       const parked = new Flight(model)
       parked.gear = 1
       updateNoseDoors(parked, material.uniforms.noseDoorL.value, material.uniforms.noseDoorR.value)

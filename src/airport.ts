@@ -100,6 +100,7 @@ export function airportTraffic(parked: Record<Model, T.Mesh>, geos: Record<Model
   // the collision list, and it stays visible from the start of final approach.
   const runway: Record<Model, Spot> = {
     '707': { stationary: parked['707'] },
+    '320': { stationary: parked['320'] },
     '172': { stationary: parked['172'] },
   }
 

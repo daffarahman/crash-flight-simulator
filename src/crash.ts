@@ -9,7 +9,7 @@ import {
   waveHeight,
   type Surface,
 } from './world.ts'
-import { buildStructure, obstacles, Section, spanWeights, type Link, type Probe } from './structure.ts'
+import { buildStructure, obstacles, Section, type Link, type Probe } from './structure.ts'
 import type { Flight } from './flight.ts'
 import { aircraft, type Model } from './aircraft.ts'
 
@@ -128,7 +128,7 @@ function sectionContact(a: Section, b: Section, pa: Probe[], pb: Probe[], dt: nu
 }
 
 type Strike = { left: Flight; right: Flight; contact: Contact }
-export type Motion = { f: Flight; acc: V; angular: V; overload: number[] }
+export type Motion = { f: Flight; acc: V; angular: V; cg: number }
 
 export class Airframe {
   rig: ReturnType<typeof buildStructure>
@@ -182,7 +182,18 @@ export class Airframe {
   headingAtImpact: number | undefined
   crashTime = 0
   get losses() {
+    const { spanWeights } = aircraft[this.model]
     return this.rig.wings.map((side) => side.reduce((a, s, i) => a + (s.attached ? 0 : spanWeights[i]), 0))
+  }
+  get surfaceWarning() {
+    if (!this.active) return ''
+    const { wings, stabilizers, fin } = this.rig
+    const damaged = (s: Section) => !s.attached || s.control < 0.8
+    const left = wings[0].some(damaged),
+      right = wings[1].some(damaged)
+    if (left && right) return 'Both wings damaged'
+    if (left || right) return left ? 'Left wing damaged' : 'Right wing damaged'
+    return damaged(fin) || stabilizers.some(damaged) ? 'Tail damage' : ''
   }
   get damage() {
     const total = this.rig.parts.reduce((acc, s) => acc + s.mass * (s.attached ? s.damage : 1), 0)
@@ -513,32 +524,20 @@ export class Airframe {
     this.stepNo++
   }
 
-  private accelerate({ f, acc, angular, overload }: Motion, h: number) {
-    const { core, parts, wings } = this.rig
-    const { mass } = f.spec
+  private accelerate({ acc, angular, cg }: Motion, h: number) {
+    const { core, parts } = this.rig
+    const center = spin.set(cg, 0, 0).applyQuaternion(core.q).add(core.p)
     for (const s of parts) {
       s.v.addScaledVector(gravity, h)
       if (s.attached) {
         s.v.addScaledVector(acc, h)
-        s.v.addScaledVector(temp.subVectors(s.p, core.p).cross(angular), -h)
+        s.v.addScaledVector(temp.subVectors(s.p, center).cross(angular), -h)
         s.w.addScaledVector(angular, h)
       } else {
         const drag = s.kind === 'engine' ? 0.00048 : s.kind === 'hull' ? 0.00082 : 0.0024
         s.v.multiplyScalar(1 / (1 + h * drag * s.v.length()))
       }
     }
-    for (let i = 0; i < 2; i++)
-      if (Math.abs(overload[i]) > 0) {
-        const dir = new V(0, Math.sign(overload[i]), 0).applyQuaternion(core.q)
-        const wing = wings[i]
-        for (let j = 0; j < wing.length; j++) {
-          const s = wing[j]
-          if (!s.attached) continue
-          const impulse = spanWeights[j] * Math.abs(overload[i]) * 405000 * (mass / aircraft['707'].mass) * h
-          s.v.addScaledVector(dir, impulse * s.invMass)
-          core.v.addScaledVector(dir, -impulse * core.invMass)
-        }
-      }
   }
 
   // Solve a shared contact only once per pass, alongside the attachment

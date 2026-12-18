@@ -1,13 +1,15 @@
 import { MoveHorizontal } from 'lucide-react'
 import { memo } from 'react'
 import { photoURL, useDownloads } from './downloads'
-import { aircraft, type Model } from './aircraft'
+import type { Model } from './aircraft'
 import { startsAt, type GroundStart } from './starts'
 import { bounds } from './terrain'
 import { S, formatHeading, type Field } from './world'
 import type { Flight } from './flight'
 
 export const silhouettes = {
+  '320':
+    'M18 5Q20 -1 22 5L22 14 26 16 26 13 29 13 29 17 38 22 39 26 22 21 22 31 28 35 28 37 20 35 12 37 12 35 18 31 18 21 1 26 2 22 11 17 11 13 14 13 14 16 18 14Z',
   '707':
     'M18 6Q20 -2 22 6L23 15 39 25 39 28 22 22 22 32 28 36 28 38 20 36 12 38 12 36 18 32 18 22 1 28 1 25 17 15Z',
   '172':
@@ -138,15 +140,14 @@ export function TaxiMap({ field, flight }: { field: Field; flight: Flight }) {
 type Props = {
   start: GroundStart
   model: Model
-  choose?: (spot: GroundStart) => void
-  summary?: { approach: boolean; obstacle?: Model }
+  choose: (spot: GroundStart) => void
+  obstacle?: Model
 }
 
 // The satellite image, pavement and spawn markers share the field's (d, r)
 // coordinates. Rotate the map so the entire runway fits even on a phone.
-export function AirportChart({ start, model, choose, summary }: Props) {
+export function AirportChart({ start, model, choose, obstacle }: Props) {
   const { field, kind } = start
-  const obstacle = summary?.obstacle
   const scale = 380 / field.length
   const y = field.alpine ? 76 : field === S ? 82 : 98
   const north = 90 - field.course
@@ -179,14 +180,6 @@ export function AirportChart({ start, model, choose, summary }: Props) {
               N
             </text>
           </g>
-          {summary && (
-            <g
-              transform={`translate(${70 + start.d * scale} ${y + start.r * scale}) rotate(${north + start.course})`}
-            >
-              <circle r="18" fill="var(--accent)" stroke="white" strokeWidth="2" />
-              <path d={silhouettes[model]} transform="scale(.6) translate(-20 -20)" fill="#111c28" />
-            </g>
-          )}
           {obstacle && (
             <g transform={`translate(260 ${y})`} className="chart-obstacle">
               <circle r="19" fill="#aa2639" stroke="white" strokeWidth="2" />
@@ -194,65 +187,44 @@ export function AirportChart({ start, model, choose, summary }: Props) {
             </g>
           )}
         </svg>
-        {choose &&
-          spots.map((spot) => (
-            <button
-              key={spot.title}
-              className="chart-spot"
-              style={{
-                left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
-                top:
-                  field.alpine && spot.r
-                    ? separate('50%', spot.r * scale)
-                    : `calc(50% + ${chartWidth(y - 76 + spot.r * scale)})`,
-              }}
-              aria-label={'Select ' + spot.title + ' on map'}
-              title={spot.title + ' · ' + formatHeading(spot.course) + '°'}
-              aria-pressed={spot === start}
-              onClick={() => choose(spot)}
+        {spots.map((spot) => (
+          <button
+            key={spot.title}
+            className="chart-spot"
+            style={{
+              left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
+              top:
+                field.alpine && spot.r
+                  ? separate('50%', spot.r * scale)
+                  : `calc(50% + ${chartWidth(y - 76 + spot.r * scale)})`,
+            }}
+            aria-label={'Select ' + spot.title + ' on map'}
+            title={spot.title + ' · ' + formatHeading(spot.course) + '°'}
+            aria-pressed={spot === start}
+            onClick={() => choose(spot)}
+          >
+            <svg
+              viewBox="0 0 40 40"
+              aria-hidden="true"
+              style={{ transform: `rotate(${north + spot.course}deg)` }}
             >
-              <svg
-                viewBox="0 0 40 40"
-                aria-hidden="true"
-                style={{ transform: `rotate(${north + spot.course}deg)` }}
-              >
-                <path fill="currentColor" d={silhouettes[model]} />
-              </svg>
-            </button>
-          ))}
+              <path fill="currentColor" d={silhouettes[model]} />
+            </svg>
+          </button>
+        ))}
       </div>
-      {summary ? (
-        <div className="chart-summary">
-          <strong>
-            {aircraft[model].name} · {field.name}
-          </strong>
-          <span>
-            {summary.approach ? 'Final approach' : 'Takeoff'} · {start.title}
-          </span>
-          <span className={obstacle ? 'chart-warning' : ''}>
-            {obstacle ? aircraft[obstacle].name + ' parked across the runway' : 'Runway clear'}
-          </span>
-        </div>
-      ) : (
-        <div className="chart-data">
-          <strong>{field.id}</strong>
-          <span>
-            <MoveHorizontal /> {field.length.toLocaleString('en-US')} m
-          </span>
-          <span>
-            ELEV <b>{Math.round(field.elevation(start.d) * 3.28084).toLocaleString('en-US')} ft</b>
-          </span>
-          {choose ? (
-            <span>
-              HDG <b>{formatHeading(start.course)}°</b>
-            </span>
-          ) : (
-            <span>
-              RWY <b>{field.ends.join('/')}</b>
-            </span>
-          )}
-        </div>
-      )}
+      <div className="chart-data">
+        <strong>{field.id}</strong>
+        <span>
+          <MoveHorizontal /> {field.length.toLocaleString('en-US')} m
+        </span>
+        <span>
+          ELEV <b>{Math.round(field.elevation(start.d) * 3.28084).toLocaleString('en-US')} ft</b>
+        </span>
+        <span>
+          HDG <b>{formatHeading(start.course)}°</b>
+        </span>
+      </div>
     </div>
   )
 }

@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
+import { testFlightDamage } from './flight-damage.ts'
+import { testAirbus } from './airbus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
@@ -32,6 +34,8 @@ import {
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 loadEngadin(readFileSync('public/engadin.bin').buffer)
+testFlightDamage()
+testAirbus()
 for (const hz of [60, 90, 120, 144]) {
   const budget = new FrameBudget()
   let elapsed = 0, draws = 0
@@ -69,7 +73,7 @@ for (const model of models) {
   assert(camera.position.equals(frozen))
   assert(f.p.equals(origin) && f.q.equals(attitude) && f.elapsed === 0)
 }
-console.log('Menu camera tracks both aircraft without advancing flight physics')
+console.log('Menu camera tracks all aircraft without advancing flight physics')
 
 assert.deepEqual(airborne.map((start) => start.kind), ['cruise', 'water', 'cruise'])
 assert.equal(nearest(engadinX, 0), S)
@@ -180,7 +184,7 @@ for (const start of groundStarts) {
     assert(Math.abs(field.across(f.p.x, f.p.z) - r) < 1e-6)
     assert(Math.abs(f.hdg - course) < 1e-6)
     assert(f.gear === 1 && f.grounded && f.brake && !f.parked && f.throttle === 0)
-    assert.equal(f.flaps, kind === 'Runway' ? (model === '172' ? 10 : 20) : 0)
+    assert.equal(f.flaps, kind === 'Runway' ? f.spec.takeoffFlaps : 0)
     for (const wheel of f.spec.wheels) {
       const p = f.at(wheel)
       assert.equal(surfaceAt(p.x, p.z), 'pavement')
@@ -196,7 +200,7 @@ for (const start of groundStarts) {
     assert(f.p.equals(origin) && f.model === model && f.brake && !f.keys.size)
   }
 }
-console.log('Both aircraft hold, roll and reset at all runway, taxiway and parking starts')
+console.log('All aircraft hold, roll and reset at all runway, taxiway and parking starts')
 for (const field of [B, J, S]) {
   for (const runway of startsAt(field, 'Runway')) {
     for (const model of models) {
@@ -674,8 +678,23 @@ assert.equal(f.frame.rig.parts.length, 28)
 assert.equal(f.gear, 0)
 console.log('Cessna uphill and water contact, repeatable soft-body breakup, reset and aircraft swap passed')
 
+const airbus = parseParts(
+  JSON.parse(readFileSync('public/320.json', 'utf8')),
+  readFileSync('public/320.bin').buffer,
+)
+const fleet = { '707': boeing, '172': cessna, '320': airbus }
+{
+  const a320 = new Flight('320')
+  for (const section of a320.frame.rig.parts) assert(airbus[section.id], section.id)
+  for (const key of ['N', 'L', 'R']) {
+    assert(airbus['gear' + key] && airbus['gear' + key + 'tyreA'])
+  }
+  // Original A320 display housings, glareshield, pedestal and standby instruments.
+  const surfaces = new Set(airbus.hull0.attributes.surface.array)
+  for (const id of [40, 41, 42, 43, 44, 45, 49, 51, 52, 53]) assert(surfaces.has(id))
+}
 for (const model of models) {
-  const plane = makePlane(model === '707' ? boeing : cessna, new Texture(), model)
+  const plane = makePlane(fleet[model], new Texture(), model)
   const parked = plane.parkedMesh()
   f.reset(0, model)
   f.frame.rig.core.scorched = true
@@ -692,8 +711,8 @@ for (const model of models) {
 console.log('Unstruck parked models remain clean when the player aircraft is damaged')
 
 {
-  const meshes = { '707': new Mesh(), '172': new Mesh() }
-  const fields = airportTraffic(meshes, { '707': boeing, '172': cessna }, new Texture())
+  const meshes = { '707': new Mesh(), '172': new Mesh(), '320': new Mesh() }
+  const fields = airportTraffic(meshes, fleet, new Texture())
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
   for (const field of [B, J, S]) {
@@ -743,7 +762,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
   sim.mainMenu()
   fields.reset(sim.runwayObstacle)
   assert.deepEqual(fields.traffic, [bystander])
-  assert(!meshes['707'].parent && !meshes['172'].parent)
+  assert(models.every((model) => !meshes[model].parent))
   for (const plan of [groundStarts[0], airborne[0], routes[0]]) {
     sim.launch(plan)
     assert.equal(sim.runwayObstacle, undefined)
@@ -760,7 +779,7 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0) {
   const parked = Flight.parkedAt(target, pos, yaw + Math.PI)
   const bystander = Flight.parkedAt('172', B.at(800, -60, 1.32), yaw)
   const traffic = [parked, bystander]
-  const nose = { '172': 2.45, '707': 21 }
+  const nose = { '172': 2.45, '707': 21, '320': 16.29 }
   player.p.copy(B.at(800 - nose[model] - nose[target] - 1, offset, player.spec.clearance))
   player.q.setFromEuler(new Euler(0, yaw, 0))
   player.v.set(B.s, 0, -B.c).multiplyScalar(speed)

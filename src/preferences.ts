@@ -1,4 +1,4 @@
-import type { Model } from './aircraft'
+import { models, type Model } from './aircraft'
 
 const key = 'flight-settings-v1'
 const defaults = {
@@ -16,7 +16,7 @@ function read() {
   if (typeof window === 'undefined') return settings
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
-    if (saved.model === '172' || saved.model === '707') settings.model = saved.model
+    if (models.includes(saved.model)) settings.model = saved.model
     if ([0.7, 1, 1.5].includes(saved.quality)) settings.quality = saved.quality
     if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 1)
       settings.volume = saved.volume

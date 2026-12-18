@@ -37,10 +37,11 @@ def parts():
 # coplanar interior faces and very dense compressor internals.
 
 
-def partition(groups, cessna=False):
+def partition(groups, model):
     """Split the continuous skin at load-bearing frames, preserving the exact
     position, material and normal on both sides of every shared edge."""
-    cuts = json.loads(Path("src/172-cuts.json" if cessna else "src/cuts.json").read_text())
+    prefix = "" if model == "707" else model + "-"
+    cuts = json.loads(Path(f"src/{prefix}cuts.json").read_text())
 
     def split(chunk, axis, boundary):
         verts, faces = chunk
@@ -92,7 +93,7 @@ def partition(groups, cessna=False):
         vertices.append(v)
 
     body = take("body")
-    if cessna:
+    if model == "172":
         # Separate the welded wheel fairings and high wings from the cabin.
         legs, body = split(body, 1, -0.74)
         for side, leg in zip("LR", split(legs, 0, 0)):
@@ -108,6 +109,13 @@ def partition(groups, cessna=False):
             put("wing", chunk)
         for chunk in (lower, upper, tail):
             put("body", chunk)
+        body = take("body")
+    elif model == "320":
+        # Keep the small aerials above the cabin with their fuselage stations.
+        front, tail = split(body, 2, cuts["fuselage"][-3])
+        tail, fin = split(tail, 1, cuts["fin"])
+        put("body", front)
+        put("body", tail)
         body = take("body")
     else:
         body, fin = split(body, 1, cuts["fin"])
@@ -252,7 +260,11 @@ def bake(cessna=False):
             elif i in (1, 28, 3) and max(abs(lo[0]), hi[0]) > 8:
                 name = "wing"
             save(name, vertices, faces, mat)
-    groups = partition(groups, cessna)
+    write_model(groups, "172" if cessna else "707")
+
+
+def write_model(groups, model):
+    groups = partition(groups, model)
     data = bytearray()
     meta = {}
     for name, (v, f) in groups.items():
@@ -261,11 +273,18 @@ def bake(cessna=False):
         print(name, len(arr), arr[:, :3].min(0), arr[:, :3].max(0))
         meta[name] = [len(data), len(arr), len(indices)]
         data += arr.tobytes() + indices.tobytes()
-    model = "172" if cessna else "707"
     Path(f"public/{model}.bin").write_bytes(data)
     Path(f"public/{model}.json").write_text(json.dumps(meta))
+
+
+def bake_airbus():
+    from airbus import airbus_parts
+
+    load_model("a320_200_with_cockpit_plain.glb")
+    write_model(airbus_parts(g, attr), "320")
 
 
 if __name__ == "__main__":
     bake()
     bake(cessna=True)
+    bake_airbus()

@@ -1,28 +1,41 @@
 import { Flight } from './flight'
-import { B, J, S, clamp } from './world'
+import { B, S, clamp, type Field } from './world'
 import type { Images } from './terrain'
 import type { PlaneData } from './plane'
 import type { Model } from './aircraft'
 import { preferences, savePreferences } from './preferences'
-import { airborne, groundStarts, startsAt, type FlightStart } from './starts'
+import { airborne, changeAirport, groundStarts, startsAt, type FlightStart } from './starts'
 import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 
 const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
 type CameraView = (typeof views)[number]
 export type Panel = 'controls' | 'map' | 'settings' | 'pause' | 'downloads' | 'install'
-export type MenuStep = 'mode' | 'free' | 'normal' | 'scenarios'
+export type MenuStep = 'mode' | 'normal'
 export const sim = {
   f: new Flight(preferences.model),
   images: {} as Images,
   buildings: undefined as Float32Array | undefined,
   geos: {} as Record<Model, PlaneData>,
   menu: 'mode' as MenuStep | '',
-  freeStep: 0,
+  menuFrame: undefined as { top: number; height: number } | undefined,
   departure: groundStarts[0],
   runwayObstacle: undefined as Flight | undefined,
-  airStart: airborne[0],
-  route: planRoute(startsAt(J, 'Runway')[0], startsAt(B, 'Runway')[0]),
+  get airStart() {
+    return airborne.find((start) => start.field === this.departure.field)!
+  },
+  route: planRoute(startsAt(B, 'Runway')[0], startsAt(B, 'Runway')[0]),
+  get needsSwiss() {
+    return this.departure.field === S || (this.menu === 'normal' && this.route.destination === S)
+  },
+  selectDeparture(field: Field) {
+    if (this.departure.field !== field) {
+      this.departure = changeAirport(this.departure, field)
+      this.route = planRoute(startsAt(field, 'Runway')[0], this.route.landing)
+    }
+    this.menu = 'normal'
+    this.dirty()
+  },
   normalFlight: undefined as NormalFlight | undefined,
   ready: false,
   initialized: false,
@@ -55,12 +68,10 @@ export const sim = {
   notify: () => {},
   mainMenu() {
     this.menu = 'mode'
-    this.freeStep = 0
     this.reset(airborne[0])
   },
   menuBack() {
-    if (this.menu === 'free' && this.freeStep > 0) this.freeStep--
-    else this.menu = 'mode'
+    this.menu = 'mode'
     this.dirty()
   },
   preview(model: Model) {
@@ -71,6 +82,7 @@ export const sim = {
     }
   },
   launch(start: FlightStart | Route, obstacle?: Model) {
+    if (!('gates' in start) && start.field !== this.departure.field) this.selectDeparture(start.field)
     this.menu = ''
     this.reset(start, this.f.model, obstacle)
   },
@@ -80,10 +92,7 @@ export const sim = {
   reset(plan: FlightStart | Route, model?: Model, obstacle?: Model) {
     this.normalFlight = 'gates' in plan ? new NormalFlight(plan) : undefined
     const start = 'gates' in plan ? plan.start : plan
-    if (!this.menu && !this.normalFlight) {
-      if ('d' in start) this.departure = start
-      else if (airborne.includes(start)) this.airStart = start
-    }
+    if (!this.menu && !this.normalFlight && 'd' in start) this.departure = start
     this.f.reset(start, model)
     this.runwayObstacle = obstacle ? Flight.parkedAcross(start.field, obstacle) : undefined
     this.resetId++

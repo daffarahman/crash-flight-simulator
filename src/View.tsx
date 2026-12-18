@@ -14,7 +14,7 @@ import { water } from './water'
 import { guidance } from './guidance'
 import { MenuFlight, propellerBlur } from './menuFlight'
 import { stepTime } from './flight'
-import { inEngadin, height, rad, clamp, smooth } from './world'
+import { J, S, inEngadin, height, rad, clamp, smooth } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -22,6 +22,7 @@ function build() {
   scene.add(fx.mesh, fx.flash)
   const planes = {
       '707': makePlane(sim.geos['707'], sim.images.sky, '707'),
+      '320': makePlane(sim.geos['320'], sim.images.sky, '320'),
       '172': makePlane(sim.geos['172'], sim.images.sky, '172'),
     },
     lakes = water(sim.images.sky),
@@ -42,7 +43,11 @@ function build() {
   ambient.layers.enable(aircraftLayer)
   const forest = woods(sim.images)
   const fields = airports(
-    { '707': planes['707'].parkedMesh(), '172': planes['172'].parkedMesh() },
+    {
+      '707': planes['707'].parkedMesh(),
+      '172': planes['172'].parkedMesh(),
+      '320': planes['320'].parkedMesh(),
+    },
     sim.geos,
     sim.images.sky,
   )
@@ -55,6 +60,7 @@ function build() {
     markers.group,
     forest,
     planes['707'].group,
+    planes['320'].group,
     planes['172'].group,
     fields.group,
     ambient,
@@ -83,6 +89,7 @@ function build() {
       accumulator = 0
       fields.reset(sim.runwayObstacle)
       planes['707'].group.visible = f.model === '707'
+      planes['320'].group.visible = f.model === '320'
       planes['172'].group.visible = f.model === '172'
     }
     if (sim.flying) {
@@ -102,12 +109,6 @@ function build() {
         }
       }
     }
-    const swiss = inEngadin(f.p.x)
-    if (swiss && !village) {
-      village = samedan(sim.buildings!)
-      scene.add(village)
-    }
-    if (village) village.visible = swiss
     if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
     const plane = planes[f.model]
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
@@ -122,7 +123,19 @@ function build() {
     sun.castShadow = f.agl < 95
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
-      preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight, sim.freeStep)
+      const field = sim.departure.field
+      // Keep rendering the Alps until the Swiss textures and elevation data are ready.
+      const loaded = field === S && !sim.buildings ? J : field
+      preview.update(
+        f,
+        plane.group,
+        camera,
+        sim.menu,
+        previewDelta,
+        window.innerHeight,
+        loaded,
+        sim.menuFrame,
+      )
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
@@ -131,6 +144,12 @@ function build() {
       camera.layers.enable(aircraftLayer)
       exterior(camera, scale, delta)
     }
+    const swiss = inEngadin(plane.group.position.x)
+    if (swiss && !village) {
+      village = samedan(sim.buildings!)
+      scene.add(village)
+    }
+    if (village) village.visible = swiss
     terrain.update(plane.group.position)
     markers.update(sim.normalFlight, f.p, camera)
     lakes.update(f, camera, quality)
@@ -187,6 +206,10 @@ function build() {
       const light = f.model === '172'
       camera.position.copy(f.at(light ? new T.Vector3(0.61, 0.32, -0.32) : new T.Vector3(2.37, 1, -5.1)))
       target.copy(f.at(light ? new T.Vector3(4.2, 0.65, 0.43) : new T.Vector3(18, -0.38, 3.1)))
+      if (f.fbw) {
+        camera.position.copy(f.at(new T.Vector3(2.17, 0.78, -5.8)))
+        target.copy(f.at(new T.Vector3(11.2, -0.4, 1.7)))
+      }
     } else if (sim.view === 'Flyby') {
       if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
         fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))

@@ -404,7 +404,7 @@ function Modal({ panel }: { panel: Panel }) {
             <h3>Left joystick</h3>
             <p>
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
-              {sim.menu ? '55 kt in the Cessna or 140 kt in the 707' : f.spec.rotate + ' kt'}.
+              {sim.menu ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}.
             </p>
             <h3>Right slider</h3>
             <p>
@@ -415,7 +415,7 @@ function Modal({ panel }: { panel: Panel }) {
             <p>
               Hold Brake to slow down. Tap Flaps to extend in steps. Tap again at full extension to retract.{' '}
               {sim.menu || !f.spec.fixedGear
-                ? 'Tap Gear in flight on the 707.'
+                ? 'Tap Gear in flight on either jet.'
                 : 'The Cessna has fixed gear.'}
             </p>
             <h3>Cockpit</h3>
@@ -432,7 +432,11 @@ function Modal({ panel }: { panel: Panel }) {
                 <div key={title}>
                   <h3>{title}</h3>
                   {items
-                    .filter(([, key]) => sim.menu || f.model === '707' || !['G', 'X', 'T'].includes(key))
+                    .filter(
+                      ([, key]) =>
+                        (!f.fbw || key !== '[') &&
+                        (sim.menu || !f.spec.fixedGear || !['G', 'X', 'T'].includes(key)),
+                    )
                     .map(([text, ...keys]) => (
                       <div key={text}>
                         {text}
@@ -448,16 +452,22 @@ function Modal({ panel }: { panel: Panel }) {
             </div>
             <p>
               Hold W for takeoff and gently pull back with ↓ at{' '}
-              {sim.menu ? '55 kt in the Cessna or 140 kt in the 707' : f.spec.rotate + ' kt'}. Hold B to brake
-              after touchdown.{' '}
+              {sim.menu ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}. Hold B to
+              brake after touchdown.{' '}
               {sim.menu
-                ? 'Gear, speed brakes and reverse thrust are available on the 707.'
+                ? 'Both jets have retractable gear, speed brakes and reverse thrust.'
                 : f.spec.fixedGear
                   ? 'The Cessna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
             <p>In the cockpit, drag to look around and scroll to zoom. Double-click to look forward again.</p>
           </>
+        )}
+        {panel === 'controls' && f.fbw && (
+          <p>
+            In flight the A320 trims automatically. Center the sidestick to hold a bank up to 33°. Above 33°,
+            releasing the stick brings the bank back toward 33°.
+          </p>
         )}
         {panel === 'pause' && (
           <>
@@ -566,6 +576,13 @@ function Modal({ panel }: { panel: Panel }) {
               >
                 Meee
               </a>{' '}
+              · A320-200 by{' '}
+              <a
+                href="https://sketchfab.com/3d-models/a320-200-with-cockpit-plain-09d408791ef444158166d017a46f1aa1"
+                target="_blank"
+              >
+                TonyWony
+              </a>{' '}
               ·{' '}
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">
                 CC BY 4.0
@@ -639,6 +656,19 @@ function MapTransfer({ flight }: { flight: NormalFlight }) {
     </div>
   )
 }
+function flightStatus(f: typeof sim.f) {
+  if (f.gear < 0.9 && f.agl < 75 && f.v.y < -1 && !waterAt(f.p.x, f.p.z)) return 'Gear up'
+  if (f.reportTime > f.elapsed) return f.report
+  if (f.frame.ditchTime >= 0 && f.agl < 2 && waterAt(f.p.x, f.p.z)) return 'Afloat'
+  const damage = f.frame.surfaceWarning
+  if (damage) return damage
+  if (f.fbw?.protection) return f.fbw.protection
+  if (f.brake) return 'Parking brake'
+  if (f.reverse) return 'Reverse thrust'
+  if (f.spoiler) return 'Speed brakes'
+  if (f.grounded && f.ias >= f.spec.rotate - 1) return 'Rotate'
+  return f.integrity < 0.9 ? 'Airframe damage' : ''
+}
 export function HUD() {
   useFlightWakeLock(sim.flying)
   const touch = useTouchMode()
@@ -660,27 +690,8 @@ export function HUD() {
     f.ias < 45 &&
     !f.crashed &&
     field.weight(field.along(f.p.x, f.p.z), field.across(f.p.x, f.p.z)) > 0.9
-  const status = f.crashed
-    ? 'Airframe failure'
-    : f.stall
-      ? 'Stall'
-      : f.gear < 0.9 && f.agl < 75 && f.v.y < -1 && !waterAt(f.p.x, f.p.z)
-        ? 'Gear up'
-        : f.reportTime > f.elapsed
-          ? f.report
-          : f.frame.ditchTime >= 0 && f.agl < 2 && waterAt(f.p.x, f.p.z)
-            ? 'Afloat'
-            : f.brake
-              ? 'Parking brake'
-              : f.reverse
-                ? 'Reverse thrust'
-                : f.spoiler
-                  ? 'Speed brakes'
-                  : f.grounded && f.ias >= f.spec.rotate - 1
-                    ? 'Rotate'
-                    : f.integrity < 0.9
-                      ? 'Airframe damage'
-                      : ''
+  const warning = f.crashed ? 'Airframe failure' : f.stall ? 'Stall' : f.overstressed ? 'Wing overload' : ''
+  const status = warning || flightStatus(f)
   const open = (p: Panel) => () => sim.open(p)
   return (
     <div
@@ -747,7 +758,7 @@ export function HUD() {
           </button>
           {status ? (
             <div className="status glass">
-              {(f.crashed || f.stall) && <TriangleAlert size={17} />} {status}
+              {warning && <TriangleAlert size={17} />} {status}
             </div>
           ) : (
             sim.normalFlight &&

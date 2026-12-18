@@ -1,12 +1,12 @@
 import { Vector3 as V, Quaternion } from 'three'
 import cuts from './cuts.json'
 import lightCuts from './172-cuts.json'
+import airbusCuts from './320-cuts.json'
 import { aircraft, type Model } from './aircraft.ts'
 import { clamp } from './world.ts'
 
 const engines = aircraft['707'].engines
 export const mounts = ['engineL2', 'engineL1', 'engineR1', 'engineR2']
-export const spanWeights = [0.32, 0.25, 0.17, 0.13, 0.08, 0.05]
 export const obstacles: { p: V; size: V; yaw: number }[] = []
 export type Probe = { offset: V; r: number }
 export type Kind = 'hull' | 'wing' | 'engine' | 'tail'
@@ -22,6 +22,8 @@ export class Section {
   island = 0
   parent?: Seam
   damage = 0
+  // Fraction of commanded surface travel transmitted through the structure.
+  control = 1
   dents = Array.from({ length: 2 }, () => ({ at: new V(), axis: new V(), depth: 0 }))
   scorched = false
   burn = 0
@@ -187,13 +189,38 @@ function builder(model: Model) {
       s.invMass /= ratio
       s.invI /= ratio
     }
-    return { parts, seams, core, hull, wings, fin, nacelles, gear }
+    const stabilizers = parts.filter((s) => s.kind === 'tail' && s !== fin)
+    const spec = aircraft[model]
+    const stations = { '707': cuts, '172': lightCuts, '320': airbusCuts }[model].wing
+    const strips = wings[0].map((s, i) => {
+      const x = Math.abs(s.center.x)
+      const start = stations[i],
+        end = stations[i + 1]
+      const aileron = clamp((end - spec.aileronStart) / (end - start))
+      return { x, weight: spec.spanWeights[i], aileron }
+    })
+    const liftArm = strips.reduce((sum, s) => sum + s.weight * s.x, 0)
+    const aileronArm = strips.reduce((sum, s) => sum + s.weight * s.aileron * s.x, 0)
+    const flapShare = strips.reduce((sum, s) => sum + s.weight * (1 - s.aileron), 0)
+    const meanSquare = strips.reduce((sum, s) => sum + s.weight * s.x ** 2, 0)
+    const rollInertia = parts.reduce((sum, s) => sum + 1 / s.invI + s.mass * s.center.x ** 2, 0)
+    const wingGeometry = {
+      strips,
+      liftArm,
+      aileronArm,
+      flapShare,
+      meanSquare,
+      root: stations[0],
+      tip: stations.at(-1)!,
+    }
+    return { parts, seams, core, hull, wings, fin, stabilizers, nacelles, gear, wingGeometry, rollInertia }
   }
   return { part, connect, finish }
 }
 
 export function buildStructure(model: Model = '707') {
   if (model === '172') return buildCessna()
+  if (model === '320') return buildAirbus()
   const { part, connect, finish } = builder(model)
   const hull: Section[] = []
   const f = cuts.fuselage
@@ -298,6 +325,104 @@ export function buildStructure(model: Model = '707') {
       1.06e6,
       0.45,
     )
+  })
+  return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
+}
+
+function buildAirbus() {
+  const { part, connect, finish } = builder('320')
+  const { fuselage, wing, stabilizer } = airbusCuts
+  const hull = [3000, 3850, 4400, 3900, 12400, 4420, 3450, 2110, 1350].map((mass, i) => {
+    const start = fuselage[i],
+      length = fuselage[i + 1] - start
+    const y = i < 7 ? 0 : i === 7 ? 0.38 : 0.86
+    const s = part(
+      'hull' + i,
+      'hull',
+      new V(0, y, i === 4 ? 0 : start + length / 2),
+      mass,
+      i === 4 ? 2.15 : 1.65,
+    )
+    for (const t of [0.15, 0.5, 0.85]) {
+      const z = start + length * t
+      const r = clamp(Math.min(0.38 + (z + 16.3) * 0.42, 2 - (z - 11) * 0.16), 0.35, 1.98)
+      s.probe(0, y - (i === 0 ? 0.31 : 0), z, r)
+      if (i >= 3 && i <= 5) s.probe(0, -0.55, z, 1.75)
+    }
+    return s
+  })
+  const core = hull[4],
+    tail = hull[8]
+  for (const dir of [-1, 1]) {
+    for (let i = 4 + dir; hull[i]; i += dir) {
+      const j = Math.max(i, i - dir)
+      const r = j === 8 ? 0.96 : 1.34
+      connect(
+        hull[i - dir],
+        hull[i],
+        new V(0, hull[j].center.y, fuselage[j]),
+        new V(r, 0, 0),
+        new V(0, r, 0),
+        [0, 4.2, 7, 9, 11, 10, 8.1, 6, 3.6][j] * 1e6,
+        0.75,
+      )
+    }
+  }
+  const fin = part('fin', 'tail', new V(0, 4.96, 16.83), 625, 2.1)
+  for (const h of [2.7, 5.4, 7.95])
+    for (const z of [11.24 + 0.83 * h, 17.16 + 0.35 * h]) fin.probe(0, h, z, 0.35)
+  connect(tail, fin, new V(0, airbusCuts.fin, 15.6), new V(0, 0, 1.89), new V(0.24, 0, 0), 1.15e6, 0.43)
+  const nacelles: Section[] = []
+  const wings = [-1, 1].map((dir, index) => {
+    const side = dir < 0 ? 'L' : 'R'
+    const stab = part('stab' + side, 'tail', new V(3.73 * dir, 1.38, 17.97), 390, 1.55)
+    for (const x of [1.8, 3.75, 5.99])
+      for (const edge of [-1, 1])
+        stab.probe(x * dir, 1.14 + x * 0.075, 15.84 + 0.58 * x + edge * (1.65 - 0.14 * x), 0.18)
+    connect(
+      tail,
+      stab,
+      new V(dir * stabilizer, 1.23, 16.55),
+      new V(0, 0, 1.31),
+      new V(0, 0.16, 0),
+      0.75e6,
+      0.36,
+    )
+    const panels: Section[] = []
+    const station = (x: number) => new V(x * dir, 0.095 * x - 0.94, 0.39 * x - 1.56)
+    const halfChord = (x: number) => 3.81 - x * 0.17
+    for (let i = 0; i < 6; i++) {
+      const a = wing[i],
+        b = wing[i + 1],
+        mid = (a + b) / 2
+      const s = part(
+        'wing' + side + i,
+        'wing',
+        station(mid),
+        [3070, 2300, 1690, 1180, 625, 320][i],
+        halfChord(mid) * 0.55 + 0.49,
+      )
+      for (const u of [a + 0.14, b - 0.14]) {
+        const { x, y, z } = station(u)
+        for (const edge of [-0.81, 0, 0.81]) s.probe(x, y, z + edge * halfChord(u), 0.51 - 0.021 * u)
+      }
+      connect(
+        panels.at(-1) ?? core,
+        s,
+        station(a),
+        new V(0, 0, halfChord(a) * 0.68),
+        new V(0, 0.46 - 0.018 * a, 0),
+        [10.1, 7.5, 4.3, 2.7, 1.2, 0.58][i] * 1e6,
+        0.71 - 0.085 * i,
+      )
+      panels.push(s)
+    }
+    const e = aircraft['320'].engines[index]
+    const engine = part('engine' + side, 'engine', e.clone(), 2360, 1.42)
+    for (const dz of [-0.62, 0.49, 1.64]) engine.probe(e.x, e.y, e.z + dz, 1.04)
+    connect(panels[1], engine, new V(e.x, -0.69, -1.55), new V(0, 0, 0.86), new V(0.23, 0, 0), 1.34e6, 0.42)
+    nacelles.push(engine)
+    return panels
   })
   return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
 }

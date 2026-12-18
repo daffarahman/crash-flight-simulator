@@ -63,7 +63,7 @@ export function MenuStatus() {
   const { online, update, applying } = usePwa()
   const p = !base.loaded
     ? base
-    : engadin.busy || (engadin.error && !engadin.loaded && sim.menu !== 'mode')
+    : engadin.busy || (engadin.error && !engadin.loaded && sim.needsSwiss)
       ? engadin
       : null
   if (p) {
@@ -98,6 +98,10 @@ export function MenuStatus() {
         Offline
       </button>
     )
+  return null
+}
+
+export function MenuBrand() {
   return (
     <svg className="menu-brand" viewBox="0 0 68 32" aria-hidden="true">
       <path

@@ -59,6 +59,10 @@ export const groundStarts = fields.flatMap(departures)
 export function startsAt(field: Field, kind: GroundStart['kind']) {
   return groundStarts.filter((s) => s.field === field && s.kind === kind)
 }
+export function changeAirport(spot: GroundStart, field: Field) {
+  const slot = startsAt(spot.field, spot.kind).indexOf(spot)
+  return startsAt(field, spot.kind)[slot]
+}
 export type AirStart = {
   field: Field
   title: string

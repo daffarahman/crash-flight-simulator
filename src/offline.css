@@ -9,10 +9,6 @@
   }
 }
 
-.menu-bar {
-  gap: 12px;
-  min-width: 0;
-}
 .menu .pack-status {
   max-width: 260px;
   position: relative;
@@ -151,22 +147,7 @@
   width: auto;
   margin: 0;
 }
-@media (max-width: 940px) {
-  .menu .menu-tools span {
-    display: none;
-  }
-  .menu .menu-tools button {
-    padding: 0;
-    width: 44px;
-  }
-}
 @media (max-width: 520px) {
-  .menu .menu-bar {
-    gap: 6px;
-  }
-  .menu .menu-tools {
-    gap: 4px;
-  }
   .menu .pack-status {
     padding: 0 8px;
     font-size: 11px;
@@ -192,22 +173,5 @@
   }
   .pack small {
     font-size: 11px;
-  }
-}
-@media (max-width: 420px) {
-  .menu-mode .menu-bar:has(.pack-status) {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-  .menu-mode .menu-bar:has(.pack-status) .menu-tools {
-    justify-content: space-between;
-  }
-  .menu-mode .pack-status {
-    max-width: none;
-  }
-  .menu-mode .pack-status span {
-    display: flex;
-    gap: 10px;
-    align-items: center;
   }
 }

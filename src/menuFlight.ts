@@ -10,7 +10,7 @@ import {
 } from 'three'
 import type { Flight } from './flight'
 import type { MenuStep } from './sim'
-import { rad } from './world'
+import { B, J, S, rad } from './world'
 
 // A short exposure of the two blades at the Cessna's propeller hub.
 // Sampling the solid blades at engine RPM makes them strobe at low frame rates.
@@ -41,13 +41,17 @@ export function propellerBlur() {
   return disc
 }
 
+const lake = B.at(-3200, -3300, 1680)
+const valley = S.at(3400, 280, 1870)
+
 // A wide turn high above the valley. Move only the display model and
 // tracking camera, leaving the selected start and physics clock untouched.
 export class MenuFlight {
   time = 0
   private turn = 0
-  private planning = 0
-  private setup = 0
+  private offset = 0
+  private framing = 1
+  private field = J
   private target = new Vector3()
 
   update(
@@ -57,12 +61,18 @@ export class MenuFlight {
     menu: MenuStep,
     dt: number,
     height: number,
-    freeStep = 0,
+    field = J,
+    frame?: { top: number; height: number },
   ) {
+    if (field !== this.field) {
+      this.field = field
+      this.turn = this.time = 0
+    }
     const light = f.model === '172'
+    const origin = field === B ? lake : field === S ? valley : f.p
     const radius = 6500
     const speed = f.v.length()
-    const initial = f.hdg * rad
+    const initial = (field === B ? 10 : field === S ? 260 : f.hdg) * rad
     this.time += dt
     this.turn += (speed * dt) / radius
     const t = this.time
@@ -70,9 +80,9 @@ export class MenuFlight {
     const bank = Math.atan(speed ** 2 / (9.81 * radius)) + 0.035 * Math.sin(t * 0.51)
     const pitch = f.pitch * rad + 0.009 * Math.sin(t * 0.72)
     plane.position.set(
-      f.p.x + radius * (Math.cos(initial) - Math.cos(heading)),
-      f.p.y + 2.3 * Math.sin(t * 0.24),
-      f.p.z + radius * (Math.sin(initial) - Math.sin(heading)),
+      origin.x + radius * (Math.cos(initial) - Math.cos(heading)),
+      origin.y + 2.3 * Math.sin(t * 0.24),
+      origin.z + radius * (Math.sin(initial) - Math.sin(heading)),
     )
     plane.rotation.set(pitch, -heading, -bank, 'YXZ')
 
@@ -80,19 +90,17 @@ export class MenuFlight {
     // the orbit. Start closer to the nose on the 172 to show its prop.
     const angle = 1.74 - 0.86 * Math.cos(t * 0.16 + (light ? 2.22 : 0.34))
     const yaw = angle - heading
-    const high = (light ? 0.065 : 0.135) + 0.11 * Math.sin(t * 0.27) + 0.024 * Math.sin(t * 0.51)
-    const portrait = camera.aspect <= 1.08
-    const compact = !portrait && height < 500
-    const planning = (menu === 'free' && freeStep > 0) || menu === 'normal'
-    // Ease away from the aircraft to make room for the planner and chart.
-    this.planning = dt ? MathUtils.damp(this.planning, +planning, 8, dt) : +planning
-    this.setup = dt ? MathUtils.damp(this.setup, +(menu !== 'mode'), 8, dt) : +(menu !== 'mode')
-    // Leave room for the button column on narrow landscape screens.
-    const column = portrait ? 0 : MathUtils.clamp(340 / (camera.aspect * height) + 0.04, 0.34, 0.54)
-    const shortPortrait = portrait && height < 650
-    const zoom = 1.08 + this.planning * (compact || shortPortrait ? 0.34 : 0.12) + 0.035 * Math.sin(t * 0.37)
+    const high = (light ? 0.085 : 0.14) + (field === J ? 0 : 0.065) + 0.075 * Math.sin(t * 0.27)
+    // Fit the aircraft into the space left by the actual menu bars and route controls.
+    const offset = frame ? 0.5 - (frame.top + frame.height / 2) / height : 0
+    const fill = menu === 'normal' ? 0.68 : 0.65
+    const framing = Math.max(1, 1.25 / camera.aspect, frame ? (fill * height) / Math.max(1, frame.height) : 1)
+    const smooth = dt && t > dt
+    this.offset = smooth ? MathUtils.damp(this.offset, offset, 12, dt) : offset
+    this.framing = smooth ? MathUtils.damp(this.framing, framing, 12, dt) : framing
+    const zoom = 1.03 + 0.035 * Math.sin(t * 0.37)
     const scale = f.spec.scale
-    const distance = 61 * scale * zoom * Math.max(0.9, 1.1 / ((1 - column) * camera.aspect))
+    const distance = 61 * scale * zoom * this.framing
     const trim = light ? 0 : scale * (2 + 2.6 * Math.sin(2 * angle))
     this.target.copy(plane.position)
     this.target.x -= Math.cos(yaw) * trim
@@ -105,14 +113,9 @@ export class MenuFlight {
     camera.lookAt(this.target)
 
     const width = camera.aspect * 1000
-    const center =
-      column / 2 +
-      (portrait ? 0 : 0.02 * this.setup) +
-      (light ? 0.044 : 0.012) +
-      (shortPortrait && menu === 'normal' ? 0.21 * this.planning : 0)
-    const top = portrait
-      ? 225 + this.planning * (menu === 'normal' ? 137 : shortPortrait ? 105 : 75)
-      : this.planning * (compact ? 215 : 150)
+    const center = light ? 0.044 : 0.012
+    const wingOffset = light ? 10 : 90 * (1 - MathUtils.smoothstep(angle, 1.2, 2.5))
+    const top = wingOffset / this.framing + this.offset * 1000
     camera.fov = 42
     camera.setViewOffset(width, 1000, -width * center, top, width, 1000)
   }

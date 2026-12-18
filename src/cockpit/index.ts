@@ -3,6 +3,7 @@ import type { Flight } from '../flight'
 import type { makePlane } from '../plane'
 import { rad, clamp } from '../world'
 import { boeing } from './boeing'
+import { airbus } from './airbus'
 import { cessnaPanel } from './cessna'
 import { seals } from './glass'
 import { captainEye } from './section'
@@ -18,6 +19,12 @@ export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGe
   const touch = window.matchMedia('(pointer: coarse)')
   const eye = new T.Vector3()
   const jet = boeing(nose)
+  const bus = airbus()
+  const airframe = planes['320']
+  airframe.group.add(bus.root)
+  bus.root.matrixAutoUpdate = false
+  bus.root.matrix = airframe.nosePose
+  airframe.panel.value = bus.panel.map
   const light = cessnaPanel()
   const windows = planes['707'].windows!
   const seal = seals(windows.geometry)
@@ -30,11 +37,11 @@ export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGe
   for (const plane of Object.values(planes)) plane.group.traverse((o) => o.layers.set(aircraftLayer))
 
   function update(f: Flight, inside: boolean) {
-    const heavy = f.model === '707'
-    if (heavy) jet.controls(f)
+    const deck = f.model === '707' ? jet : f.model === '320' ? bus : undefined
+    deck?.controls(f)
     // The panel is visible through the windows. Refresh it less often
     // outside, where each instrument only covers a few pixels.
-    const panel = heavy ? jet.panel : light
+    const panel = deck?.panel ?? light
     panel.update(f, inside ? 24 : 4)
   }
 
@@ -49,6 +56,7 @@ export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGe
     const heavy = f.model === '707'
     const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
     if (heavy) eye.copy(captainEye)
+    else if (f.fbw) eye.set(-0.54, 0.905, -13.52)
     else eye.set(-0.22, 0.528, -0.048)
     eye.x += jolt * Math.sin(56 * f.elapsed)
     eye.y += jolt * Math.sin(79 * f.elapsed)
@@ -57,8 +65,8 @@ export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGe
     // Make room below the yoke for the touch controls in landscape.
     // Match the extra tilt to the field of view to keep the runway in sight.
     const extra = touch.matches && world.aspect > 1 ? 5 : 0
-    camera.rotation.set(pitch - ((heavy ? 17.5 : 15) + extra) * rad, yaw, 0, 'YXZ')
-    const halfFov = ((heavy ? 37 : 34.25) + extra) * rad
+    camera.rotation.set(pitch - ((heavy ? 17.5 : f.fbw ? 18 : 15) + extra) * rad, yaw, 0, 'YXZ')
+    const halfFov = ((heavy ? 37 : f.fbw ? 39 : 34.25) + extra) * rad
     camera.fov = world.fov = (2 * Math.atan(Math.tan(halfFov) * span * zoom)) / rad
     camera.position.copy(f.at(eye))
     camera.quaternion.premultiply(f.q)
@@ -84,13 +92,15 @@ export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGe
   function dispose() {
     seal.dispose()
     light.map.dispose()
-    jet.root.traverse((o) => {
-      if (o instanceof T.Mesh) {
-        o.geometry.dispose()
-        o.material.map?.dispose()
-        o.material.dispose()
-      }
-    })
+    bus.panel.map.dispose()
+    for (const deck of [bus, jet])
+      deck.root.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.geometry.dispose()
+          o.material.map?.dispose()
+          o.material.dispose()
+        }
+      })
   }
   return { update, placeCamera, render, dispose }
 }

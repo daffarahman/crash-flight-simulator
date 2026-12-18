@@ -1,5 +1,7 @@
 import { Airframe, type Motion } from './crash.ts'
 import { aircraft, type Model } from './aircraft.ts'
+import { wingForces } from './aerodynamics.ts'
+import { AirbusControls } from './flyByWire.ts'
 import { landingThreshold, quickStarts, type FlightStart } from './starts.ts'
 export { obstacles } from './structure.ts'
 import { Quaternion, Vector3 as V, Euler } from 'three'
@@ -39,7 +41,9 @@ const rotate = (q: Quaternion, w: V, t: number) => {
 export class Flight {
   frame: Airframe
   health: number[]
+  fbw: AirbusControls | undefined
   constructor(public model: Model = '707') {
+    this.fbw = model === '320' ? new AirbusControls() : undefined
     this.frame = new Airframe(model)
     this.health = this.spec.engines.map(() => 1)
     if (this.spec.fixedGear) this.gear = this.gearTarget = 1
@@ -97,6 +101,9 @@ export class Flight {
   ias = 0
   scenario: FlightStart = quickStarts[0]
   fatigue = [0, 0]
+  wingLoad = [1, 1]
+  wingFlex = [0, 0]
+  overstressed = false
 
   report = ''
   reportTime = 0
@@ -140,7 +147,7 @@ export class Flight {
       course = swiss ? 211 : 241
       roll = swiss ? -0.035 : -0.12
       pitch = light ? 3.58 : 3.65
-      speed = light ? 56 : 118
+      speed = light ? 56 : this.fbw ? 122 * Math.exp(this.p.y / 19500) : 118
       this.trim = light ? 1.33 : 1.42
       this.throttle = light ? 0.75 : 0.285
     } else if (scenario.kind === 'water') {
@@ -148,7 +155,7 @@ export class Flight {
       this.p.y = height(this.p.x, this.p.z) + 21
       course = B.course
       pitch = light ? 2.7 : 3.2
-      speed = light ? 31 : 69
+      speed = light ? 31 : this.fbw ? 71.5 * Math.exp(this.p.y / 19500) : 69
       descent = -2
       this.flaps = this.flapTarget = this.spec.maxFlaps
       this.trim = light ? 4.15 : 2.65
@@ -163,7 +170,7 @@ export class Flight {
         pitch = Math.atan(field.grade(d) * Math.cos(turn)) / rad
         roll = -Math.atan(field.grade(d) * Math.sin(turn))
         this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad) / Math.cos(roll)))
-        if (scenario.kind === 'Runway') this.flaps = this.flapTarget = light ? 10 : 20
+        if (scenario.kind === 'Runway') this.flaps = this.flapTarget = this.spec.takeoffFlaps
         if (light) this.trim = 1.35
         this.throttle = 0
         this.brake = true
@@ -182,11 +189,21 @@ export class Flight {
         this.p.y = f.elevation(threshold) + dist * slope + 17
         this.flaps = this.flapTarget = this.spec.maxFlaps
         pitch = (light ? 2.7 : 0.65) - (Math.atan(slope) - Math.atan(0.0524)) / rad
-        speed = light ? (f === B ? 32 : 35) : f === B ? 73 : 80
+        speed = light ? (f === B ? 32 : 35) : this.fbw ? 71.5 * Math.exp(this.p.y / 19500) : f === B ? 73 : 80
         descent = -speed * slope
         this.trim = light ? 3.45 : 1.52
         this.throttle = steep ? 0 : light ? (f === B ? 0.255 : 0.32) : f === B ? 0.215 : 0.255
       }
+    }
+    if (this.fbw && !this.grounded) {
+      this.fbw.airborne(this.flaps)
+      const gamma = Math.atan2(descent, speed)
+      const qS = 0.6125 * Math.exp(-this.p.y / 9750) * (speed ** 2 + descent ** 2) * this.spec.area
+      const cl = (this.spec.mass * gravity * Math.cos(gamma)) / (qS * Math.cos(roll))
+      const alpha = (cl - 0.23 - (1.02 * this.flaps) / this.spec.maxFlaps) / 0.09
+      pitch = alpha + gamma / rad
+      this.trim = alpha - 2.25
+      this.throttle = scenario.kind === 'cruise' ? 0.3 : descent < -10 ? 0 : 0.22
     }
     this.power = this.throttle
     this.q.setFromEuler(new Euler(pitch * rad, -course * rad, roll, 'YXZ'))
@@ -215,7 +232,17 @@ export class Flight {
     this.gearTarget = 1 - this.gearTarget
   }
   lever(dir: number) {
+    if (this.fbw) {
+      const detents = [0, 10, 15, 20, this.spec.maxFlaps]
+      this.flapTarget =
+        detents[clamp(detents.indexOf(this.flapTarget) + Math.sign(dir), 0, detents.length - 1)]
+      return
+    }
     this.flapTarget = clamp(this.flapTarget + 10 * dir, 0, this.spec.maxFlaps)
+  }
+  get spoilerTravel() {
+    // Partial speed brakes in flight, full lift dump on the runway.
+    return this.spoiler ? (this.fbw && !this.grounded ? 0.33 : 1) : 0
   }
   setThrottle(value: number) {
     const power = clamp(value)
@@ -270,9 +297,12 @@ export class Flight {
         this.brake = false
         this.reverse = false
       }
-      if (down('BracketRight', 'BracketLeft')) this.message('Pitch trim  ' + this.trim.toFixed(1) + '°', 1.3)
+      const automatic = this.fbw && this.fbw.phase !== 'DIRECT'
+      if (down('BracketRight', 'BracketLeft'))
+        this.message(automatic ? 'Automatic pitch trim' : 'Pitch trim  ' + this.trim.toFixed(1) + '°', 1.3)
       this.throttle = clamp(this.throttle + thrust * dt * 0.32)
-      this.trim = clamp(this.trim + (down('BracketRight') - down('BracketLeft')) * dt * 1.6, -6, 9)
+      if (!automatic)
+        this.trim = clamp(this.trim + (down('BracketRight') - down('BracketLeft')) * dt * 1.6, -6, 9)
       const roll = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA')
       const pitch = down('ArrowDown') - down('ArrowUp')
       const yaw = down('KeyE') - down('KeyQ')
@@ -283,6 +313,8 @@ export class Flight {
     this.power = approach(this.power, this.reverse ? 0.8 : this.throttle, light ? 0.85 : 0.23)
     if (light && !this.parked)
       this.propAngle = (this.propAngle + (58 + this.power * 194) * this.health[0] * dt) % (Math.PI * 2)
+    if (this.fbw && !this.parked)
+      this.propAngle = (this.propAngle + (12 + this.power * 36) * dt) % (Math.PI * 2)
     this.flaps = approach(this.flaps, this.flapTarget, 5)
     this.gear = approach(this.gear, this.gearTarget, 0.18)
     const inv = this.q.clone().invert(),
@@ -294,79 +326,74 @@ export class Flight {
     const alpha = Math.atan2(-air.y, Math.max(1, -air.z)) / rad
     const slip = Math.asin(clamp(air.x / Math.max(speed, 1), -1, 1))
     this.aoa = alpha
-    const flap = this.flaps / this.spec.maxFlaps
-    const stall = smooth(14 - flap, 24, Math.abs(alpha))
+    const forward = clamp(-air.z / Math.max(1, speed))
+    const authority = clamp(pressure / controlPressure, 0, 1.6)
+    this.fbw?.update(this, speed, dt)
+    const { lift, roll, drag, yaw, stall, remaining, cg, rollScale } = wingForces(
+      this,
+      inv,
+      { speed, forward, slip, authority, qS },
+      dt,
+    )
     this.stall = stall > 0.14 && !this.grounded && this.agl > 6
-    const fwd = clamp(-air.z / Math.max(1, speed))
-    const cl =
-      clamp(0.18 + 0.084 * alpha + 0.43 * flap, -1.05, 1.75) *
-      (1 - 0.64 * stall) *
-      (this.spoiler ? 0.27 : 1) *
-      fwd
     const cd =
       0.022 +
-      0.049 * cl * cl +
       (light ? 0.012 : 0.018) * this.gear +
-      0.035 * flap ** 2 +
       0.43 * stall +
       0.24 * slip * slip +
-      (this.spoiler ? 0.095 : 0) +
       (this.crashed ? 0.48 : 0)
-    const loss = this.frame.losses
-    const lift = qS * cl * (1 - 0.5 * (loss[0] + loss[1])) * (this.crashed ? 0.1 : 1)
-    this.load = lift / (mass * gravity)
-    const overload = [0, 0]
-    for (let side = 0; side < 2; side++) {
-      const localLoad =
-        this.load + ((side === 0 ? 1 : -1) * this.rollInput * pressure) / (light ? 1480 : 8200)
-      this.fatigue[side] = clamp(
-        this.fatigue[side] + Math.max(localLoad - 3.4, -localLoad - 1.95, -0.12) * dt,
-      )
-      if (this.fatigue[side] === 1) {
-        this.frame.engage(this)
-        overload[side] = localLoad
-      }
-    }
+    this.load = lift / (remaining * gravity)
     const force = air
       .clone()
       .normalize()
-      .multiplyScalar(-qS * cd)
+      .multiplyScalar(-qS * cd - drag)
     force.addScaledVector(new V(0, -air.z, air.y).normalize(), lift)
     force.x -= qS * slip * 0.85
     const torque = new V()
+    let totalThrust = 0
     for (let i = 0; i < engines.length; i++) {
       const thrust =
         (this.reverse ? -0.44 : 1) *
         this.power *
-        (light ? Math.min(3100, 135000 / (speed + 16)) : 81000) *
+        (light ? Math.min(3100, 135000 / (speed + 16)) : this.fbw ? 118000 : 81000) *
         this.health[i] *
         (rho / 1.225) *
         (light ? 1 : clamp(1 - speed * 0.0013, 0.5, 1))
       force.z -= thrust
-      torque.y += engines[i].x * thrust
+      totalThrust += thrust
+      torque.y += (engines[i].x - cg) * thrust
     }
     force.applyQuaternion(this.q)
-    const authority = clamp(pressure / controlPressure, 0, 1.6),
-      running = this.crashed ? 0 : 1
+    const running = this.crashed ? 0 : 1
+    const { stabilizers, fin } = this.frame.rig
+    const elevator = (stabilizers[0].control + stabilizers[1].control) * 0.5
     const target = 2.25 + this.trim + this.pitchInput * 10
-    const rollLoss = loss[0] - loss[1]
-    torque.x +=
-      inertia.x *
-      authority *
-      (running * clamp((target - alpha) * 0.032 - stall * 0.32, -0.65, 0.65) - this.w.x * 1.9)
+    if (this.fbw && this.fbw.phase !== 'DIRECT')
+      torque.x +=
+        inertia.x * elevator * this.fbw.pitchAcceleration(this, speed, qS, totalThrust, authority, dt)
+    else
+      torque.x +=
+        inertia.x *
+        authority *
+        (running * elevator * clamp((target - alpha) * 0.032 - stall * 0.32, -0.65, 0.65) -
+          this.w.x * (0.3 + 1.6 * elevator))
     // Propwash over the elevator helps unload the nose wheel at rotation.
     if (light && this.grounded)
       torque.x +=
-        running * this.power * smooth(35, 56, this.ias) * this.pitchInput * 1950 * (1 - smooth(2, 8, alpha))
-    torque.z +=
-      inertia.z *
-      authority *
-      (running * (-this.rollInput * 0.74 + rollLoss * 0.89 + slip * 0.32) - this.w.z * 1.55)
+        running *
+        elevator *
+        this.power *
+        smooth(35, 56, this.ias) *
+        this.pitchInput *
+        1950 *
+        (1 - smooth(2, 8, alpha))
+    torque.z += roll
     torque.y +=
+      yaw +
       inertia.y *
-      authority *
-      (running * (this.frame.rig.fin.attached ? 1 : 0.08) * (-slip * 2.85 - this.yawInput * 0.15) -
-        this.w.y * 1.5)
+        authority *
+        (running * fin.control * (-slip * 2.85 - this.yawInput * 0.15 + 1.5 * (this.fbw?.yawRate ?? 0)) -
+          this.w.y * (0.25 + 1.25 * fin.control))
     // Semi-implicit spring / damper contact at each truck. Tyre slip is
     // resolved in its own rolling frame and limited by the normal load.
     let contact = false
@@ -487,13 +514,15 @@ export class Flight {
     this.airTime = contact ? 0 : this.airTime + dt
     if (this.airTime > 1 || speed < 2) this.reverse = false
     // The section solver adds gravity to both attached and detached parts.
-    if (this.frame.check(this))
+    if (this.frame.check(this)) {
+      torque.z /= rollScale
       return {
         f: this,
-        acc: force.divideScalar(mass),
+        cg,
+        acc: force.divideScalar(remaining),
         angular: torque.divide(inertia).applyQuaternion(this.q),
-        overload,
       }
+    }
     force.y -= mass * gravity
     this.v.addScaledVector(force, dt / mass)
     this.p.addScaledVector(this.v, dt)
