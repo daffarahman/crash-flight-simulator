@@ -1,9 +1,17 @@
 // The production build supplies SHELL, FILES and PACKS with content revisions.
+// Cloudflare redirects /index.html to /. A redirected response cannot satisfy
+// a browser navigation from the service worker, even when its status is 200.
+const shellPath = (path) => (path === '/index.html' ? '/' : path)
+const shellPaths = FILES.map(shellPath)
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL)
-      .then((cache) => cache.addAll(FILES.map((url) => new Request(url, { cache: 'reload' })))),
+    (async () => {
+      const cache = await caches.open(SHELL)
+      await cache.addAll(shellPaths.map((url) => new Request(url, { cache: 'reload' })))
+      // Recover broken installs even if the game can't open its update menu.
+      // Healthy installs still choose when to apply updates during play.
+      if ((await caches.match('/index.html'))?.redirected) await self.skipWaiting()
+    })(),
   )
 })
 
@@ -32,8 +40,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== location.origin) return
-  const path = url.pathname === '/' ? '/index.html' : url.pathname
+  const path = shellPath(url.pathname)
   // The game streams and verifies large assets directly through Cache Storage.
-  if (!FILES.includes(path)) return
+  if (!shellPaths.includes(path)) return
   event.respondWith(caches.open(SHELL).then(async (cache) => (await cache.match(path)) ?? fetch(request)))
 })

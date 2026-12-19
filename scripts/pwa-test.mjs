@@ -18,6 +18,11 @@ const server = await preview({
         server.middlewares.use((req, res, next) => {
           const file = req.url.split('?')[0]
           seen.set(file, 1 + (seen.get(file) || 0))
+          // Mirror Cloudflare Workers Static Assets' clean HTML URLs.
+          if (file === '/index.html') {
+            res.writeHead(307, { Location: '/' })
+            return res.end()
+          }
           if (revision && file === '/sw.js') {
             res.setHeader('Content-Type', 'text/javascript')
             return res.end(readFileSync('dist/sw.js', 'utf8').replace('flight-shell-', 'flight-shell-test-'))
@@ -73,6 +78,12 @@ try {
   await page.goto(url)
   await wait('.menu-mode')
   await page.evaluate(() => navigator.serviceWorker.ready)
+  assert.equal(
+    await page.evaluate(async () => (await caches.match('/'))?.redirected),
+    false,
+    'Offline navigation must use the direct homepage response',
+  )
+  assert.equal(seen.get('/index.html') || 0, 0)
   const cdp = await context.newCDPSession(page)
   // Chrome can emulate failed requests separately from navigator.onLine.
   async function network(offline) {
