@@ -1,66 +1,84 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  HardDriveDownload,
-  Keyboard,
-  MountainSnow,
-  PlaneTakeoff,
-  Settings,
-  Volume2,
-  VolumeX,
-} from 'lucide-react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Check, HardDriveDownload, Keyboard, LockKeyhole, Settings, Volume2, VolumeX } from 'lucide-react'
 import { aircraft, models } from './aircraft'
-import { InstallButton, MenuBrand, MenuStatus } from './Offline'
+import { InstallButton, MenuStatus } from './Offline'
+import { AccountButton, accountsEnabled } from './Account'
 import { sim } from './sim'
-import { fields, S } from './world'
+import { fields, S, type Field } from './world'
 import './hangar.css'
 
-function Departures() {
+function lockedOption(name: string) {
+  const hint = accountsEnabled ? 'Sign in to unlock' : 'Guest mode includes the Cessna 172 at Samedan'
+  return {
+    className: 'locked',
+    'aria-label': name + ' · ' + hint,
+    title: hint,
+    disabled: !accountsEnabled,
+    'aria-haspopup': accountsEnabled ? ('dialog' as const) : undefined,
+    onClick: () => sim.open('account'),
+  }
+}
+
+export function Airports({
+  label,
+  choose,
+}: {
+  label: 'Departure' | 'Destination' | 'Free flight airport'
+  choose: (field: Field) => void
+}) {
   return (
-    <div className="hangar-row scenery" role="group" aria-label="Departure">
+    <div className="hangar-row scenery airports" role="group" aria-label={label}>
       {fields.map((field) => (
         <button
           key={field.id}
-          aria-pressed={sim.departure.field === field}
-          aria-expanded={sim.menu === 'normal' && sim.departure.field === field}
-          onClick={() => sim.selectDeparture(field)}
+          onClick={() => choose(field)}
+          aria-label={field.name}
           title={field.name + ' · ' + field.length.toLocaleString('en-US') + ' m runway'}
+          {...(!sim.canVisit(field) && lockedOption(field.name))}
         >
           <img src={'/preview-' + field.id + '.jpg'} alt="" draggable={false} />
           <small>
             <span className={field === S ? 'swiss-flag' : 'french-flag'} aria-hidden="true" />
+            {label === 'Departure' ? 'FROM ' : label === 'Destination' ? 'TO ' : ''}
             {field.id}
           </small>
           <strong>{field.name}</strong>
-          {sim.departure.field === field && <Check />}
+          {!sim.canVisit(field) && <LockKeyhole />}
         </button>
       ))}
     </div>
   )
 }
 
-function AircraftStrip() {
+function AircraftStrip({ field }: { field: Field }) {
   return (
-    <div className="hangar-row fleet" role="group" aria-label="Aircraft">
+    <div
+      className="hangar-row fleet"
+      role="group"
+      aria-label="Aircraft"
+      style={
+        {
+          '--landscape': 'url(/preview-' + field.id + '.jpg)',
+        } as CSSProperties
+      }
+    >
       {models.map((model) => (
-        <button key={model} aria-pressed={sim.f.model === model} onClick={() => sim.preview(model)}>
+        <button
+          key={model}
+          aria-pressed={sim.f.model === model}
+          onClick={() => sim.preview(model)}
+          {...(!sim.canUse(model) && lockedOption(aircraft[model].name))}
+        >
           <img src={'/preview-' + model + '.png'} alt="" draggable={false} />
           <strong>{aircraft[model].name}</strong>
-          {sim.f.model === model && <Check />}
+          {!sim.canUse(model) ? <LockKeyhole /> : sim.f.model === model && <Check />}
         </button>
       ))}
     </div>
   )
 }
 
-type Props = {
-  children: ReactNode
-  open: (mode: 'free' | 'scenarios') => void
-}
-
-export function Hangar({ children, open }: Props) {
+export function Hangar({ children, field, swiss }: { children: ReactNode; field: Field; swiss: boolean }) {
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const space = preview.current!
@@ -78,38 +96,20 @@ export function Hangar({ children, open }: Props) {
   }, [])
   return (
     <>
-      <header className="departure-bar">
-        <div className="menu-title">
-          <MenuBrand />
-          <div>
-            <h1>Normal Flight</h1>
-            <span>
-              Choose departure <ArrowRight size={15} />
-            </span>
-          </div>
-        </div>
-        <Departures />
-        <div className="other-flights">
-          <button aria-haspopup="dialog" onClick={() => open('free')}>
-            <PlaneTakeoff /> Free Flight <ChevronRight />
-          </button>
-          <button aria-haspopup="dialog" onClick={() => open('scenarios')}>
-            <MountainSnow /> Scenarios <ChevronRight />
-          </button>
-        </div>
-      </header>
-      <div className="preview-space" ref={preview} aria-hidden="true" />
-      <MenuStatus />
       {children}
+      <div className="preview-space" ref={preview}>
+        {sim.menu !== 'route-map' && sim.menu !== 'free-map' && <MenuStatus swiss={swiss} />}
+      </div>
       <footer className="menu-tools">
         <div className="menu-files">
+          <AccountButton />
           <InstallButton />
           <button title="Downloads" onClick={() => sim.open('downloads')}>
             <HardDriveDownload />
             <span>Downloads</span>
           </button>
         </div>
-        <AircraftStrip />
+        <AircraftStrip field={field} />
         <div className="menu-options">
           <button title="Controls" onClick={() => sim.open('controls')}>
             <Keyboard />

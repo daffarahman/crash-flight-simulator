@@ -469,6 +469,7 @@ kbd {
   overscroll-behavior: contain;
 }
 .overlay {
+  z-index: 3;
   padding: var(--safe-top) var(--safe-x) var(--safe-bottom);
 }
 .panel header,

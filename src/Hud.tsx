@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
+import { Account } from './Account'
 import {
   ArrowLeft,
   ArrowRight,
@@ -348,6 +349,7 @@ const bindings = [
   ],
 ] as const
 const titles = {
+  account: 'Player account',
   downloads: 'Downloads',
   install: 'Install game',
   controls: 'Flight controls',
@@ -369,6 +371,7 @@ function Modal({ panel }: { panel: Panel }) {
   const next = flight?.next
   const touch = useTouchMode()
   const nested = sim.panels.length > 1
+  const allAircraft = sim.menu && sim.signedIn
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
   function fullscreen() {
@@ -397,6 +400,7 @@ function Modal({ panel }: { panel: Panel }) {
             </button>
           )}
         </header>
+        {panel === 'account' && <Account />}
         {panel === 'downloads' && <Downloads />}
         {panel === 'install' && <InstallHelp />}
         {panel === 'controls' && touch && (
@@ -404,7 +408,7 @@ function Modal({ panel }: { panel: Panel }) {
             <h3>Left joystick</h3>
             <p>
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
-              {sim.menu ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}.
+              {allAircraft ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}.
             </p>
             <h3>Right slider</h3>
             <p>
@@ -414,7 +418,7 @@ function Modal({ panel }: { panel: Panel }) {
             <h3>Bottom bar</h3>
             <p>
               Hold Brake to slow down. Tap Flaps to extend in steps. Tap again at full extension to retract.{' '}
-              {sim.menu || !f.spec.fixedGear
+              {allAircraft || !f.spec.fixedGear
                 ? 'Tap Gear in flight on either jet.'
                 : 'The Cessna has fixed gear.'}
             </p>
@@ -435,7 +439,7 @@ function Modal({ panel }: { panel: Panel }) {
                     .filter(
                       ([, key]) =>
                         (!f.fbw || key !== '[') &&
-                        (sim.menu || !f.spec.fixedGear || !['G', 'X', 'T'].includes(key)),
+                        (allAircraft || !f.spec.fixedGear || !['G', 'X', 'T'].includes(key)),
                     )
                     .map(([text, ...keys]) => (
                       <div key={text}>
@@ -452,9 +456,9 @@ function Modal({ panel }: { panel: Panel }) {
             </div>
             <p>
               Hold W for takeoff and gently pull back with ↓ at{' '}
-              {sim.menu ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}. Hold B to
+              {allAircraft ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}. Hold B to
               brake after touchdown.{' '}
-              {sim.menu
+              {allAircraft
                 ? 'Both jets have retractable gear, speed brakes and reverse thrust.'
                 : f.spec.fixedGear
                   ? 'The Cessna has fixed landing gear.'
@@ -592,6 +596,10 @@ function Modal({ panel }: { panel: Panel }) {
               <a href="/credits.txt" target="_blank">
                 Credits
               </a>
+              {' · '}
+              <a href="/about/" target="_blank" rel="noopener">About</a>
+              {' · '}
+              <a href="/privacy/" target="_blank" rel="noopener">Privacy policy</a>
             </p>
           </>
         )}
@@ -702,9 +710,9 @@ export function HUD() {
       }}
     >
       {!sim.menu && !sim.hidden && !cockpit && <div className="shade" />}
-      {!sim.ready && <div className="menu-poster" />}
+      {!sim.ready && <div className="menu-poster" data-model={f.model} />}
       {sim.menu ? (
-        <MainMenu step={sim.menu} />
+        <MainMenu key={sim.signedIn ? 'pilot' : 'guest'} step={sim.menu} />
       ) : !sim.hidden ? (
         <div
           className={cockpit ? 'instruments cockpit' : 'instruments'}

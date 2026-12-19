@@ -7,9 +7,9 @@ import { airborne } from './starts'
 import { photos } from './terrain'
 import { loadDEM, loadLand, loadEngadin } from './world'
 
-declare const __FLIGHT_ASSETS__: Record<string, { size: number; hash: string }>
+declare const __FLIGHT_ASSETS__: Record<string, { size: number; hash: string; url: string }>
 const files = __FLIGHT_ASSETS__
-const url = (file: string) => '/' + file + '?v=' + files[file].hash
+const url = (file: string) => new URL(files[file].url, location.origin).href
 export const mb = (bytes: number) => (bytes / 1e6).toFixed(1) + ' MB'
 
 const french = [...Object.keys(photos), 'sky']
@@ -60,7 +60,7 @@ async function scan() {
   const keys = new Set((await storage?.keys())?.map((key) => key.url))
   for (const p of [base, engadin]) {
     p.saved = p.names.reduce(
-      (n, file) => n + (keys.has(location.origin + url(file)) ? files[file].size : 0),
+      (n, file) => n + (keys.has(url(file)) ? files[file].size : 0),
       0,
     )
   }

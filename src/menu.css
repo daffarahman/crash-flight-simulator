@@ -6,20 +6,11 @@
   font-display: swap;
 }
 
-.menu h1,
-.menu h2 {
-  margin: 0;
-  font:
-    italic 800 clamp(22px, 2vw, 38px)/1 Barlow,
-    sans-serif;
-  text-transform: uppercase;
-}
 .menu button {
   border-radius: 0;
   min-height: 44px;
 }
-.menu button:focus-visible,
-.menu select:focus-visible {
+.menu button:focus-visible {
   outline: 2px solid white;
   outline-offset: -3px;
 }
@@ -30,234 +21,6 @@
 .menu button:disabled {
   cursor: wait;
   opacity: 0.68;
-}
-.menu-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 20px;
-  margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font: 600 clamp(11px, 0.88vw, 15px) var(--mono);
-  color: #d7e5f5;
-}
-.menu-label svg {
-  width: 16px;
-  color: var(--accent);
-}
-.menu-action {
-  font-size: clamp(15px, 1.2vw, 21px);
-  font-weight: 740;
-  padding: 0 14px;
-  white-space: nowrap;
-  background: var(--accent);
-  color: #0b1d31;
-}
-.menu-action:hover {
-  background: #ffa366;
-}
-.menu-close {
-  width: 44px;
-  color: #c3d2e5;
-}
-.route-panel {
-  grid-row: 3;
-  position: relative;
-  display: grid;
-  align-items: end;
-  grid-template-columns: 1.6fr 1fr 1fr 1.35fr;
-  gap: clamp(10px, 1.6vw, 34px);
-  padding: clamp(10px, 1.6vh, 24px) max(1.6vw, var(--safe-x));
-  background: #081a30f7;
-  border-top: 1px solid #ffffff36;
-  box-shadow: 0 -6px 24px #0311224d;
-  animation: menu-enter 0.18s ease-out;
-  z-index: 2;
-}
-.route-actions {
-  display: grid;
-  grid-template-columns: auto 1fr 44px;
-  gap: 6px;
-  align-items: stretch;
-}
-.route-map {
-  flex-direction: column;
-  font: 600 11px var(--mono);
-  padding-inline: 10px;
-  gap: 3px;
-  color: #d6e5f4;
-  background: #203955;
-}
-.departure-advice {
-  position: absolute;
-  width: max-content;
-  max-width: calc(100% - 2 * max(1.6vw, var(--safe-x)));
-  right: max(1.6vw, var(--safe-x));
-  bottom: 100%;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  background: #081a30f2;
-  color: #ffd6ad;
-  font-size: 13px;
-}
-.departure-advice svg {
-  width: 17px;
-  height: 17px;
-}
-.airport-code {
-  display: none;
-}
-.airport-options,
-.choice-pair,
-.position-types {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 3px;
-}
-.menu :is(.airport-options, .choice-pair, .position-types) button {
-  background: #1c3550;
-  font-weight: 640;
-  font-size: clamp(12px, 1vw, 17px);
-  gap: 4px;
-}
-.menu .choice-pair button {
-  flex-direction: column;
-  padding: 6px 0;
-  gap: 2px;
-}
-.menu .route-panel button {
-  min-height: clamp(54px, 6.5vh, 80px);
-}
-.choice-pair small {
-  display: block;
-  font-weight: 500;
-  font-size: 0.85em;
-  opacity: 0.8;
-}
-.menu :is(.airport-options, .choice-pair, .position-types, .menu-choices) button:hover,
-.route-map:hover {
-  background: #345371;
-}
-.menu :is(.airport-options, .choice-pair, .position-types, .menu-choices) button[aria-pressed='true'] {
-  background: #f1f6fc;
-  color: #091d32;
-  box-shadow: inset 0 -3px var(--accent);
-}
-@keyframes menu-enter {
-  from {
-    transform: translateY(10px);
-    opacity: 0;
-  }
-}
-.menu dialog {
-  color: white;
-  background: #0a1b2f;
-  padding: 0;
-  border: 1px solid #ffffff40;
-  border-radius: 10px;
-  box-shadow: 0 16px 48px #020f21a8;
-  width: 450px;
-  max-width: calc(100vw - max(24px, 2 * var(--safe-x)));
-  max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
-  margin: auto;
-  inset: var(--safe-top) 0 var(--safe-bottom);
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  animation: menu-enter 0.16s ease-out;
-}
-.menu dialog::backdrop {
-  background: #03122596;
-  backdrop-filter: blur(5px);
-}
-.menu .menu-free {
-  width: 840px;
-}
-.menu .menu-map {
-  width: min(760px, 153vh);
-}
-.dialog-body {
-  padding: 0 20px 20px;
-}
-.dialog-body header {
-  display: flex;
-  align-items: center;
-  padding: 10px 0;
-  gap: 12px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--line);
-}
-.dialog-body header span {
-  font-size: 14px;
-  color: #c2d4ea;
-}
-.dialog-body .menu-close {
-  margin-left: auto;
-}
-.dialog-body .menu-action {
-  width: 100%;
-  min-height: 50px;
-}
-.menu-choices {
-  display: grid;
-  gap: 5px;
-  margin-bottom: 16px;
-}
-.menu-choices button {
-  background: #1c3550;
-  justify-content: start;
-  gap: 14px;
-  padding: 14px;
-  font-weight: 680;
-  font-size: 16px;
-  text-align: left;
-}
-.menu-choices small {
-  display: block;
-  margin-top: 4px;
-  font-weight: 480;
-  font-size: 12px;
-  opacity: 0.85;
-}
-.menu-choices span + svg {
-  margin-left: auto;
-}
-.free-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-.free-map {
-  display: grid;
-  align-content: space-between;
-  gap: 10px;
-}
-.free-options .flight-types {
-  margin-block: 14px;
-}
-.free-options .choice-pair {
-  margin-top: 5px;
-}
-.free-options .position-types button[aria-pressed='true'] {
-  color: #ffb884;
-  background: #344c68;
-  box-shadow: none;
-}
-.obstacle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 550;
-}
-.obstacle select {
-  min-height: 44px;
-  border-radius: 3px;
-  max-width: 58%;
 }
 .airport-chart {
   container-type: inline-size;
@@ -370,182 +133,134 @@
     display: none;
   }
 }
-@media (max-width: 1060px) {
-  .route-panel {
-    gap: 8px;
-    grid-template-columns: 1.65fr 1fr 1fr auto;
-    padding-inline: max(var(--safe-x), 8px);
+.map-view {
+  z-index: 1;
+  grid-area: 2 / 1;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: #07172b;
+}
+.map-view .route-chart {
+  justify-self: center;
+  width: min(100%, (100cqh - 42px) * 2.17);
+}
+.map-view .chart-map > svg {
+  min-height: 0;
+}
+.map-view .airport-chart:not(.route-chart) {
+  justify-self: center;
+  width: min(95%, 960px, (100cqh - 42px) * 3.4);
+}
+.flight-info {
+  display: flex;
+}
+.menu-page .route-summary {
+  grid-auto-columns: auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.menu-page .hangar-row .menu-action {
+  background: linear-gradient(155deg, #ffac58, var(--accent) 75%);
+  color: #091b30;
+  text-shadow: none;
+  align-items: center;
+  justify-content: center;
+}
+.menu .menu-action .mode-symbol {
+  color: inherit;
+  line-height: 0;
+}
+.menu-page .hangar-row .menu-action::before {
+  content: none;
+}
+.menu-page .free-summary small {
+  text-align: left;
+}
+.menu .menu-action strong {
+  font:
+    italic 800 clamp(18px, 2vw, 32px)/1 Barlow,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.menu .menu-action:enabled:hover {
+  background: #ffb36d;
+}
+.menu-page .hangar-row button:enabled:is(:hover, :focus-visible)::after {
+  border-bottom: 4px solid var(--accent);
+}
+.menu-page .scenery small {
+  text-transform: uppercase;
+}
+.menu-page .scenery small svg {
+  width: 1.35em;
+  height: 1.35em;
+  color: var(--accent);
+}
+.menu-page .positions strong {
+  font:
+    italic 800 clamp(21px, 2vw, 32px)/1 Barlow,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.menu-page .positions button::before,
+.menu-page .route-summary :is(button, .flight-info)::before {
+  background: linear-gradient(100deg, #071629ed, #07162977 60%, transparent);
+}
+.spot-detail,
+.route-warning {
+  font-size: clamp(12px, 1vw, 16px);
+  font-weight: 550;
+}
+.route-warning {
+  display: flex;
+  gap: 6px;
+  text-align: left;
+  color: #ffd4a8;
+}
+.route-warning svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+.flight-options .obstacle-plane {
+  width: 100%;
+  height: 0;
+  flex: 1;
+  object-fit: contain;
+}
+.menu-page .flight-options button {
+  background: linear-gradient(150deg, #284766, #10233a);
+}
+@media (max-width: 540px) {
+  .menu-page .scenery small {
+    letter-spacing: 0;
+    flex-wrap: wrap;
+    line-height: 1.2;
   }
-  .route-actions .menu-action {
-    padding: 0 10px;
-  }
-  .route-actions .menu-action svg,
-  .route-panel small {
+  .menu-page .airports small span {
     display: none;
   }
-  .route-map {
+  .menu-page .hangar-row .menu-action strong {
+    font-size: clamp(14px, 3.8vw, 19px);
+  }
+  .menu-page .flight-options button {
+    text-align: left;
     padding-inline: 5px;
+    justify-content: center;
+  }
+  .menu-page .flight-options strong {
+    min-height: 2.3em;
+  }
+  .spot-detail,
+  .route-warning {
     font-size: 10px;
+    text-align: left;
   }
-}
-@media (max-width: 820px) {
-  .route-panel {
-    grid-template-columns: 1fr 1fr;
-    gap: 8px 12px;
-    padding: 8px max(12px, var(--safe-x));
-  }
-  .route-actions {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .route-actions .route-map {
-    flex-direction: row;
-    padding-inline: 10px;
-  }
-  .menu .route-panel button {
-    min-height: 44px;
-  }
-  .menu .route-panel small {
-    display: block;
-  }
-  .menu-label {
-    margin-bottom: 3px;
-    font-size: 11px;
-  }
-  .departure-advice {
-    font-size: 11px;
-    padding: 5px 8px;
-  }
-  .dialog-body {
-    padding: 0 12px 12px;
-  }
-  .dialog-body header {
-    margin-bottom: 8px;
-    padding: 4px 0;
-  }
-  .free-options {
-    gap: 10px;
-  }
-}
-@media (max-width: 690px) and (orientation: portrait), (max-width: 510px) {
-  .route-panel {
-    gap: 6px;
-  }
-  .destination,
-  .route-actions {
-    grid-column: 1 / -1;
-    grid-row: auto;
-  }
-  .menu .route-panel small {
+  .route-warning svg {
     display: none;
   }
-  .route-actions .menu-action svg {
-    display: block;
-  }
-  .route-actions .route-map {
-    padding-inline: 12px;
-  }
-  .free-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .free-options .flight-types {
-    margin-block: 8px;
-  }
-  .free-map {
-    gap: 6px;
-  }
-  .dialog-body header {
-    gap: 8px;
-  }
-  .dialog-body header span {
-    font-size: 12px;
-  }
-}
-@media (min-width: 511px) and (max-width: 920px) and (orientation: landscape) {
-  .menu .route-panel small,
-  .route-panel .menu-label svg,
-  .runway-prefix {
-    display: none;
-  }
-  .route-panel {
-    grid-template-columns: minmax(0, 1.6fr) minmax(91px, 1fr) minmax(91px, 1fr) auto;
-    gap: 6px;
-    padding: 5px max(6px, var(--safe-x));
-  }
-  .route-actions {
-    grid-column: auto;
-    grid-row: auto;
-    gap: 3px;
-  }
-  .route-panel .menu-label {
-    height: 16px;
-    font-size: 10px;
-    margin-bottom: 3px;
-  }
-  .menu .route-panel button {
-    min-height: 44px;
-  }
-  .route-actions .menu-action {
-    padding-inline: 6px;
-  }
-  .route-actions .route-map {
-    padding-inline: 4px;
-    min-width: 44px;
-  }
-}
-@media (min-width: 511px) and (max-width: 775px) and (orientation: landscape) {
-  .menu .route-panel button {
-    font-size: 12px;
-  }
-  .route-panel .airport-name,
-  .route-map span {
-    display: none;
-  }
-  .route-panel .airport-code {
-    display: block;
-  }
-}
-@media (max-height: 480px) {
-  .dialog-body header {
-    margin-bottom: 6px;
-    padding: 0;
-  }
-  .dialog-body {
-    padding: 0 8px 8px;
-  }
-  .free-map {
-    gap: 4px;
-  }
-  .menu .dialog-body .menu-action {
-    min-height: 44px;
-  }
-  .free-options .flight-types {
-    margin-block: 5px;
-  }
-  .menu-choices button {
-    padding: 7px 12px;
-  }
-  .menu-choices {
-    margin-bottom: 6px;
-  }
-  .menu .menu-map {
-    width: min(700px, 132vh);
-  }
-  .obstacle {
-    font-size: 12px;
-  }
-}
-@media (max-width: 690px) {
-  .menu .free-options .position-types svg {
-    display: none;
-  }
-  .menu .free-options button {
-    font-size: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .route-panel,
-  .menu dialog {
-    animation: none;
+  .menu-page .route-summary small {
+    font-size: 9px;
   }
 }

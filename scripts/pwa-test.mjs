@@ -102,16 +102,19 @@ try {
   assert.equal(await page.locator('.game canvas').count(), 0)
   await shot('retry')
   await click('.fleet button:has-text("Cessna")')
-  await click('.other-flights button:has-text("Free Flight")')
+  await click('.flight-modes button:has-text("Free Flight")')
+  await click('.scenery button:has-text("Samedan")')
+  await click('.flight-options button:has-text("Runway")')
+  await click('.positions [aria-label="Runway 21"]')
   fail = false
-  await click('dialog .menu-action:has-text("Retry scenery")')
+  await click('.menu-action:has-text("Retry scenery")')
   await wait('.game canvas')
-  await wait('dialog .menu-action:has-text("Start flight")')
-  await wait('.flight-types')
+  await wait('.menu-action:has-text("Start flight")')
+  await wait('.menu-free-ready')
   assert.equal(seen.get('/land.bin'), 2)
   assert.equal(seen.get('/707.bin'), 1)
   assert.equal(seen.get('/320.bin'), 1)
-  assert(!seen.has('/engadin.bin'))
+  assert.equal(seen.get('/engadin.bin'), 1)
   const alps = await page.evaluate(
     () =>
       performance
@@ -120,7 +123,7 @@ try {
   )
   assert(alps > 0 && alps < 13000000, 'expected Brotli transfer, got ' + alps)
   console.log('Manifest, missing file, retry, early setup, versioned downloads and Brotli passed')
-  await click('dialog [aria-label="Close"]')
+  await click('.menu-back')
   await wait('.fleet [aria-pressed=true]:has-text("Cessna")')
   await click('[title="Settings"]')
   await page.selectOption('select', 'auto')
@@ -131,7 +134,6 @@ try {
   await click('[title="Downloads"]')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await shot('downloads')
-  await click('[aria-label="Download Swiss Alps"]')
   await wait('[aria-label="Remove Swiss Alps"]')
   await close()
   await network(true)
@@ -144,14 +146,18 @@ try {
   await wait('.setting:has-text("Impact camera shake"):has-text("Off")')
   await close()
   await wait('.fleet [aria-pressed=true]:has-text("Cessna")')
-  await click('.scenery button:has-text("Samedan")')
-  await click('.other-flights button:has-text("Scenarios")')
-  await wait('dialog header:has-text("Cessna 172")')
-  await wait('.menu-choices [aria-pressed=true]:has-text("Engadin valley")')
-  await click('dialog .menu-action:has-text("Start flight")')
+  await click('.flight-modes button:has-text("Scenarios")')
+  assert.equal(await page.locator('dialog').count(), 0)
+  await click('.menu-choices [aria-pressed=true]:has-text("Engadin valley")')
+  await click('.menu-action:has-text("Start flight")')
   await wait('[aria-label="Moving map of the Engadin"]')
   await wait('.joystick')
   await page.waitForFunction(() => window.activeLocks === 1)
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await wait('.panel.pause')
+  await page.waitForFunction(() => window.activeLocks === 0)
+  await click('.option:has-text("Resume flight")')
+  await wait('.joystick')
   assert.equal(seen.get('/engadin.bin'), 1)
   console.log('Cold offline launch, preferences, touch controls and Swiss flight passed')
   revision = true
@@ -193,6 +199,7 @@ try {
   await click('[aria-label="Remove Swiss Alps"]')
   await click('.pack-buttons button:text-is("Remove")')
   await wait('[aria-label="Download Swiss Alps"]')
+  await wait('.offline-summary:has-text("Offline setup")')
   assert(
     !(await page.evaluate(async () =>
       (await (await caches.open('flight-assets')).keys()).some((k) => k.url.includes('engadin.bin')),
@@ -219,19 +226,22 @@ try {
   await network(true)
   await page.reload()
   await wait('.game canvas')
-  await wait('.scenery img')
-  assert(await page.locator('.hangar-row img').evaluateAll((images) =>
-    images.length === 6 && images.every((image) => image.naturalWidth > 0),
-  ))
-  await click('.fleet button:has-text("Airbus A320-200")')
-  await wait('.fleet [aria-pressed=true]:has-text("Airbus A320-200")')
-  await click('.scenery button:has-text("Courchevel")')
-  await click('.other-flights button:has-text("Scenarios")')
-  await click('dialog .menu-action:has-text("Start flight")')
-  await wait('[aria-label="Moving map of the French Alps"]')
-  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-  await wait('.panel.pause')
-  await page.waitForFunction(() => window.activeLocks === 0)
+  await click('.flight-modes button:has-text("Normal Flight")')
+  await wait('[aria-label="Departure"] button:first-child img')
+  assert(
+    await page
+      .locator('.hangar-row img')
+      .evaluateAll((images) => images.length === 6 && images.every((image) => image.naturalWidth > 0)),
+  )
+  assert.equal(await page.locator('.fleet button:disabled, .scenery button:disabled').count(), 4)
+  assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
+  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await click('.menu-back')
+  await click('.flight-modes button:has-text("Scenarios")')
+  await wait('.menu-choices')
+  assert.equal(await page.locator('.menu-choices button').count(), 1)
+  await click('.menu-choices [aria-pressed=true]:has-text("Engadin valley")')
+  await wait('.menu-action:disabled:has-text("Offline")')
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
@@ -242,7 +252,7 @@ try {
   await wait('.graphics-error:has-text("WebGL 2 is unavailable")')
   assert.deepEqual(errors, [])
   console.log(
-    'French flight after removing Swiss map, wake lock lifecycle, background pause and WebGL fallback passed',
+    'Offline guest limits, missing Swiss map, wake lock, background pause and WebGL fallback passed',
   )
 } finally {
   await context?.close()

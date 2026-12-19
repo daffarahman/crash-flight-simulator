@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "test": "tsx scripts/test.ts",
     "test:browser": "node scripts/browser-test.mjs",
+    "test:account": "node scripts/account-test.mjs",
     "test:pwa": "node scripts/pwa-test.mjs"
   },
   "keywords": [],

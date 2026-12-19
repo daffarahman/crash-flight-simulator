@@ -1,5 +1,11 @@
 node_modules/
+.env
+.env.*
+!.env.example
 dist/
+.wrangler/
+# Local operator notes for the VPS and production accounts
+docs/first-deploy.md
 .cache/
 .venv/
 __pycache__/

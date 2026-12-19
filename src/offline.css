@@ -3,9 +3,15 @@
   inset: 0;
   background: #18232f url('/preview.jpg') center / cover;
 }
+.menu-poster[data-model='172'] {
+  background-image: url('/preview-guest.jpg');
+}
 @media (max-aspect-ratio: 108/100) {
   .menu-poster {
     background-image: url('/preview-portrait.jpg');
+  }
+  .menu-poster[data-model='172'] {
+    background-image: url('/preview-guest-portrait.jpg');
   }
 }
 

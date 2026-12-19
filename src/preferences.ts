@@ -31,18 +31,17 @@ function read() {
 export const preferences = read()
 
 export function savePreferences({
-  f,
   muted,
   volume,
   shake,
   quality,
   adaptive,
   battery,
-}: Omit<typeof defaults, 'model'> & { f: { model: Model } }) {
+}: Omit<typeof defaults, 'model'>) {
   try {
     localStorage.setItem(
       key,
-      JSON.stringify({ model: f.model, muted, volume, shake, quality, adaptive, battery }),
+      JSON.stringify({ model: preferences.model, muted, volume, shake, quality, adaptive, battery }),
     )
   } catch {
     // Keep session preferences when persistent storage is unavailable.

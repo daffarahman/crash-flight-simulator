@@ -1,0 +1,88 @@
+name: Flight simulator
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:account
+      - run: npm run test:pwa
+      - name: Check the Cloudflare-only release
+        env:
+          VITE_GAME_API_ORIGIN: https://api.example.com
+        run: npm run build -- --outDir dist/web && node scripts/verify-release.mjs --cloudflare
+      - name: Check the split release
+        env:
+          VITE_ASSET_BASE_URL: https://assets.example.com/flight
+          VITE_GAME_API_ORIGIN: https://api.example.com
+        run: npm run build && node scripts/verify-release.mjs
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_GAME == 'true'
+    environment: production
+    concurrency: production-game
+    runs-on: ubuntu-latest
+    env:
+      GAME_ORIGIN: ${{ vars.GAME_ORIGIN }}
+      VITE_GAME_API_ORIGIN: ${{ vars.VITE_GAME_API_ORIGIN }}
+      VITE_ASSET_BASE_URL: ${{ vars.VITE_ASSET_BASE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Build and verify the game
+        run: |
+          : "${GAME_ORIGIN:?Set GAME_ORIGIN}" "${VITE_GAME_API_ORIGIN:?Set VITE_GAME_API_ORIGIN}"
+          if [[ -z "$VITE_ASSET_BASE_URL" ]]; then
+            npm run build -- --outDir dist/web
+            node scripts/verify-release.mjs --cloudflare
+          else
+            npm run build
+            node scripts/verify-release.mjs
+          fi
+      - name: Upload new versions of scenery and aircraft
+        if: env.VITE_ASSET_BASE_URL != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.SUMOPOD_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SUMOPOD_SECRET_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.SUMOPOD_REGION }}
+          S3_ENDPOINT: ${{ vars.SUMOPOD_ENDPOINT }}
+          S3_DEST: ${{ vars.SUMOPOD_S3_URI }}
+        run: |
+          [[ "$S3_ENDPOINT" == https://* && "$S3_DEST" == s3://* ]] || exit 1
+          sync=(aws s3 sync dist/packs/ "$S3_DEST" --endpoint-url "$S3_ENDPOINT" --cache-control "public,max-age=31536000,immutable" --size-only)
+          "${sync[@]}" --exclude '*.bin'
+          "${sync[@]}" --exclude '*' --include '*.bin' --content-type application/octet-stream --content-encoding br
+      - name: Check downloads from the game origin before publishing
+        if: env.VITE_ASSET_BASE_URL != ''
+        run: node scripts/verify-release.mjs --public
+      - name: Release the static frontend to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}" "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN}"
+          npx --yes wrangler@4.176.0 deploy

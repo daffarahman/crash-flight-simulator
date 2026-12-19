@@ -2,13 +2,15 @@
 
 Fly an Airbus A320-200, Boeing 707 or Cessna 172 over the French or Swiss Alps. All three aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
-![Normal Flight menu with departure airports above the Boeing 707 and the aircraft strip along the bottom](flight-preview.jpg)
+![Normal Flight, Free Flight and Scenarios above the Boeing 707 with the aircraft strip along the bottom](flight-preview.jpg)
 
 ## Running it
 
 From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The simulator needs a browser with WebGL 2 and works best with hardware acceleration. For offline use, run `npm run build` and `npm run preview`, then open the preview URL. The development server does not install a service worker.
 
-Pick your aircraft once in the bottom strip. **Normal Flight** opens on the main menu. Choose a departure airport at the top to plan a route, or open **Free Flight** or **Scenarios** in the upper right. All three modes use the selected aircraft.
+Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free Flight** start or fly the **Engadin valley** scenario. Sign in to use the jets, French airports, other scenarios and routes between airports.
+
+Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Airports start gray with none selected. The bottom row selects the aircraft for all three modes. A lock marks options that require sign-in.
 
 The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
 
@@ -26,7 +28,7 @@ The upper-left buttons control pause, camera and sound. Click the camera or pres
 
 Choose **Install game** from the main menu to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Wait for **Ready for offline flight** before disconnecting. The French Alps pack includes all three aircraft and the scenery used by the menu. All flights need it. Choose **Save** next to Swiss Alps before flying to or from Samedan offline.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save both packs and wait for **Ready for offline flight** before disconnecting. Offline launches use guest access. The French Alps pack supplies the aircraft and base scenery. The Swiss Alps pack supplies Samedan.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
@@ -41,9 +43,55 @@ The simulator requests a screen wake lock during flight when supported. Switchin
 
 ### Production hosting
 
+The game runs at [fly.madebydap.com](https://fly.madebydap.com). See [About the game](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebydap.com/privacy/) for account information.
+
 Serve the contents of `dist` at the origin root over HTTPS. Keep `/sw.js` and `/index.html` revalidatable. The build writes Brotli sidecars next to the original `.bin` files. The preview server negotiates them automatically. Configure your host to serve the matching `.bin.br` for a `.bin` request when the client accepts Brotli, with `Content-Encoding: br`, `Content-Type: application/octet-stream` and `Vary: Accept-Encoding`. Keep the original files for other clients. The game works without this optimization.
 
 The service worker caches the menu, renderer, fonts, icons and previews. Map and aircraft files use individual SHA-256 revisions, so a code-only release keeps existing downloads. Preserve query strings and serve the original file bytes after HTTP decoding. Automatic image conversion changes the checksums.
+
+### Player account
+
+Without a backend, the game runs in guest mode. To enable sign-in, set `VITE_GAME_API_ORIGIN=http://localhost:8080` in `.env.local` and restart Vite. Use `http://localhost:5173` for the game. The separate `madebydap-game-api` project documents Google credentials, Turso migrations and the allowed game origins. Keep all secrets in the backend.
+
+Choose a locked tile or the account icon, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
+
+Run `npm run test:account` for the browser tests with simulated endpoints. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
+
+### Release to Cloudflare
+
+The [Flight simulator workflow](.github/workflows/game.yml) checks the simulation, browser sign-in, offline play and both hosting configurations on pull requests and pushes to `main`. Leave `DEPLOY_GAME` unset to run checks alone.
+
+To serve the complete game from Cloudflare Workers Static Assets, leave `VITE_ASSET_BASE_URL` unset. Set `VITE_GAME_API_ORIGIN` before building if you want sign-in. Run `npm run build -- --outDir dist/web` and `node scripts/verify-release.mjs --cloudflare` to check this release locally.
+
+| GitHub Actions setting | Value |
+| --- | --- |
+| Variable `GAME_ORIGIN` | `https://fly.madebydap.com` |
+| Variable `VITE_GAME_API_ORIGIN` | `https://game-api.madebydap.com` |
+| Variable `CLOUDFLARE_ACCOUNT_ID` | Account that owns the `crash-flight-sim` Worker |
+| Secret `CLOUDFLARE_API_TOKEN` | [Scoped Workers deployment token](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) |
+
+After the checks pass, set the **repository variable** `DEPLOY_GAME=true` and run **Actions → Flight simulator → Run workflow** on `main`. This enables publishing on subsequent pushes to `main`. The deployment job uses the `production` environment. Connect the Worker's custom domain under the same parent domain as the API. A `workers.dev` preview won't share the production session.
+
+### Optional SumoPod storage
+
+For split hosting set `VITE_ASSET_BASE_URL` to a public HTTPS directory, e.g. `https://storage.example.com/bucket/flight`. Run `npm run build` and `node scripts/verify-release.mjs`. The build stages two directories under `dist` in addition to the standard files.
+
+- Upload `dist/packs/` to the exact bucket prefix served by the asset URL. Each path includes the SHA-256 digest of the original file. The staged `.bin` objects contain Brotli bytes and require `Content-Encoding: br` and `Content-Type: application/octet-stream`. Keep old versions for previously installed games. Enable public read access to these game files only, and configure [bucket CORS](https://docs.sumopod.com/troubleshoot/object-storage/cors) for GET requests from the game's origin.
+- Publish only `dist/web/` to Cloudflare Workers Static Assets.
+
+Add the following GitHub settings for split hosting. Set `VITE_ASSET_BASE_URL` last, after confirming public access, CORS and Brotli metadata. The S3 endpoint is for uploads. Use the public download URL for the game.
+
+| GitHub production configuration | Values |
+| --- | --- |
+| Variable | `VITE_ASSET_BASE_URL` (public HTTPS directory ending in `/flight`) |
+| SumoPod variables | `SUMOPOD_REGION`, `SUMOPOD_ENDPOINT` (S3 HTTPS endpoint), `SUMOPOD_S3_URI` (e.g. `s3://bucket/flight/`) |
+| Secrets | `SUMOPOD_ACCESS_KEY`, `SUMOPOD_SECRET_KEY` |
+
+The workflow uploads versioned packs and downloads both to verify CORS and content integrity before publishing. If verification fails, the previous frontend stays active. To return to Cloudflare-only hosting, remove `VITE_ASSET_BASE_URL` and redeploy. Retain old pack files for installed clients and rollbacks.
+
+### Google sign-in for production
+
+Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebydap.com/privacy/) in a signed-out browser after deployment. Use those URLs in [Google Auth Platform Branding](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification) for **Made by Dap Games**. Verify ownership of `madebydap.com` in Search Console. The web client uses `https://game-api.madebydap.com/v1/auth/google/callback` and requests only `openid` and `profile`. Check the support contact and test login, reload and logout before changing the [audience](https://support.google.com/cloud/answer/15549945?hl=en) to production.
 
 ## Cockpit view
 
@@ -73,11 +121,11 @@ This model assumes a 64-tonne aircraft with [two 118 kN engines](https://learnin
 
 ## Normal Flight
 
-Select a departure airport at the top, even if it's already highlighted. In the panel above the aircraft strip, choose your destination, takeoff runway and landing runway. The default route is a circuit from Chambéry 36 back to Chambéry 36. Use the map button to preview your route, or press **Start flight** to go straight to the runway.
+Choose a departure airport and takeoff runway. Signed-in pilots then choose a destination. Guests return to Samedan automatically. Choose the landing runway to see both ends of the route in the top row.
 
-You can change aircraft without losing your route. Closing a pop-up with **Esc** or the close button also leaves your route in place.
+Select **Route map** to preview the route or **Start flight** to go straight to the runway. You can change aircraft without losing your route.
 
-![Route panel above the aircraft strip with Chambéry 36 and Samedan 21 selected](docs/normal-flight.jpg)
+![Top row with the route from Chambéry 36 to Samedan 21 and Start flight](docs/normal-flight.jpg)
 
 | Departure | Destination | Route |
 | --- | --- | --- |
@@ -99,7 +147,7 @@ Courchevel's short runway and surrounding ridges make some combinations experime
 
 ## Free Flight
 
-Open **Free Flight** and choose an airport. **Takeoff** lets you start on a runway, taxiway or parking stand. **Final Approach** lines you up with either end of the runway. Choose your position on the chart or with the buttons, then press **Start flight**.
+Open **Free Flight** and choose an airport. Select **Runway**, **Taxiway**, **Parking** or **Final Approach**, then choose a position. Select the tile with the map icon to check your position or change it on the chart. Press **Start flight** when ready.
 
 **Runway obstacle** defaults to **Clear runway**. To practice an obstacle encounter, choose a plane to park across the runway midpoint. The chart marks it in red. The parked plane stays still until impact. **R** restores the same setup, including the parked plane. A new Free Flight starts with a clear runway.
 
@@ -121,7 +169,7 @@ For an easier departure, try either end of Chambéry’s 2,020 m runway. Courche
 
 ## Scenarios
 
-Open **Scenarios** to see the airborne starts. The game highlights the scenario for your current airport. Choose a scenario and press **Start flight** to fly there.
+Open **Scenarios** to see the airborne starts. Swipe or use the arrows to browse, then select a scenario to see its description and **Start flight**.
 
 | Flight | Starting position |
 | --- | --- |
@@ -131,7 +179,7 @@ Open **Scenarios** to see the airborne starts. The game highlights the scenario 
 
 Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the A320 and 707.
 
-**Try a takeoff** in any aircraft from **Chambéry → Takeoff → Runway 36 → Clear runway**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in either jet, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In either jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
+**Try a takeoff** in any aircraft from **Free Flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in either jet, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In either jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
 **Try a landing in the 707** with **Chambéry → Final Approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The radio altitude (RA) readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
@@ -209,7 +257,7 @@ These frames were captured in the running simulator with the gear retracted. Spe
 - `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, map removal, graphics recovery and updates.
-- `npm run test:browser` drives local Chrome with Playwright while the dev server is running. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server, including a production preview.
+- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It checks keyboard and touch input, simultaneous gestures, interrupted touches and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from `a320_200_with_cockpit_plain.glb`, `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.

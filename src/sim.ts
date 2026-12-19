@@ -1,5 +1,5 @@
 import { Flight } from './flight'
-import { B, S, clamp, type Field } from './world'
+import { S, clamp, type Field } from './world'
 import type { Images } from './terrain'
 import type { PlaneData } from './plane'
 import type { Model } from './aircraft'
@@ -10,30 +10,86 @@ import { planRoute, type Route } from './routes'
 
 const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'map' | 'settings' | 'pause' | 'downloads' | 'install'
-export type MenuStep = 'mode' | 'normal'
+export type Panel = 'controls' | 'map' | 'settings' | 'pause' | 'downloads' | 'install' | 'account'
+export type MenuStep =
+  | 'mode'
+  | 'normal'
+  | 'takeoff'
+  | 'destination'
+  | 'landing'
+  | 'route'
+  | 'route-map'
+  | 'free'
+  | 'free-kind'
+  | 'free-spot'
+  | 'free-ready'
+  | 'obstacle'
+  | 'free-map'
+  | 'scenarios'
+  | 'scenario-ready'
+export type Player = { id: string; displayName: string }
+const guestRunway = startsAt(S, 'Runway')[0]
+const guestModel: Model = '172'
+
+export function guestFlight(plan: FlightStart | Route, model: Model, obstacle?: Model) {
+  if (model !== guestModel || (obstacle && obstacle !== guestModel)) return false
+  if ('gates' in plan)
+    return (
+      plan.start.field === S &&
+      plan.landing.field === S &&
+      plan.destination === S &&
+      !plan.gates.some((gate) => gate.entry)
+    )
+  if (plan.field !== S || plan.kind === 'water') return false
+  return plan.kind !== 'approach' || plan.runway.field === S
+}
+
 export const sim = {
-  f: new Flight(preferences.model),
+  // Start with guest access even if this device remembers a signed-in pilot's jet.
+  player: null as Player | null,
+  get signedIn() {
+    return !!this.player
+  },
+  f: new Flight(guestModel),
   images: {} as Images,
   buildings: undefined as Float32Array | undefined,
   geos: {} as Record<Model, PlaneData>,
   menu: 'mode' as MenuStep | '',
+  menuField: undefined as Field | undefined,
+  menuHistory: [] as MenuStep[],
   menuFrame: undefined as { top: number; height: number } | undefined,
-  departure: groundStarts[0],
+  departure: guestRunway,
   runwayObstacle: undefined as Flight | undefined,
   get airStart() {
     return airborne.find((start) => start.field === this.departure.field)!
   },
-  route: planRoute(startsAt(B, 'Runway')[0], startsAt(B, 'Runway')[0]),
-  get needsSwiss() {
-    return this.departure.field === S || (this.menu === 'normal' && this.route.destination === S)
+  route: planRoute(guestRunway, guestRunway),
+  canVisit(field: Field) {
+    return this.signedIn || field === S
+  },
+  canUse(model: Model) {
+    return this.signedIn || model === guestModel
+  },
+  setPlayer(player: Player | null) {
+    const changed = this.signedIn !== !!player
+    this.player = player
+    if (changed) {
+      const runway = player ? groundStarts[0] : guestRunway
+      this.departure = runway
+      this.route = planRoute(runway, runway)
+      if (!this.menu) this.mainMenu()
+      this.menu = 'mode'
+      this.menuHistory.length = 0
+      this.resetPreview(player ? preferences.model : guestModel)
+    }
+    this.dirty()
   },
   selectDeparture(field: Field) {
+    if (!this.canVisit(field)) return
     if (this.departure.field !== field) {
       this.departure = changeAirport(this.departure, field)
       this.route = planRoute(startsAt(field, 'Runway')[0], this.route.landing)
     }
-    this.menu = 'normal'
     this.dirty()
   },
   normalFlight: undefined as NormalFlight | undefined,
@@ -68,43 +124,63 @@ export const sim = {
   notify: () => {},
   mainMenu() {
     this.menu = 'mode'
-    this.reset(airborne[0])
+    this.menuHistory.length = 0
+    this.running = this.hidden = false
+    this.panels.length = 0
+    this.normalFlight = this.runwayObstacle = undefined
+    this.resetPreview(this.f.model)
+    this.camera('Orbit')
   },
-  menuBack() {
-    this.menu = 'mode'
+  menuNext(step: MenuStep) {
+    if (!this.menu || step === this.menu) return
+    this.menuHistory.push(this.menu)
+    this.menu = step
     this.dirty()
   },
+  menuBack() {
+    if (!this.menu) return
+    this.menu = this.menuHistory.pop() ?? 'mode'
+    this.dirty()
+  },
+  resetPreview(model: Model) {
+    if (!this.menu || !this.canUse(model)) return
+    // The renderer positions the menu aircraft over the selected scenery.
+    if (!this.initialized) this.f = new Flight(model)
+    else this.f.reset(airborne[0], model)
+    this.resetId++
+  },
   preview(model: Model) {
-    if (this.f.model !== model) {
-      if (!this.initialized) this.f = new Flight(model)
-      else this.reset(airborne[0], model)
-      this.remember()
-    }
+    if (!this.menu || !this.canUse(model) || this.f.model === model) return
+    this.resetPreview(model)
+    preferences.model = model
+    this.remember()
   },
   launch(start: FlightStart | Route, obstacle?: Model) {
-    if (!('gates' in start) && start.field !== this.departure.field) this.selectDeparture(start.field)
-    this.menu = ''
     this.reset(start, this.f.model, obstacle)
   },
   restart() {
     this.reset(this.normalFlight?.route ?? this.f.scenario, this.f.model, this.runwayObstacle?.model)
   },
   reset(plan: FlightStart | Route, model?: Model, obstacle?: Model) {
+    model ??= this.f.model
+    if (!this.signedIn && !guestFlight(plan, model, obstacle)) return
+    if (!('gates' in plan) && plan.field !== this.departure.field) this.selectDeparture(plan.field)
+    this.menu = ''
     this.normalFlight = 'gates' in plan ? new NormalFlight(plan) : undefined
     const start = 'gates' in plan ? plan.start : plan
-    if (!this.menu && !this.normalFlight && 'd' in start) this.departure = start
+    if (!this.normalFlight && 'd' in start) this.departure = start
     this.f.reset(start, model)
     this.runwayObstacle = obstacle ? Flight.parkedAcross(start.field, obstacle) : undefined
     this.resetId++
     this.running = false
     this.panels.length = 0
     this.hidden = false
-    const inside = !this.menu && this.view === 'Cockpit'
+    const inside = this.view === 'Cockpit'
     const valley = start.kind === 'cruise' && start.field === S
     this.camera(inside ? 'Cockpit' : start.kind === 'cruise' && !valley ? 'Orbit' : 'Chase')
     this.intro = !inside && start.kind === 'cruise' && !valley
     if (valley && !inside) this.elevation = 0.46
-    if (!this.menu) this.start()
+    this.start()
   },
   camera(view: CameraView) {
     this.intro = false

@@ -88,6 +88,51 @@ for (const model of models) {
   assert(!f.crashed && f.agl > 400)
 }
 console.log('Engadin terrain, lake, boundary and airborne starts passed')
+function testGuestFlights() {
+  const [south, north] = startsAt(S, 'Runway')
+  const french = startsAt(B, 'Runway')[0]
+  assert.equal(sim.signedIn, false)
+  sim.preview('320')
+  sim.selectDeparture(J)
+  assert.equal(sim.f.model, '172')
+  assert.equal(sim.departure.field, S)
+  assert.equal(sim.route.destination, S)
+  const circuit = planRoute(south, north)
+  const crossing = planRoute(south, french)
+  const forbidden = [
+    ...airborne.filter((s) => s.field !== S),
+    ...groundStarts.filter((s) => s.field !== S),
+    finalApproach(french),
+    crossing, planRoute(french, north), planRoute(french, french),
+    { ...circuit, gates: crossing.gates },
+  ]
+  for (const start of forbidden) sim.launch(start)
+  sim.reset(south, '707')
+  sim.launch(south, '320')
+  assert.equal(sim.resetId, 0)
+  assert.equal(sim.menu, 'mode')
+  for (const start of [...groundStarts.filter((s) => s.field === S), finalApproach(north), airborne[2], circuit]) {
+    sim.launch(start)
+    assert.equal(sim.menu, '')
+    assert.equal(sim.f.scenario, 'gates' in start ? start.start : start)
+    sim.restart()
+    assert.equal(sim.f.model, '172')
+    assert.equal(sim.f.scenario.field, S)
+    sim.mainMenu()
+  }
+  const player = { id: 'test', displayName: 'Pilot' }
+  sim.setPlayer(player)
+  sim.launch(crossing)
+  assert.equal(sim.normalFlight?.route, crossing)
+  sim.setPlayer(null)
+  assert.equal(sim.normalFlight, undefined)
+  assert.equal(sim.menu, 'mode')
+  assert.equal(sim.route.destination, S)
+  assert.equal(sim.f.model, '172')
+}
+testGuestFlights()
+console.log('Guest Cessna, Samedan starts, circuit, transfer restrictions and session changes passed')
+sim.setPlayer({ id: 'test', displayName: 'Pilot' })
 sim.launch(airborne[1])
 sim.f.limit = true
 sim.open('pause')

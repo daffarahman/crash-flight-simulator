@@ -1,47 +1,64 @@
-import { CircleParking, CornerUpRight, PlaneTakeoff } from 'lucide-react'
-import { startsAt, positions, type GroundStart } from './starts'
-import { formatHeading } from './world'
+import { CircleParking, CornerUpRight, PlaneLanding, PlaneTakeoff } from 'lucide-react'
+import { startsAt, type GroundStart } from './starts'
+import { formatHeading, type Field } from './world'
 
-type Props = { start: GroundStart; choose: (start: GroundStart) => void; approach: boolean }
-const icons = { Runway: PlaneTakeoff, Taxiway: CornerUpRight, Parking: CircleParking }
-export function DeparturePicker({ start, choose, approach }: Props) {
-  const { field, kind } = start
-  const choices = startsAt(field, kind)
-  const slot = choices.indexOf(start)
-  const positionLabel = approach ? 'Landing runway' : 'Start position'
+const types = [
+  ['Runway', PlaneTakeoff],
+  ['Taxiway', CornerUpRight],
+  ['Parking', CircleParking],
+  ['Final Approach', PlaneLanding],
+] as const
+
+export function FreeStarts({
+  field,
+  choose,
+}: {
+  field: Field
+  choose: (start: GroundStart, approach: boolean) => void
+}) {
   return (
-    <div className="setup-group" role="group" aria-label={positionLabel}>
-      <div className="menu-label">{positionLabel}</div>
-      {!approach && (
-        <div className="position-types">
-          {positions.map((type) => {
-            const Icon = icons[type]
-            return (
-              <button
-                key={type}
-                aria-pressed={type === kind}
-                onClick={() => choose(startsAt(field, type)[slot])}
-              >
-                <Icon />
-                {type}
-              </button>
-            )
-          })}
-        </div>
-      )}
-      <div className="choice-pair">
-        {choices.map((s) => (
-          <button key={s.title} aria-pressed={start === s} onClick={() => choose(s)}>
-            <span>
-              {s.title}
-              <small>
-                {s.kind === 'Runway' && formatHeading(s.course) + '° · '}
-                {s.detail}
-              </small>
-            </span>
-          </button>
-        ))}
-      </div>
+    <div className="hangar-row flight-options" role="group" aria-label="Free flight start">
+      {types.map(([type, Icon]) => (
+        <button
+          key={type}
+          onClick={() =>
+            choose(startsAt(field, type === 'Final Approach' ? 'Runway' : type)[0], type === 'Final Approach')
+          }
+        >
+          <span className="mode-symbol">
+            <Icon />
+          </span>
+          <strong>{type}</strong>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function DeparturePicker({
+  start,
+  label,
+  choose,
+}: {
+  start: GroundStart
+  label: 'Takeoff' | 'Landing' | 'Start position' | 'Final approach'
+  choose: (start: GroundStart) => void
+}) {
+  const { field, kind } = start
+  return (
+    <div className="hangar-row scenery positions" role="group" aria-label={label}>
+      {startsAt(field, kind).map((spot) => (
+        <button key={spot.title} aria-label={spot.title} onClick={() => choose(spot)}>
+          <img src={'/preview-' + field.id + '.jpg'} alt="" draggable={false} />
+          <small>
+            {field.id} · {label}
+          </small>
+          <strong>{spot.title}</strong>
+          <span className="spot-detail">
+            {formatHeading(spot.course)}° · {spot.detail}
+          </span>
+        </button>
+      ))}
     </div>
   )
 }

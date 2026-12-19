@@ -1,27 +1,64 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Map, MountainSnow, PlaneLanding, PlaneTakeoff, TriangleAlert, Waves, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Map,
+  MountainSnow,
+  CircleParkingOff,
+  Plane,
+  PlaneTakeoff,
+  Route as RouteIcon,
+  TriangleAlert,
+} from 'lucide-react'
 import { aircraft, models, type Model } from './aircraft'
-import { airborne, changeAirport, finalApproach, runwayNumber, startsAt, type GroundStart } from './starts'
-import { J, S, fields, type Field } from './world'
-import { DeparturePicker } from './DeparturePicker'
+import { airborne, finalApproach, runwayNumber, startsAt, type FlightStart, type AirStart } from './starts'
+import { B, J, S, type Field } from './world'
+import { DeparturePicker, FreeStarts } from './DeparturePicker'
 import { AirportChart } from './AirportChart'
 import { RouteChart } from './RouteChart'
-import { planRoute } from './routes'
-import { sim, type MenuStep } from './sim'
+import { planRoute, type Route } from './routes'
+import { guestFlight, sim, type MenuStep } from './sim'
+import { checkSession } from './Account'
 import { base, download, engadin, useDownloads } from './downloads'
 import { usePwa } from './pwa'
 import './menu.css'
-import { Hangar } from './Hangar'
+import { Airports, Hangar } from './Hangar'
 
-function StartButton({ swiss, launch }: { swiss: boolean; launch: () => void }) {
-  useDownloads()
+function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?: Model }) {
   const { online, applying } = usePwa()
+  const setup = useRef(0)
+  const model = sim.f.model
+  // A delayed account response must not launch an old setup after edits or dismissal.
+  useLayoutEffect(
+    () => () => {
+      setup.current++
+    },
+    [plan, obstacle, model],
+  )
+  const [checking, setChecking] = useState(false)
+  const swiss = 'gates' in plan ? plan.start.field === S || plan.destination === S : plan.field === S
   const missing = !base.loaded ? base : swiss && !engadin.loaded ? engadin : undefined
-  useEffect(() => {
-    if (swiss && !engadin.error && !engadin.busy) void download(engadin)
-  }, [swiss, engadin.busy])
+
+  async function launch() {
+    if (!guestFlight(plan, model, obstacle)) {
+      const page = sim.menu
+      const version = setup.current
+      setChecking(true)
+      const authenticated = await checkSession()
+      setChecking(false)
+      if (!authenticated) {
+        if (!sim.signedIn && !sim.panel && sim.menu === 'mode') sim.open('account')
+        return
+      }
+      if (version !== setup.current || sim.panel || !sim.menu || sim.menu !== page) return
+    }
+    sim.launch(plan, obstacle)
+  }
   let label = 'Start flight'
-  if (missing) {
+  if (checking) label = 'Checking…'
+  else if (missing) {
     if (missing.busy) label = 'Loading…'
     else if (!online) label = 'Offline'
     else label = missing.error ? 'Retry scenery' : 'Download'
@@ -30,77 +67,133 @@ function StartButton({ swiss, launch }: { swiss: boolean; launch: () => void }) 
     <button
       className="menu-action"
       onClick={missing ? () => download(missing) : launch}
-      disabled={applying || (missing ? missing.busy || !online : !sim.ready)}
+      disabled={applying || checking || (missing ? missing.busy || !online : !sim.ready)}
     >
-      <PlaneTakeoff /> {label}
+      <span className="mode-symbol">
+        <PlaneTakeoff />
+      </span>
+      <strong>{label}</strong>
     </button>
   )
 }
 
-function AirportOptions({
-  label,
-  selected,
-  choose,
-}: {
-  label: string
-  selected: Field
-  choose: (field: Field) => void
-}) {
+const modes = [
+  { id: 'normal', title: 'Normal Flight', photo: S, icon: RouteIcon },
+  { id: 'free', title: 'Free Flight', photo: J, icon: PlaneTakeoff },
+  { id: 'scenarios', title: 'Scenarios', photo: B, icon: MountainSnow },
+] as const
+
+function Modes() {
   return (
-    <div className="airport-options" role="group" aria-label={label}>
-      {fields.map((field) => (
-        <button
-          key={field.id}
-          aria-label={field.name}
-          aria-pressed={selected === field}
-          onClick={() => {
-            if (selected !== field) choose(field)
-          }}
-        >
-          <span className="airport-name">{field.name}</span>
-          <span className="airport-code">{field.id}</span>
+    <div className="hangar-row scenery flight-modes" role="group" aria-label="Flight mode">
+      {modes.map(({ id, title, photo, icon: Icon }) => (
+        <button key={id} onClick={() => sim.menuNext(id)}>
+          <img src={'/preview-' + photo.id + '.jpg'} alt="" draggable={false} />
+          <span className="mode-symbol">
+            <Icon />
+          </span>
+          <strong>{title}</strong>
         </button>
       ))}
     </div>
   )
 }
 
-function Runways({ arrival = false }: { arrival?: boolean }) {
-  const { start, landing } = sim.route
-  const selected = arrival ? landing : start
-  const Icon = arrival ? PlaneLanding : PlaneTakeoff
-  const label = arrival ? 'Landing runway' : 'Takeoff runway'
+function Scenarios({ selected, choose }: { selected: AirStart; choose: (start: AirStart) => void }) {
+  const options = airborne.filter((s) => sim.canVisit(s.field))
+  const index = options.indexOf(selected)
+  const row = useRef<HTMLDivElement>(null)
+  const drag = useRef<number | undefined>(undefined)
+  const moved = useRef(false)
+  const multiple = options.length > 1
+  function move(delta: number) {
+    const next = (index + delta + options.length) % options.length
+    choose(options[next])
+    row.current?.querySelectorAll('button')[next]?.focus({ preventScroll: true })
+  }
+  useLayoutEffect(() => {
+    const strip = row.current!
+    const current = strip.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (!current) return
+    const center = (behavior: ScrollBehavior = 'auto') =>
+      strip.scrollTo({ left: current.offsetLeft + (current.offsetWidth - strip.clientWidth) / 2, behavior })
+    center()
+    let width = strip.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (width === strip.clientWidth) return
+      width = strip.clientWidth
+      center('instant')
+    })
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [selected])
   return (
-    <div>
-      <div className="menu-label">
-        <Icon />
-        {arrival ? 'Landing' : 'Takeoff'} · {selected.field.id}
-      </div>
-      <div className="choice-pair" role="group" aria-label={label}>
-        {startsAt(selected.field, 'Runway').map((runway) => (
+    <div
+      className="scenario-strip"
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+          move(e.key === 'ArrowRight' ? 1 : -1)
+        }
+      }}
+    >
+      {multiple && (
+        <button className="step-arrow" aria-label="Previous scenario" onClick={() => move(-1)}>
+          <ChevronLeft />
+        </button>
+      )}
+      <div
+        className="hangar-row scenery menu-choices"
+        ref={row}
+        role="group"
+        aria-label="Scenarios"
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0 || !multiple) return
+          drag.current = e.clientX
+          moved.current = false
+          if (e.target instanceof Element) e.target.closest('button')?.setPointerCapture(e.pointerId)
+        }}
+        onPointerCancel={() => {
+          drag.current = undefined
+        }}
+        onPointerUp={(e) => {
+          if (drag.current === undefined || !e.isPrimary) return
+          const distance = e.clientX - drag.current
+          drag.current = undefined
+          moved.current = Math.abs(distance) > 28
+          if (moved.current) move(distance < 0 ? 1 : -1)
+        }}
+        onClickCapture={(e) => {
+          if (e.detail && moved.current) e.stopPropagation()
+        }}
+      >
+        {options.map((s) => (
           <button
-            key={runway.title}
-            aria-label={runway.title}
-            aria-pressed={selected === runway}
+            key={s.title}
+            aria-pressed={selected === s}
             onClick={() => {
-              sim.route = arrival ? planRoute(start, runway) : planRoute(runway, landing)
-              sim.dirty()
+              choose(s)
+              sim.menuNext('scenario-ready')
             }}
           >
-            <span>
-              <span className="runway-prefix">Runway </span>
-              {runwayNumber(runway)}
-            </span>
-            <small>{runway.detail}</small>
+            <img src={'/preview-' + s.field.id + '.jpg'} alt="" draggable={false} />
+            <small>{s.field.id}</small>
+            <strong>{s.title}</strong>
+            {selected === s && <Check />}
           </button>
         ))}
       </div>
+      {multiple && (
+        <button className="step-arrow" aria-label="Next scenario" onClick={() => move(1)}>
+          <ChevronRight />
+        </button>
+      )}
     </div>
   )
 }
 
-function RoutePanel({ showMap }: { showMap: () => void }) {
-  const { start, destination, runway, distance } = sim.route
+function RouteSummary() {
+  const { start, destination, landing, runway, distance } = sim.route
   const warning =
     start.field === J && start.course === J.course
       ? 'Uphill takeoff on 22 is experimental. Try runway 04.'
@@ -109,170 +202,255 @@ function RoutePanel({ showMap }: { showMap: () => void }) {
         : destination === J && runway === '04'
           ? 'Runway 04 has a steep approach over the ridge.'
           : ''
-  function chooseDestination(field: Field) {
-    sim.route = planRoute(start, startsAt(field, 'Runway')[field === J ? 1 : 0])
-    sim.dirty()
-  }
   return (
-    <section className="route-panel" aria-label="Normal Flight">
-      <div className="destination">
-        <div className="menu-label">Destination</div>
-        <AirportOptions label="Destination" selected={destination} choose={chooseDestination} />
-      </div>
-      <Runways />
-      <Runways arrival />
-      <div className="route-actions">
-        <button className="route-map" onClick={showMap} aria-haspopup="dialog" title="Route map">
-          <Map /> <span>{(distance / 1000).toFixed(1)} km</span>
-        </button>
-        <StartButton swiss={sim.needsSwiss} launch={() => sim.launch(sim.route)} />
-        <button className="menu-close" aria-label="Close route" onClick={() => sim.menuBack()}>
-          <X />
-        </button>
-      </div>
-      {warning && (
-        <div className="departure-advice" role="status">
-          <TriangleAlert />
-          {warning}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function FreeFlight() {
-  const [ground, setGround] = useState(sim.departure)
-  const [approach, setApproach] = useState(false)
-  const [landingEnd, setLandingEnd] = useState(1)
-  const [obstacle, setObstacle] = useState<Model>()
-  const { field } = ground
-  const runways = startsAt(field, 'Runway')
-  const start = approach ? runways[landingEnd] : ground
-  function choose(spot: GroundStart) {
-    if (approach) setLandingEnd(runways.indexOf(spot))
-    else setGround(spot)
-  }
-  return (
-    <div className="free-options">
-      <div className="free-start">
-        <div className="menu-label">Airport</div>
-        <AirportOptions
-          label="Free flight airport"
-          selected={field}
-          choose={(airport) => setGround(changeAirport(ground, airport))}
-        />
-        <div className="position-types flight-types" role="group" aria-label="Free flight start">
-          <button aria-pressed={!approach} onClick={() => setApproach(false)}>
-            <PlaneTakeoff /> Takeoff
-          </button>
-          <button aria-pressed={approach} onClick={() => setApproach(true)}>
-            <PlaneLanding /> Final Approach
-          </button>
-        </div>
-        <DeparturePicker start={start} choose={choose} approach={approach} />
-      </div>
-      <div className="free-map">
-        <AirportChart start={start} model={sim.f.model} choose={choose} obstacle={obstacle} />
-        <label className="obstacle">
-          Runway obstacle
-          <select
-            value={obstacle ?? ''}
-            onChange={(event) => setObstacle(models.find((id) => id === event.target.value))}
-          >
-            <option value="">Clear runway</option>
-            {models.map((model) => (
-              <option key={model} value={model}>
-                Park a {aircraft[model].name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <StartButton
-          swiss={field === S}
-          launch={() => sim.launch(approach ? finalApproach(start) : start, obstacle)}
-        />
-      </div>
+    <div className="hangar-row scenery route-summary" role="group" aria-label="Normal Flight">
+      <button className="route-map" aria-label="Route map" onClick={() => sim.menuNext('route-map')}>
+        <img src={'/preview-' + destination.id + '.jpg'} alt="" draggable={false} />
+        <small>
+          <Map /> Route map · {(distance / 1000).toFixed(1)} km
+        </small>
+        <strong>
+          {start.field.id} {runwayNumber(start)} → {destination.id} {runwayNumber(landing)}
+        </strong>
+        {warning && (
+          <span className="route-warning" role="status">
+            <TriangleAlert />
+            {warning}
+          </span>
+        )}
+      </button>
+      <StartButton plan={sim.route} />
     </div>
   )
 }
 
-function Scenarios() {
-  const [selected, select] = useState(sim.airStart)
+function Obstacles({ choose }: { choose: (model?: Model) => void }) {
   return (
-    <>
-      <div className="menu-choices" role="group" aria-label="Scenarios">
-        {airborne.map((s) => {
-          const Icon = s.kind === 'water' ? Waves : MountainSnow
-          return (
-            <button key={s.title} aria-pressed={s === selected} onClick={() => select(s)}>
-              <Icon />
-              <span>
-                {s.title}
-                <small>{s.description}</small>
-              </span>
-              {s === selected && <Check />}
-            </button>
-          )
-        })}
-      </div>
-      <StartButton swiss={selected.field === S} launch={() => sim.launch(selected)} />
-    </>
-  )
-}
-
-const titles = { free: 'Free Flight', scenarios: 'Scenarios', map: 'Route map' }
-type Popup = keyof typeof titles
-
-function FlightDialog({ mode, close, children }: { mode: Popup; close: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      className={'menu-' + mode}
-      aria-labelledby="flight-title"
-      onCancel={close}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') e.stopPropagation()
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close()
-      }}
-    >
-      <div className="dialog-body">
-        <header>
-          <h2 id="flight-title">{titles[mode]}</h2>
-          <span>{sim.f.spec.name}</span>
-          <button className="menu-close" aria-label="Close" onClick={close}>
-            <X />
+    <div className="hangar-row flight-options" role="group" aria-label="Runway obstacle">
+      <button onClick={() => choose()}>
+        <span className="mode-symbol">
+          <CircleParkingOff />
+        </span>
+        <strong>Clear runway</strong>
+      </button>
+      {models
+        .filter((model) => sim.canUse(model))
+        .map((model) => (
+          <button key={model} onClick={() => choose(model)}>
+            <img className="obstacle-plane" src={'/preview-' + model + '.png'} alt="" draggable={false} />
+            <strong>{aircraft[model].name}</strong>
           </button>
-        </header>
-        {children}
-      </div>
-    </dialog>
+        ))}
+    </div>
   )
 }
 
 export function MainMenu({ step }: { step: MenuStep }) {
-  const [popup, setPopup] = useState<Popup>()
+  const [page, setPage] = useState(step)
+  const [scenario, setScenario] = useState(sim.airStart)
+  const [spot, setSpot] = useState(sim.departure)
+  const [approach, setApproach] = useState(false)
+  const [obstacle, setObstacle] = useState<Model>()
+  const plan = useMemo(() => (approach ? finalApproach(spot) : spot), [approach, spot])
+  const { start, landing } = sim.route
+  const leaving = step !== page
+  function previewField() {
+    if (page === 'scenarios' || page === 'scenario-ready') return scenario.field
+    if (page === 'landing') return landing.field
+    if (page === 'takeoff' || page === 'destination' || page === 'route' || page === 'route-map')
+      return start.field
+    if (page.startsWith('free-') || page === 'obstacle') return spot.field
+  }
+  const preview = previewField()
+  useLayoutEffect(() => {
+    sim.menuField = preview
+    sim.redraw()
+    return () => {
+      sim.menuField = undefined
+    }
+  }, [preview])
+
+  useDownloads()
+  const { online } = usePwa()
+  const swiss = preview === S || ((page === 'route' || page === 'route-map') && landing.field === S)
+  useEffect(() => {
+    if (swiss && !engadin.error && !engadin.busy && (online || engadin.saved === engadin.total))
+      void download(engadin)
+  }, [swiss, engadin.busy, engadin.saved, online])
+
+  function chooseAirport(field: Field) {
+    if (!sim.canVisit(field)) return
+    if (page === 'free') {
+      setSpot(startsAt(field, 'Runway')[0])
+      setObstacle(undefined)
+      sim.menuNext('free-kind')
+    } else if (page === 'destination') {
+      sim.route = planRoute(start, startsAt(field, 'Runway')[0])
+      sim.menuNext('landing')
+    } else {
+      sim.selectDeparture(field)
+      sim.menuNext('takeoff')
+    }
+  }
+
+  function choices() {
+    switch (page) {
+      case 'mode':
+        return <Modes />
+      case 'normal':
+        return <Airports label="Departure" choose={chooseAirport} />
+      case 'takeoff':
+        return (
+          <DeparturePicker
+            start={start}
+            label="Takeoff"
+            choose={(runway) => {
+              sim.route = planRoute(runway, sim.signedIn ? landing : runway)
+              sim.menuNext(sim.signedIn ? 'destination' : 'landing')
+            }}
+          />
+        )
+      case 'destination':
+        return <Airports label="Destination" choose={chooseAirport} />
+      case 'landing':
+        return (
+          <DeparturePicker
+            start={landing}
+            label="Landing"
+            choose={(runway) => {
+              sim.route = planRoute(start, runway)
+              sim.menuNext('route')
+            }}
+          />
+        )
+      case 'route':
+        return <RouteSummary />
+      case 'route-map':
+        return (
+          <div className="hangar-row scenery" role="group" aria-label="Route">
+            {[start, landing].map((runway, i) => (
+              <div className="flight-info" key={i}>
+                <img src={'/preview-' + runway.field.id + '.jpg'} alt="" />
+                <small>
+                  {i ? 'To' : 'From'} · {runway.field.id}
+                </small>
+                <strong>{runway.title}</strong>
+              </div>
+            ))}
+            <StartButton plan={sim.route} />
+          </div>
+        )
+      case 'free':
+        return <Airports label="Free flight airport" choose={chooseAirport} />
+      case 'free-kind':
+        return (
+          <FreeStarts
+            field={spot.field}
+            choose={(ground, final) => {
+              setApproach(final)
+              setSpot(ground)
+              sim.menuNext('free-spot')
+            }}
+          />
+        )
+      case 'free-spot':
+      case 'free-map':
+        return (
+          <DeparturePicker
+            start={spot}
+            label={approach ? 'Final approach' : 'Start position'}
+            choose={(ground) => {
+              setSpot(ground)
+              if (page === 'free-map') sim.menuBack()
+              else sim.menuNext('free-ready')
+            }}
+          />
+        )
+      case 'free-ready':
+        return (
+          <div className="hangar-row scenery free-summary" role="group" aria-label="Free Flight">
+            <button aria-label="Airport map" onClick={() => sim.menuNext('free-map')}>
+              <img src={'/preview-' + spot.field.id + '.jpg'} alt="" draggable={false} />
+              <small>
+                <Map /> {spot.field.id} {approach && '· Final'}
+              </small>
+              <strong>{spot.title}</strong>
+            </button>
+            <button aria-label="Runway obstacle" onClick={() => sim.menuNext('obstacle')}>
+              <small>
+                <Plane /> Obstacle
+              </small>
+              <strong>{obstacle ? aircraft[obstacle].name : 'Clear runway'}</strong>
+            </button>
+            <StartButton plan={plan} obstacle={obstacle} />
+          </div>
+        )
+      case 'obstacle':
+        return (
+          <Obstacles
+            choose={(model) => {
+              setObstacle(model)
+              sim.menuBack()
+            }}
+          />
+        )
+      case 'scenarios':
+        return <Scenarios selected={scenario} choose={setScenario} />
+      case 'scenario-ready':
+        return (
+          <div className="hangar-row scenery route-summary" role="group" aria-label="Scenario start">
+            <div className="flight-info">
+              <img src={'/preview-' + scenario.field.id + '.jpg'} alt="" />
+              <strong>{scenario.title}</strong>
+              <span className="spot-detail">{scenario.description}</span>
+            </div>
+            <StartButton plan={scenario} />
+          </div>
+        )
+    }
+  }
+
   return (
-    <main className={'menu menu-' + step} inert={!!sim.panel}>
-      <Hangar open={setPopup}>{step === 'normal' && <RoutePanel showMap={() => setPopup('map')} />}</Hangar>
-      {popup && (
-        <FlightDialog mode={popup} close={() => setPopup(undefined)}>
-          {popup === 'free' ? (
-            <FreeFlight />
-          ) : popup === 'scenarios' ? (
-            <Scenarios />
-          ) : (
+    <main className={'menu menu-' + page} inert={!!sim.panel}>
+      <Hangar field={preview ?? sim.departure.field} swiss={swiss}>
+        <header className="departure-bar" inert={leaving}>
+          <nav
+            key={page}
+            className={'menu-page' + (leaving ? ' leaving' : '')}
+            aria-label="Flight setup"
+            onAnimationEnd={(event) => {
+              if (leaving && event.target === event.currentTarget && event.animationName === 'menu-up')
+                setPage(step)
+            }}
+          >
+            {page !== 'mode' && (
+              <button className="menu-back" aria-label="Back" onClick={() => sim.menuBack()}>
+                <ArrowLeft />
+                <span>Back</span>
+              </button>
+            )}
+            {choices()}
+          </nav>
+        </header>
+        {page === 'route-map' && (
+          <section className="map-view" aria-label="Route preview">
             <RouteChart route={sim.route} />
-          )}
-        </FlightDialog>
-      )}
+          </section>
+        )}
+        {page === 'free-map' && (
+          <section className="map-view" aria-label="Airport preview" inert={leaving}>
+            <AirportChart
+              start={spot}
+              model={sim.f.model}
+              obstacle={obstacle}
+              choose={(ground) => {
+                setSpot(ground)
+                sim.menuBack()
+              }}
+            />
+          </section>
+        )}
+      </Hangar>
     </main>
   )
 }

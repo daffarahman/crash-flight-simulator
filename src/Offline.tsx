@@ -58,12 +58,12 @@ export function InstallHelp() {
   )
 }
 
-export function MenuStatus() {
+export function MenuStatus({ swiss }: { swiss: boolean }) {
   useDownloads()
   const { online, update, applying } = usePwa()
   const p = !base.loaded
     ? base
-    : engadin.busy || (engadin.error && !engadin.loaded && sim.needsSwiss)
+    : engadin.busy || (engadin.error && !engadin.loaded && swiss)
       ? engadin
       : null
   if (p) {
@@ -101,18 +101,6 @@ export function MenuStatus() {
   return null
 }
 
-export function MenuBrand() {
-  return (
-    <svg className="menu-brand" viewBox="0 0 68 32" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M0 4h25l3 6H6zm9 9h20l2 5H15zm10 8h12l1 5h-7zM68 4H43l-3 6h22zm-9 9H39l-2 5h16zm-10 8H37l-1 5h7z"
-      />
-      <path fill="#fff" d="M34 0l5 12-5 20-5-20z" />
-    </svg>
-  )
-}
-
 function PackageRow({ pack: p }: { pack: typeof base }) {
   const [confirm, setConfirm] = useState(false)
   const { online } = usePwa()
@@ -131,7 +119,7 @@ function PackageRow({ pack: p }: { pack: typeof base }) {
         <Icon />
         <div>
           <strong>{p.label}</strong>
-          <small>{p === base ? 'Both aircraft · Required' : 'Samedan · Optional'}</small>
+          <small>{p === base ? 'Aircraft and base scenery' : 'Samedan · Required offline'}</small>
           <small className={saved ? 'green' : ''}>{status}</small>
         </div>
         {!p.busy && !confirm && (
@@ -185,7 +173,8 @@ function PackageRow({ pack: p }: { pack: typeof base }) {
 export function Downloads() {
   useDownloads()
   const { online, shell } = usePwa()
-  const ready = shell === 'ready' && base.saved === base.total && hasStorage()
+  const ready =
+    shell === 'ready' && base.saved === base.total && engadin.saved === engadin.total && hasStorage()
   return (
     <>
       <div className="offline-summary" role="status">
@@ -214,8 +203,8 @@ export function Downloads() {
           <PackageRow pack={engadin} />
           <p>
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
-            {base.saved < base.total ? 'All flights need the French Alps pack. ' : ''}
-            Flights to or from Samedan also need the Swiss Alps. Sizes are shown before compression.
+            Save both packs to fly offline as a guest in the Cessna 172 at Samedan. The French Alps pack
+            includes the aircraft. Sizes are shown before compression.
           </p>
         </>
       )}

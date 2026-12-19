@@ -15,9 +15,9 @@ self.addEventListener('activate', (event) => {
       }
       // Scenery survives code-only updates. Only discard obsolete file revisions.
       const cache = await caches.open('flight-assets')
+      const activePacks = new Set(PACKS.map((url) => new URL(url, self.location.origin).href))
       for (const request of await cache.keys()) {
-        const url = new URL(request.url)
-        if (!PACKS.includes(url.pathname + url.search)) await cache.delete(request)
+        if (!activePacks.has(request.url)) await cache.delete(request)
       }
       await self.clients.claim()
     })(),

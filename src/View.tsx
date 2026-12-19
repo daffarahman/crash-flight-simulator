@@ -123,7 +123,7 @@ function build() {
     sun.castShadow = f.agl < 95
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
-      const field = sim.departure.field
+      const field = sim.menuField ?? sim.departure.field
       // Keep rendering the Alps until the Swiss textures and elevation data are ready.
       const loaded = field === S && !sim.buildings ? J : field
       preview.update(
