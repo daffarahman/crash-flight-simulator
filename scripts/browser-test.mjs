@@ -17,6 +17,11 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } })
   const errors = []
+  const assets = []
+  page.on('request', (request) => {
+    const match = new URL(request.url()).pathname.match(/\/(172|320|707)\.(bin|json)$/)
+    if (match) assets.push(match[0])
+  })
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
@@ -38,6 +43,21 @@ try {
   const click = async (s) => page.locator(s).click()
   const press = async (k) => page.keyboard.press(k)
   const wait = async (s) => page.locator(s).waitFor({ state: 'visible' })
+  const holdAircraft = async (model) => {
+    let resume
+    const pending = new Promise((resolve) => {
+      resume = resolve
+    })
+    await page.route(
+      new RegExp('/' + model + '\\.bin(\\?|$)'),
+      async (route) => {
+        await pending
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    return resume
+  }
   const fly = async (mode) => {
     await page.getByRole('button', { name: mode, exact: true }).click()
     await wait('.menu-back')
@@ -128,7 +148,8 @@ try {
   // Let the initial WebGL frame reach the compositor before sampling the still preview.
   await page.waitForFunction(() => document.querySelector('.game canvas')?.width === 1280)
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
-  await wait('.fleet [aria-pressed=true]:has-text("Boeing 707")')
+  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json'])
   // SwiftShader can present the first scene several browser frames after the poster disappears.
   const deadline = Date.now() + 10000
   while (await previewMoves()) assert(Date.now() < deadline, 'preview did not settle with reduced motion')
@@ -173,13 +194,17 @@ try {
   assert.equal(await page.locator('.airports, .menu-action').count(), 0)
   await back('normal')
   await route('Courchevel', '04', 'Chambéry', '18')
+  const releaseAirbus = await holdAircraft('320')
+  await click('.fleet button:has-text("Airbus A320-200")')
+  await wait('.menu-action:disabled:has-text("Loading")')
+  await wait('.pack-status progress[aria-label="Airbus A320-200"]')
+  releaseAirbus()
   await wait('.route-warning:has-text("Short runway")')
+  await wait('.menu-action:has-text("Start flight")')
+  assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json', '/320.bin', '/320.json'])
   assert.deepEqual(await checkDock(), before)
   assert.equal(await page.locator('[aria-label="Aircraft"]').count(), 1)
-  await click('.fleet button:has-text("Airbus A320-200")')
   await wait('.fleet [aria-pressed=true]:has-text("Airbus A320-200")')
-  await wait('.route-warning:has-text("Short runway")')
-  assert.deepEqual(await checkDock(), before)
   await click('.fleet button:has-text("Cessna 172")')
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
   assert.equal(await previewMoves(), true)
@@ -226,7 +251,20 @@ try {
     await pick('obstacle', name)
     await wait('.free-summary button:has-text("' + name + '")')
   }
+  const releaseBoeing = await holdAircraft('707')
   await obstacle('Boeing 707')
+  await wait('.free-summary .menu-action:disabled:has-text("Loading")')
+  await wait('.pack-status progress[aria-label="Boeing 707"]')
+  releaseBoeing()
+  await wait('.free-summary .menu-action:has-text("Start flight")')
+  assert.deepEqual(assets.slice().sort(), [
+    '/172.bin',
+    '/172.json',
+    '/320.bin',
+    '/320.json',
+    '/707.bin',
+    '/707.json',
+  ])
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
   await pick('free-ready', 'Airport map')
   await wait('.chart-obstacle')
@@ -689,6 +727,7 @@ try {
   await startClear()
   await wait('.minimap [aria-label="Moving map of the Engadin"]')
   console.log('Expired session, guest circuit, restart and guest Free Flight passed')
+  assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
   assert.deepEqual(errors, [])
   console.log(
     'Browser smoke test passed for main menu startup, immediate flight and resets, all aircraft, menu-based flight selection, ignored number keys, maps, camera cycling, sound, resolution, keyboard controls, gear, throttle, pause menu and settings',

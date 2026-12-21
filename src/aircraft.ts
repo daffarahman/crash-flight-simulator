@@ -75,4 +75,5 @@ export const aircraft = {
   },
 }
 export type Model = keyof typeof aircraft
+export const starterModel: Model = '172'
 export const models: Model[] = ['707', '320', '172']

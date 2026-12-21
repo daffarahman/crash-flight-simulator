@@ -12,6 +12,8 @@ Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end 
 
 Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Airports start gray with none selected. The bottom row selects the aircraft for all three modes. A lock marks options that require sign-in.
 
+The Cessna 172 downloads automatically with the base scenery. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
+
 The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
 
 Choose **Samedan** (LSZS) to preview the Engadin valley in Switzerland. The first selection loads 31.7 MB of scenery if you haven't already saved it. The French and Swiss maps are separate. Normal Flight connects them through a marked gate.
@@ -28,14 +30,17 @@ The upper-left buttons control pause, camera and sound. Click the camera or pres
 
 Choose **Install game** from the main menu to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save both packs and wait for **Ready for offline flight** before disconnecting. Offline launches use guest access. The French Alps pack supplies the aircraft and base scenery. The Swiss Alps pack supplies Samedan.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save both maps and the Cessna 172. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. Saved jets still require an online sign-in to fly.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
-| French Alps and all three aircraft | 53.9 MB | 32.1 MB |
-| Swiss Alps | 31.7 MB | 26.2 MB |
+| French Alps (base scenery) | 45.30 MB | 29.91 MB |
+| Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
+| Cessna 172 | 0.90 MB | 0.22 MB |
+| Boeing 707 | 5.63 MB | 1.52 MB |
+| Airbus A320-200 | 2.06 MB | 0.50 MB |
 
-Progress measures file bytes after decompression. **Retry scenery** reuses complete files and downloads the missing or damaged files. Removing a pack clears its saved files. A map already loaded in memory remains usable until you close the game. After removing the base pack, use **Downloads** to restore it. Browsers can reclaim site storage, so check saved maps before going offline.
+Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft or base map in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
 The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
 
@@ -55,7 +60,7 @@ Without a backend, the game runs in guest mode. To enable sign-in, set `VITE_GAM
 
 Choose a locked tile or the account icon, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
 
-Run `npm run test:account` for the browser tests with simulated endpoints. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
+Run `npm run test:account` for the browser tests with simulated endpoints. They cover account changes, locked aircraft, per-aircraft saves, download retries and switching aircraft during a download. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
 
 ### Release to Cloudflare
 
@@ -89,7 +94,7 @@ For the first R2 setup, set the repository variable `DEPLOY_GAME=false` and run 
 
 For a local check, set `VITE_ASSET_BASE_URL` and `VITE_GAME_API_ORIGIN` before running `npm run build` and `node scripts/verify-release.mjs`. The workflow syncs `dist/packs/` to the bucket's `flight/` prefix. Each path includes the original file's SHA-256 digest. The staged `.bin` objects use `Content-Encoding: br` and `Content-Type: application/octet-stream`.
 
-The workflow downloads both packs to verify CORS and content integrity before publishing `dist/web/` to Workers. If verification fails, the previous frontend stays active. To return to Workers-only hosting, remove `VITE_ASSET_BASE_URL` and redeploy if all files fit the Workers size limit. Retain old pack files for installed clients and rollbacks.
+The workflow downloads all map and aircraft files to verify CORS and content integrity before publishing `dist/web/` to Workers. If verification fails, the previous frontend stays active. To return to Workers-only hosting, remove `VITE_ASSET_BASE_URL` and redeploy if all files fit the Workers size limit. Retain old pack files for installed clients and rollbacks.
 
 ### Google sign-in for production
 
@@ -268,8 +273,8 @@ These frames were captured in the running simulator with the gear retracted. Spe
 - `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all three aircraft.
 - `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
-- `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, map removal, graphics recovery and updates.
-- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Accelerometer, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
+- `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, independent map and aircraft removal, graphics recovery and updates.
+- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays aircraft and runway obstacle downloads to check that the flight waits for both. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Accelerometer, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from `a320_200_with_cockpit_plain.glb`, `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.

@@ -26,6 +26,11 @@ try {
   })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
+  const jets = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (/^\/(320|707)\.(bin|json)$/.test(path)) jets.push(path)
+  })
   // Use a real browser cookie so losing credentials on a cross-origin fetch
   // or relying on in-memory player state after a reload will fail this test.
   const cookieName = 'test-flight-session'
@@ -162,6 +167,7 @@ try {
   }
   await page.locator('.fleet button:has-text("Boeing")').click()
   await button('Sign in with Google').waitFor()
+  assert.deepEqual(jets, [], 'A locked tile or remembered jet must not fetch assets as a guest')
   assert.equal(await dialog.getByRole('link', { name: 'Privacy policy' }).getAttribute('href'), '/privacy/')
   if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/account-guest.png' })
   await button('Continue as guest').click()
@@ -196,8 +202,58 @@ try {
   if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/account-connected.png' })
   await button('Close').click()
   assert.equal((await sessionCookies()).length, 1)
+  const downloads = () => page.getByTitle('Downloads', { exact: true }).click()
+  const closeDownloads = () => page.locator('.panel.downloads [aria-label="Close"]').click()
+  const savedJet = (name) => page.getByRole('button', { name: 'Remove ' + name })
+  const boeing = page.locator('.fleet button:has-text("Boeing")')
+  const airbus = page.locator('.fleet button:has-text("Airbus")')
+  await downloads()
+  await savedJet('Airbus A320-200').waitFor()
+  assert.deepEqual(jets.slice().sort(), ['/320.bin', '/320.json'])
+  await closeDownloads()
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
   await page.locator('.fleet [aria-pressed=true]:has-text("Airbus")').waitFor()
+  await page.locator('.pack-status:has-text("French Alps")').waitFor()
+  assert.equal(jets.length, 2, 'Restoring the remembered aircraft must reuse both verified files')
+  // Fail one half of the pack. Delay the retry while switching aircraft.
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/707\.bin\?/, async (route) => {
+    if (jets.filter((path) => path === '/707.bin').length === 1) return route.fulfill({ status: 503 })
+    await held
+    await route.continue()
+  })
+  await boeing.click()
+  await page.locator('.pack-status:has-text("Retry aircraft"):has-text("503")').click()
+  await page.locator('.pack-status progress[aria-label="Boeing 707"]').waitFor()
+  await boeing.click()
+  await airbus.click()
+  release()
+  await downloads()
+  await savedJet('Boeing 707').waitFor()
+  assert.equal(jets.filter((path) => path === '/707.json').length, 1)
+  assert.equal(jets.filter((path) => path === '/707.bin').length, 2)
+  await closeDownloads()
+  assert.equal(await airbus.getAttribute('aria-pressed'), 'true')
+  await boeing.click()
+  await downloads()
+  await savedJet('Boeing 707').click()
+  await page.locator('.pack-buttons button:text-is("Remove")').click()
+  await page.locator('[aria-label="Download Boeing 707"]').waitFor()
+  await savedJet('Airbus A320-200').waitFor()
+  await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
+  await page.locator('.fleet [aria-pressed=true]:has-text("Cessna")').waitFor()
+  await downloads()
+  await page.locator('[aria-label="Download Boeing 707"]').click()
+  await savedJet('Boeing 707').waitFor()
+  await closeDownloads()
+  await page.locator('.fleet [aria-pressed=true]:has-text("Cessna")').waitFor()
+  await boeing.click()
+  await page.locator('.pack-status:has-text("French Alps")').waitFor()
+  assert.equal(jets.length, 7, 'Selecting a manually saved jet should reuse the download')
+  console.log('Aircraft selection, cache reuse, retry, rapid switching and individual saves passed')
   await account.click()
   await dialog.getByText('Sasha').waitFor()
   await button('Close').click()

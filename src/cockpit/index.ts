@@ -13,35 +13,28 @@ export const aircraftLayer = 1
 
 // The same aircraft meshes are drawn at short range in the pilot view.
 // Only the depth range changes. Both cameras share the same world pose.
-export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGeometry) {
+export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeometry) {
   const camera = new T.PerspectiveCamera(65, 1, 0.012, 60)
   camera.layers.set(aircraftLayer)
   const touch = window.matchMedia('(pointer: coarse)')
   const eye = new T.Vector3()
-  const jet = boeing(nose)
-  const bus = airbus()
-  const airframe = planes['320']
-  airframe.group.add(bus.root)
-  bus.root.matrixAutoUpdate = false
-  bus.root.matrix = airframe.nosePose
-  airframe.panel.value = bus.panel.map
-  const light = cessnaPanel()
-  const windows = planes['707'].windows!
-  const seal = seals(windows.geometry)
-  windows.material.uniforms.seal.value = seal
-  planes['707'].group.add(jet.root)
-  // Follow the nose section if the crash solver takes over.
-  jet.root.matrixAutoUpdate = false
-  jet.root.matrix = planes['707'].nosePose
-  planes['172'].panel.value = light.map
-  for (const plane of Object.values(planes)) plane.group.traverse((o) => o.layers.set(aircraftLayer))
+  const deck = model === '707' ? boeing(nose) : model === '320' ? airbus() : undefined
+  const panel = deck?.panel ?? cessnaPanel()
+  const seal = plane.windows && seals(plane.windows.geometry)
+  if (plane.windows) plane.windows.material.uniforms.seal.value = seal
+  else plane.panel.value = panel.map
+  if (deck) {
+    plane.group.add(deck.root)
+    // Follow the nose section if the crash solver takes over.
+    deck.root.matrixAutoUpdate = false
+    deck.root.matrix = plane.nosePose
+  }
+  plane.group.traverse((o) => o.layers.set(aircraftLayer))
 
   function update(f: Flight, inside: boolean) {
-    const deck = f.model === '707' ? jet : f.model === '320' ? bus : undefined
     deck?.controls(f)
     // The panel is visible through the windows. Refresh it less often
     // outside, where each instrument only covers a few pixels.
-    const panel = deck?.panel ?? light
     panel.update(f, inside ? 24 : 4)
   }
 
@@ -90,17 +83,15 @@ export function cockpit(planes: Record<Flight['model'], Plane>, nose: T.BufferGe
     }
   }
   function dispose() {
-    seal.dispose()
-    light.map.dispose()
-    bus.panel.map.dispose()
-    for (const deck of [bus, jet])
-      deck.root.traverse((o) => {
-        if (o instanceof T.Mesh) {
-          o.geometry.dispose()
-          o.material.map?.dispose()
-          o.material.dispose()
-        }
-      })
+    seal?.dispose()
+    panel.map.dispose()
+    deck?.root.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.geometry.dispose()
+        if (o.material.map !== panel.map) o.material.map?.dispose()
+        o.material.dispose()
+      }
+    })
   }
   return { update, placeCamera, render, dispose }
 }

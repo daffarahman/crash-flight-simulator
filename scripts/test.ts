@@ -798,6 +798,21 @@ for (const model of models) {
 console.log('Unstruck parked models remain clean when the player aircraft is damaged')
 
 {
+  const parked: Partial<Record<Model, Mesh>> = { '172': new Mesh() }
+  const fields = airportTraffic(parked, fleet, new Texture())
+  fields.park('707', B, 480, -258, 0)
+  fields.park('172', B, 558, -258, 0)
+  fields.reset(Flight.parkedAcross(B, '172'))
+  assert.deepEqual(fields.traffic.map((f) => f.model), ['172', '172'])
+  parked['707'] = new Mesh()
+  fields.reset(Flight.parkedAcross(B, '707'))
+  assert.deepEqual(fields.traffic.map((f) => f.model), ['172', '707', '707'])
+  fields.reset()
+  fields.reset()
+  assert.deepEqual(fields.traffic.map((f) => f.model), ['172', '707'])
+}
+
+{
   const meshes = { '707': new Mesh(), '172': new Mesh(), '320': new Mesh() }
   const fields = airportTraffic(meshes, fleet, new Texture())
   fields.park('172', B, 480, -258, 0)

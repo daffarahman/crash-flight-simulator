@@ -1,6 +1,16 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
-import { Check, HardDriveDownload, Keyboard, LockKeyhole, Settings, Volume2, VolumeX } from 'lucide-react'
-import { aircraft, models } from './aircraft'
+import {
+  Check,
+  Download,
+  HardDriveDownload,
+  Keyboard,
+  LockKeyhole,
+  Settings,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
+import { models, type Model } from './aircraft'
+import { aircraftPacks, download, mb } from './downloads'
 import { InstallButton, MenuStatus } from './Offline'
 import { AccountButton, accountsEnabled } from './Account'
 import { sim } from './sim'
@@ -62,23 +72,34 @@ function AircraftStrip({ field }: { field: Field }) {
         } as CSSProperties
       }
     >
-      {models.map((model) => (
-        <button
-          key={model}
-          aria-pressed={sim.f.model === model}
-          onClick={() => sim.preview(model)}
-          {...(!sim.canUse(model) && lockedOption(aircraft[model].name))}
-        >
-          <img src={'/preview-' + model + '.png'} alt="" draggable={false} />
-          <strong>{aircraft[model].name}</strong>
-          {!sim.canUse(model) ? <LockKeyhole /> : sim.f.model === model && <Check />}
-        </button>
-      ))}
+      {models.map((model) => {
+        const pack = aircraftPacks[model]
+        const selected = sim.f.model === model
+        const needsDownload = !pack.loaded && pack.saved < pack.total
+        return (
+          <button
+            key={model}
+            aria-pressed={selected}
+            title={needsDownload ? 'Download ' + pack.label + ' · ' + mb(pack.total) : undefined}
+            onClick={() => {
+              sim.preview(model)
+              void download(pack)
+            }}
+            {...(!sim.canUse(model) && lockedOption(pack.label))}
+          >
+            <img src={'/preview-' + model + '.png'} alt="" draggable={false} />
+            <strong>{pack.label}</strong>
+            {!sim.canUse(model) ? <LockKeyhole /> : needsDownload ? <Download /> : selected && <Check />}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-export function Hangar({ children, field, swiss }: { children: ReactNode; field: Field; swiss: boolean }) {
+type HangarProps = { children: ReactNode; field: Field; swiss: boolean; obstacle?: Model }
+
+export function Hangar({ children, field, swiss, obstacle }: HangarProps) {
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const space = preview.current!
@@ -98,7 +119,9 @@ export function Hangar({ children, field, swiss }: { children: ReactNode; field:
     <>
       {children}
       <div className="preview-space" ref={preview}>
-        {sim.menu !== 'route-map' && sim.menu !== 'free-map' && <MenuStatus swiss={swiss} />}
+        {sim.menu !== 'route-map' && sim.menu !== 'free-map' && (
+          <MenuStatus swiss={swiss} obstacle={obstacle} />
+        )}
       </div>
       <footer className="menu-tools">
         <div className="menu-files">

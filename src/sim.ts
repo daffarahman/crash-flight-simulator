@@ -2,7 +2,7 @@ import { Flight } from './flight'
 import { S, clamp, type Field } from './world'
 import type { Images } from './terrain'
 import type { PlaneData } from './plane'
-import type { Model } from './aircraft'
+import { starterModel, type Model } from './aircraft'
 import { preferences, savePreferences } from './preferences'
 import { airborne, changeAirport, groundStarts, startsAt, type FlightStart } from './starts'
 import { NormalFlight } from './normalFlight'
@@ -29,10 +29,9 @@ export type MenuStep =
   | 'scenario-ready'
 export type Player = { id: string; displayName: string }
 const guestRunway = startsAt(S, 'Runway')[0]
-const guestModel: Model = '172'
 
 export function guestFlight(plan: FlightStart | Route, model: Model, obstacle?: Model) {
-  if (model !== guestModel || (obstacle && obstacle !== guestModel)) return false
+  if (model !== starterModel || (obstacle && obstacle !== starterModel)) return false
   if ('gates' in plan)
     return (
       plan.start.field === S &&
@@ -50,10 +49,10 @@ export const sim = {
   get signedIn() {
     return !!this.player
   },
-  f: new Flight(guestModel),
+  f: new Flight(starterModel),
   images: {} as Images,
   buildings: undefined as Float32Array | undefined,
-  geos: {} as Record<Model, PlaneData>,
+  geos: {} as Partial<Record<Model, PlaneData>>,
   menu: 'mode' as MenuStep | '',
   menuField: undefined as Field | undefined,
   menuHistory: [] as MenuStep[],
@@ -68,7 +67,7 @@ export const sim = {
     return this.signedIn || field === S
   },
   canUse(model: Model) {
-    return this.signedIn || model === guestModel
+    return this.signedIn || model === starterModel
   },
   setPlayer(player: Player | null) {
     const changed = this.signedIn !== !!player
@@ -80,7 +79,7 @@ export const sim = {
       if (!this.menu) this.mainMenu()
       this.menu = 'mode'
       this.menuHistory.length = 0
-      this.resetPreview(player ? preferences.model : guestModel)
+      this.resetPreview(player ? preferences.model : starterModel)
     }
     this.dirty()
   },

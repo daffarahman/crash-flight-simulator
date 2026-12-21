@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { Texture } from 'three'
-import { models } from './aircraft'
+import { aircraft, models, starterModel, type Model } from './aircraft'
 import { parseParts } from './plane'
+import { preferences, savePreferences } from './preferences'
 import { sim } from './sim'
 import { airborne } from './starts'
 import { photos } from './terrain'
@@ -14,10 +15,11 @@ export const mb = (bytes: number) => (bytes / 1e6).toFixed(1) + ' MB'
 
 const french = [...Object.keys(photos), 'sky']
 const swiss = ['engadin', 'upperEngadin', 'lszs', 'lszs-south', 'lszs-north']
-function pack(label: string, names: string[]) {
+function pack(label: string, names: string[], model?: Model) {
   return {
     label,
     names,
+    model,
     total: names.reduce((n, file) => n + files[file].size, 0),
     saved: 0,
     bytes: 0,
@@ -27,15 +29,29 @@ function pack(label: string, names: string[]) {
   }
 }
 
-export const base = pack('French Alps', [
-  ...models.flatMap((id) => [id + '.json', id + '.bin']),
-  'alps.bin',
-  'land.bin',
-  ...french.map((key) => key + '.jpg'),
-])
+export const base = pack('French Alps', ['alps.bin', 'land.bin', ...french.map((key) => key + '.jpg')])
 export const engadin = pack('Swiss Alps', ['engadin.bin', 'samedan.bin', ...swiss.map((key) => key + '.jpg')])
-type Pack = typeof base
+export type Pack = ReturnType<typeof pack>
+export const aircraftPacks = Object.fromEntries(
+  models.map((id) => [id, pack(aircraft[id].name, [id + '.json', id + '.bin'], id)]),
+) as Record<Model, Pack>
+export const starter = aircraftPacks[starterModel]
+export const offlinePacks = [base, engadin, starter]
+export const packs = [
+  ...offlinePacks,
+  ...models.filter((id) => id !== starterModel).map((id) => aircraftPacks[id]),
+]
+
+export function missingPack(swiss: boolean, obstacle?: Model) {
+  const required = [aircraftPacks[sim.f.model]]
+  if (obstacle) required.push(aircraftPacks[obstacle])
+  required.push(base)
+  if (swiss) required.push(engadin)
+  return required.find((p) => !p.loaded && p.error) ?? required.find((p) => !p.loaded)
+}
+
 const subscribers = new Set<() => void>()
+let scanning = true
 let version = 0
 function notify() {
   version++
@@ -49,6 +65,7 @@ function subscribe(fn: () => void) {
 }
 export function useDownloads() {
   useSyncExternalStore(subscribe, () => version)
+  return !scanning
 }
 
 let storage: Cache | undefined
@@ -58,34 +75,38 @@ export function hasStorage() {
 
 async function scan() {
   const keys = new Set((await storage?.keys())?.map((key) => key.url))
-  for (const p of [base, engadin]) {
-    p.saved = p.names.reduce(
-      (n, file) => n + (keys.has(url(file)) ? files[file].size : 0),
-      0,
-    )
+  for (const p of packs) {
+    p.saved = p.names.reduce((n, file) => n + (keys.has(url(file)) ? files[file].size : 0), 0)
   }
   notify()
 }
 
+const automatic = new Map([
+  [base, 'flight-manual-base'],
+  [starter, 'flight-manual-172'],
+])
+
 export async function startDownloads() {
   // Don't offer a second download while the saved file list is being read.
-  base.busy = true
+  for (const p of automatic.keys()) p.busy = true
   notify()
   if (window.isSecureContext) {
     try {
       storage = await caches.open('flight-assets')
       await scan()
-      if (localStorage.getItem('flight-manual-base') && base.saved < base.total) {
-        base.busy = false
-        notify()
-        return
-      }
     } catch {
       // Online play still works without Cache Storage.
     }
   }
-  base.busy = false
-  void download(base)
+  scanning = false
+  for (const [p, key] of automatic) {
+    p.busy = false
+    try {
+      if (storage && localStorage.getItem(key) && p.saved < p.total) continue
+    } catch {}
+    void download(p)
+  }
+  notify()
 }
 
 async function verify(file: string, data: ArrayBuffer) {
@@ -171,13 +192,12 @@ async function decode(key: string, data: ArrayBuffer) {
 
 function prepare(p: Pack, buffers: Map<string, ArrayBuffer>) {
   const get = (name: string) => buffers.get(name)!
-  if (p === base) {
+  if (p.model) {
+    const meta = JSON.parse(new TextDecoder().decode(get(p.model + '.json')))
+    sim.geos[p.model] = parseParts(meta, get(p.model + '.bin'))
+  } else if (p === base) {
     loadDEM(get('alps.bin'))
     loadLand(get('land.bin'))
-    for (const model of models) {
-      const meta = JSON.parse(new TextDecoder().decode(get(model + '.json')))
-      sim.geos[model] = parseParts(meta, get(model + '.bin'))
-    }
     // Preserve any setup choices made while the first scene was loading.
     sim.f.reset(airborne[0])
     sim.initialized = true
@@ -189,7 +209,8 @@ function prepare(p: Pack, buffers: Map<string, ArrayBuffer>) {
 }
 
 export async function download(p: Pack, forPlay = true) {
-  if (p.busy || (forPlay && p.loaded)) return
+  if (scanning || p.busy || (forPlay && p.loaded)) return
+  if (p.model && !sim.canUse(p.model)) return
   p.busy = true
   p.bytes = 0
   p.error = ''
@@ -224,13 +245,14 @@ export async function download(p: Pack, forPlay = true) {
   try {
     await Promise.all([next(), next(), next()])
     if (!p.error && forPlay) prepare(p, buffers)
-    if (p === base && !p.error) {
+    const key = automatic.get(p)
+    if (key && !p.error) {
       try {
-        localStorage.removeItem('flight-manual-base')
+        localStorage.removeItem(key)
       } catch {}
     }
   } catch {
-    p.error = 'Could not prepare scenery'
+    p.error = 'Could not prepare ' + p.label
   } finally {
     await scan().catch(() => {
       storage = undefined
@@ -249,10 +271,15 @@ export async function removePack(p: Pack) {
   notify()
   try {
     await Promise.all(p.names.map((file) => storage!.delete(url(file))))
-    if (p === base) {
+    const key = automatic.get(p)
+    if (key) {
       try {
-        localStorage.setItem('flight-manual-base', '1')
+        localStorage.setItem(key, '1')
       } catch {}
+    } else if (p.model === preferences.model) {
+      // Restoring a removed jet on sign-in would immediately download it again.
+      preferences.model = starterModel
+      savePreferences(sim)
     }
     p.bytes = 0
     await scan()

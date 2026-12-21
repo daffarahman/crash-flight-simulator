@@ -21,7 +21,7 @@ import { RouteChart } from './RouteChart'
 import { planRoute, type Route } from './routes'
 import { guestFlight, sim, type MenuStep } from './sim'
 import { checkSession } from './Account'
-import { base, download, engadin, useDownloads } from './downloads'
+import { aircraftPacks, download, engadin, missingPack, starter, useDownloads, type Pack } from './downloads'
 import { usePwa } from './pwa'
 import './menu.css'
 import { Airports, Hangar } from './Hangar'
@@ -39,7 +39,7 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
   )
   const [checking, setChecking] = useState(false)
   const swiss = 'gates' in plan ? plan.start.field === S || plan.destination === S : plan.field === S
-  const missing = !base.loaded ? base : swiss && !engadin.loaded ? engadin : undefined
+  const missing = missingPack(swiss, obstacle)
 
   async function launch() {
     if (!guestFlight(plan, model, obstacle)) {
@@ -61,7 +61,8 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
   else if (missing) {
     if (missing.busy) label = 'Loading…'
     else if (!online) label = 'Offline'
-    else label = missing.error ? 'Retry scenery' : 'Download'
+    else if (missing.error) label = missing.model ? 'Retry aircraft' : 'Retry scenery'
+    else label = 'Download'
   }
   return (
     <button
@@ -245,6 +246,18 @@ function Obstacles({ choose }: { choose: (model?: Model) => void }) {
   )
 }
 
+// A save started in Downloads may still be running when the player selects this pack.
+// Recheck after it finishes so the renderer can use the verified files from storage.
+function useFlightPack(pack?: Pack) {
+  const scanned = useDownloads()
+  const { online } = usePwa()
+  const saved = pack && !pack.busy && pack.saved === pack.total
+  useEffect(() => {
+    if (!scanned || !pack || pack.loaded || pack.busy || pack.error) return
+    if (online || saved) void download(pack)
+  }, [scanned, pack, saved, online])
+}
+
 export function MainMenu({ step }: { step: MenuStep }) {
   const [page, setPage] = useState(step)
   const [scenario, setScenario] = useState(sim.airStart)
@@ -270,13 +283,13 @@ export function MainMenu({ step }: { step: MenuStep }) {
     }
   }, [preview])
 
-  useDownloads()
-  const { online } = usePwa()
   const swiss = preview === S || ((page === 'route' || page === 'route-map') && landing.field === S)
-  useEffect(() => {
-    if (swiss && !engadin.error && !engadin.busy && (online || engadin.saved === engadin.total))
-      void download(engadin)
-  }, [swiss, engadin.busy, engadin.saved, online])
+  const runwayModel = page === 'free-ready' || page === 'free-map' ? obstacle : undefined
+  const player = aircraftPacks[sim.f.model]
+  useFlightPack(swiss ? engadin : undefined)
+  // Startup handles the Cessna, including a player's choice to remove it.
+  useFlightPack(player === starter ? undefined : player)
+  useFlightPack(runwayModel && aircraftPacks[runwayModel])
 
   function chooseAirport(field: Field) {
     if (!sim.canVisit(field)) return
@@ -412,7 +425,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   return (
     <main className={'menu menu-' + page} inert={!!sim.panel}>
-      <Hangar field={preview ?? sim.departure.field} swiss={swiss}>
+      <Hangar field={preview ?? sim.departure.field} swiss={swiss} obstacle={runwayModel}>
         <header className="departure-bar" inert={leaving}>
           <nav
             key={page}

@@ -91,21 +91,25 @@ function facade() {
   })
 }
 type Spot = { stationary: T.Object3D; plane?: ReturnType<typeof makePlane> }
+type Parked = Partial<Record<Model, T.Mesh>>
+type Geometry = Partial<Record<Model, PlaneData>>
 
-export function airportTraffic(parked: Record<Model, T.Mesh>, geos: Record<Model, PlaneData>, sky: T.Texture) {
+export function airportTraffic(parked: Parked, geos: Geometry, sky: T.Texture) {
   const group = new T.Group()
   const traffic: Flight[] = []
   const apron: (Spot & { yaw: number })[] = []
   // Keep one reusable renderer per model. Only the selected aircraft joins
   // the collision list, and it stays visible from the start of final approach.
-  const runway: Record<Model, Spot> = {
-    '707': { stationary: parked['707'] },
-    '320': { stationary: parked['320'] },
-    '172': { stationary: parked['172'] },
-  }
+  const runway: Partial<Record<Model, Spot>> = {}
+  const pending: Parameters<typeof park>[] = []
 
   function park(model: Model, f: Field, d: number, r: number, angle: number) {
-    const mesh = parked[model].clone()
+    const mesh = parked[model]?.clone()
+    if (!mesh) {
+      // An empty stand must have no collision body and must never trigger a download.
+      pending.push([model, f, d, r, angle])
+      return
+    }
     const yaw = -f.course * rad + angle
     mesh.rotation.y = yaw
     const lod = new T.LOD()
@@ -126,13 +130,15 @@ export function airportTraffic(parked: Record<Model, T.Mesh>, geos: Record<Model
     })
     const previous = traffic[apron.length]
     if (previous) {
-      const { stationary, plane } = runway[previous.model]
+      const { stationary, plane } = runway[previous.model]!
       group.remove(stationary)
       if (plane) plane.group.visible = false
       traffic.pop()
     }
+    // Only populate newly available stands between flights.
+    for (const args of pending.splice(0)) park(...args)
     if (obstacle) {
-      const { stationary } = runway[obstacle.model]
+      const { stationary } = (runway[obstacle.model] ??= { stationary: parked[obstacle.model]! })
       stationary.position.copy(obstacle.p)
       stationary.quaternion.copy(obstacle.q)
       stationary.visible = true
@@ -144,11 +150,11 @@ export function airportTraffic(parked: Record<Model, T.Mesh>, geos: Record<Model
   function update() {
     traffic.forEach((f, i) => {
       if (!f.frame.active) return
-      const spot = apron[i] ?? runway[f.model]
+      const spot = apron[i] ?? runway[f.model]!
       // Keep the one-draw static version until contact. Reuse this aircraft's
       // independent deformable renderer on subsequent flights.
       if (!spot.plane) {
-        spot.plane = makePlane(geos[f.model], sky, f.model)
+        spot.plane = makePlane(geos[f.model]!, sky, f.model)
         group.add(spot.plane.group)
       }
       spot.stationary.visible = false
@@ -159,7 +165,7 @@ export function airportTraffic(parked: Record<Model, T.Mesh>, geos: Record<Model
   return { group, traffic, park, reset, update }
 }
 
-export function airports(parked: Record<Model, T.Mesh>, geos: Record<Model, PlaneData>, sky: T.Texture) {
+export function airports(parked: Parked, geos: Geometry, sky: T.Texture) {
   const { group, traffic, park, reset, update } = airportTraffic(parked, geos, sky)
   obstacles.length = 0
   const wall = new T.MeshStandardMaterial({ map: facade() })

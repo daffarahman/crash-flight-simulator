@@ -131,7 +131,7 @@ export function Account() {
         <h3>
           <CloudOff size={16} /> Offline
         </h3>
-        <p>Fly the Cessna 172 at Samedan with both maps saved. Reconnect to sign in.</p>
+        <p>Save the Cessna 172 and both maps to fly offline at Samedan. Reconnect to sign in.</p>
       </>
     )
   if (checking) return <p role="status">Checking your account…</p>

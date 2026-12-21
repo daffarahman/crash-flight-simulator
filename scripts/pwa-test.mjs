@@ -123,8 +123,10 @@ try {
   await wait('.menu-action:has-text("Start flight")')
   await wait('.menu-free-ready')
   assert.equal(seen.get('/land.bin'), 2)
-  assert.equal(seen.get('/707.bin'), 1)
-  assert.equal(seen.get('/320.bin'), 1)
+  for (const ext of ['json', 'bin']) {
+    assert.equal(seen.get('/172.' + ext), 1)
+    for (const jet of ['707', '320']) assert(!seen.has('/' + jet + '.' + ext))
+  }
   assert.equal(seen.get('/engadin.bin'), 1)
   const alps = await page.evaluate(
     () =>
@@ -144,6 +146,7 @@ try {
   await close()
   await click('[title="Downloads"]')
   await wait('.offline-summary:has-text("Ready for offline flight")')
+  await wait('[aria-label="Remove Cessna 172"]')
   await shot('downloads')
   await wait('[aria-label="Remove Swiss Alps"]')
   await close()
@@ -207,6 +210,21 @@ try {
   assert.equal(seen.get('/alps.bin'), 1)
   assert.equal(seen.get('/land.bin'), 3)
   await click('[title="Downloads"]')
+  await wait('.offline-summary:has-text("Ready for offline flight")')
+  await click('[aria-label="Remove Cessna 172"]')
+  await click('.pack-buttons button:text-is("Remove")')
+  await wait('[aria-label="Download Cessna 172"]')
+  await wait('.offline-summary:has-text("Offline setup")')
+  await page.reload()
+  await wait('.pack-status:has-text("Cessna 172"):has-text("Download")')
+  assert.equal(seen.get('/172.bin'), 1)
+  await click('.pack-status')
+  await page.locator('.menu-poster').waitFor({ state: 'hidden' })
+  assert.equal(seen.get('/172.bin'), 2)
+  assert.equal(seen.get('/alps.bin'), 1)
+  assert.equal(seen.get('/engadin.bin'), 1)
+  await click('[title="Downloads"]')
+  await wait('.offline-summary:has-text("Ready for offline flight")')
   await click('[aria-label="Remove Swiss Alps"]')
   await click('.pack-buttons button:text-is("Remove")')
   await wait('[aria-label="Download Swiss Alps"]')
@@ -217,7 +235,9 @@ try {
     )),
   )
   await close()
-  console.log('Context recovery, menu update, cache reuse, integrity repair and map removal passed')
+  console.log(
+    'Context recovery, menu update, cache reuse, integrity repair and independent pack removal passed',
+  )
   if (process.env.PWA_SHOTS) {
     for (const [width, height] of [
       [1440, 900],

@@ -11,7 +11,21 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
-import { base, download, engadin, hasStorage, mb, removePack, useDownloads } from './downloads'
+import type { Model } from './aircraft'
+import {
+  base,
+  download,
+  engadin,
+  hasStorage,
+  mb,
+  missingPack,
+  offlinePacks,
+  packs,
+  removePack,
+  starter,
+  useDownloads,
+  type Pack,
+} from './downloads'
 import { applyUpdate, installGame, usePwa } from './pwa'
 import { sim } from './sim'
 import './offline.css'
@@ -53,19 +67,15 @@ export function InstallHelp() {
           </p>
         </>
       )}
-      <p>For offline flights, check that the game and maps are saved in Downloads.</p>
+      <p>For offline flights, check that the game, both maps and the Cessna 172 are saved in Downloads.</p>
     </>
   )
 }
 
-export function MenuStatus({ swiss }: { swiss: boolean }) {
+export function MenuStatus({ swiss, obstacle }: { swiss: boolean; obstacle?: Model }) {
   useDownloads()
   const { online, update, applying } = usePwa()
-  const p = !base.loaded
-    ? base
-    : engadin.busy || (engadin.error && !engadin.loaded && swiss)
-      ? engadin
-      : null
+  const p = missingPack(swiss, obstacle)
   if (p) {
     const error = !p.busy && p.error
     const message = error ? p.error : p.busy ? mb(p.bytes) + ' / ' + mb(p.total) : 'Download ' + mb(p.total)
@@ -77,7 +87,7 @@ export function MenuStatus({ swiss }: { swiss: boolean }) {
       >
         {error ? <TriangleAlert /> : <HardDriveDownload />}
         <span>
-          {error ? 'Retry scenery' : p.label}
+          {error ? (p.model ? 'Retry aircraft' : 'Retry scenery') : p.label}
           <small>{message}</small>
         </span>
         {p.busy && <progress aria-label={p.label} value={p.bytes} max={p.total} />}
@@ -101,11 +111,19 @@ export function MenuStatus({ swiss }: { swiss: boolean }) {
   return null
 }
 
-function PackageRow({ pack: p }: { pack: typeof base }) {
+function PackageRow({ pack: p }: { pack: Pack }) {
   const [confirm, setConfirm] = useState(false)
   const { online } = usePwa()
   const saved = p.saved === p.total
-  const Icon = p === base ? Plane : MountainSnow
+  const Icon = p.model ? Plane : MountainSnow
+  const description =
+    p === base
+      ? 'Base scenery · All flights'
+      : p === engadin
+        ? 'Samedan · Required offline'
+        : p === starter
+          ? 'Guest flights · Required offline'
+          : 'Optional · Requires sign-in'
   const status = p.busy
     ? mb(p.bytes) + ' / ' + mb(p.total)
     : saved
@@ -119,17 +137,17 @@ function PackageRow({ pack: p }: { pack: typeof base }) {
         <Icon />
         <div>
           <strong>{p.label}</strong>
-          <small>{p === base ? 'Aircraft and base scenery' : 'Samedan · Required offline'}</small>
+          <small>{description}</small>
           <small className={saved ? 'green' : ''}>{status}</small>
         </div>
         {!p.busy && !confirm && (
           <div className="pack-buttons">
-            {!saved && (
+            {!saved && (!p.model || sim.canUse(p.model)) && (
               <button
                 className="active"
                 disabled={!online}
                 aria-label={'Download ' + p.label}
-                onClick={() => download(p, p === base && !p.loaded)}
+                onClick={() => download(p, (p === base || p === starter) && !p.loaded)}
               >
                 <Download />
                 {p.saved ? 'Resume' : 'Save'}
@@ -148,9 +166,8 @@ function PackageRow({ pack: p }: { pack: typeof base }) {
       {confirm && (
         <>
           <p>
-            {p === base
-              ? 'Remove the base map and aircraft? All flights will need this pack on the next launch.'
-              : 'Remove the Swiss map from this device?'}
+            Remove {p.label} from this device?
+            {offlinePacks.includes(p) && ' Save it again before your next offline flight.'}
           </p>
           <div className="pack-buttons">
             <button onClick={() => setConfirm(false)}>Cancel</button>
@@ -173,15 +190,15 @@ function PackageRow({ pack: p }: { pack: typeof base }) {
 export function Downloads() {
   useDownloads()
   const { online, shell } = usePwa()
-  const ready =
-    shell === 'ready' && base.saved === base.total && engadin.saved === engadin.total && hasStorage()
+  const ready = shell === 'ready' && hasStorage() && offlinePacks.every((p) => p.saved === p.total)
+  const savedBytes = packs.reduce((total, p) => total + p.saved, 0)
   return (
     <>
       <div className="offline-summary" role="status">
         {ready ? <Check /> : <HardDriveDownload />}
         <div>
           <strong>{ready ? 'Ready for offline flight' : 'Offline setup'}</strong>
-          <small>{mb(base.saved + engadin.saved)} of maps and aircraft saved</small>
+          <small>{mb(savedBytes)} of maps and aircraft saved</small>
         </div>
       </div>
       {!hasStorage() ? (
@@ -196,15 +213,16 @@ export function Downloads() {
             <p>
               {import.meta.env.DEV
                 ? 'Use the production preview to launch offline.'
-                : 'Maps can be saved, but offline launch is unavailable. Reconnect and reopen the game.'}
+                : 'Downloads still work, but offline launch is unavailable. Reconnect and reopen the game.'}
             </p>
           )}
-          <PackageRow pack={base} />
-          <PackageRow pack={engadin} />
+          {packs.map((p) =>
+            !p.model || sim.canUse(p.model) || p.saved ? <PackageRow key={p.label} pack={p} /> : null,
+          )}
           <p>
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
-            Save both packs to fly offline as a guest in the Cessna 172 at Samedan. The French Alps pack
-            includes the aircraft. Sizes are shown before compression.
+            Save both maps and the Cessna 172 to fly offline at Samedan. Jets require an online sign-in. Sizes
+            are shown before compression.
           </p>
         </>
       )}

@@ -5,6 +5,7 @@ import { sim, mouse, pauseForInterruption } from './sim'
 import { FrameBudget } from './frameBudget'
 import { landscape, environment, woods, sunlight } from './terrain'
 import { aircraftLayer, cockpit } from './cockpit'
+import { models, type Model } from './aircraft'
 import { makePlane } from './plane'
 import { airports } from './airport'
 import { samedan } from './samedan'
@@ -20,12 +21,10 @@ function build() {
   const scene = new T.Group(),
     fx = particles()
   scene.add(fx.mesh, fx.flash)
-  const planes = {
-      '707': makePlane(sim.geos['707'], sim.images.sky, '707'),
-      '320': makePlane(sim.geos['320'], sim.images.sky, '320'),
-      '172': makePlane(sim.geos['172'], sim.images.sky, '172'),
-    },
-    lakes = water(sim.images.sky),
+  const planes: Partial<Record<Model, ReturnType<typeof makePlane>>> = {}
+  const cabins: Partial<Record<Model, ReturnType<typeof cockpit>>> = {}
+  const parked: Partial<Record<Model, T.Mesh>> = {}
+  const lakes = water(sim.images.sky),
     markers = guidance(),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
@@ -42,15 +41,7 @@ function build() {
   sun.layers.enable(aircraftLayer)
   ambient.layers.enable(aircraftLayer)
   const forest = woods(sim.images)
-  const fields = airports(
-    {
-      '707': planes['707'].parkedMesh(),
-      '172': planes['172'].parkedMesh(),
-      '320': planes['320'].parkedMesh(),
-    },
-    sim.geos,
-    sim.images.sky,
-  )
+  const fields = airports(parked, sim.geos, sim.images.sky)
   scene.add(
     sky,
     shade,
@@ -59,18 +50,28 @@ function build() {
     lakes.group,
     markers.group,
     forest,
-    planes['707'].group,
-    planes['320'].group,
-    planes['172'].group,
     fields.group,
     ambient,
     sun,
     sun.target,
   )
-  const cabin = cockpit(planes, sim.geos['707'].hull0)
   const preview = new MenuFlight()
   const propeller = propellerBlur()
-  planes['172'].group.add(propeller)
+  function preparePlanes(selected: Model) {
+    for (const model of models) {
+      const data = sim.geos[model]
+      if (!data) continue
+      let plane = planes[model]
+      if (!plane) {
+        planes[model] = plane = makePlane(data, sim.images.sky, model)
+        parked[model] = plane.parkedMesh()
+        if (model === '172') plane.group.add(propeller)
+        scene.add(plane.group)
+      }
+      plane.group.visible = model === selected
+      if (model === selected) cabins[model] ??= cockpit(model, plane, data.hull0)
+    }
+  }
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
@@ -87,10 +88,8 @@ function build() {
       lastId = sim.resetId
       fly.set(0, 0, 0)
       accumulator = 0
+      preparePlanes(f.model)
       fields.reset(sim.runwayObstacle)
-      planes['707'].group.visible = f.model === '707'
-      planes['320'].group.visible = f.model === '320'
-      planes['172'].group.visible = f.model === '172'
     }
     if (sim.flying) {
       accumulator += Math.min(0.16, delta)
@@ -110,7 +109,8 @@ function build() {
       }
     }
     if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
-    const plane = planes[f.model]
+    const plane = planes[f.model]!
+    const cabin = cabins[f.model]!
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
     const previewTime = sim.menu ? preview.time + previewDelta : -1
     const inside = sim.view === 'Cockpit'
@@ -168,6 +168,7 @@ function build() {
       sim.notify()
       lastTime = 0
     }
+    if (inside) return cabin
   }
   function exterior(camera: T.PerspectiveCamera, scale: number, delta: number) {
     const f = sim.f
@@ -246,7 +247,7 @@ function build() {
   function dispose() {
     propeller.geometry.dispose()
     propeller.material.dispose()
-    cabin.dispose()
+    for (const cabin of Object.values(cabins)) cabin.dispose()
     markers.dispose()
     lakes.dispose()
     shade.geometry.dispose()
@@ -254,11 +255,11 @@ function build() {
     flare.dispose()
     if (!Array.isArray(flare.material)) flare.material.dispose()
   }
-  return { scene, tick, dispose, cabin, reducedMotion }
+  return { scene, tick, dispose, reducedMotion }
 }
 type ViewProps = { setLost: (value: boolean) => void }
 function Scene({ setLost }: ViewProps) {
-  const { scene, tick, dispose, cabin, reducedMotion } = useMemo(build, [])
+  const { scene, tick, dispose, reducedMotion } = useMemo(build, [])
   const { gl, setDpr, invalidate } = useThree()
   const budget = useMemo(() => new FrameBudget(), [])
   useEffect(() => {
@@ -287,6 +288,8 @@ function Scene({ setLost }: ViewProps) {
   }, [gl, invalidate, dispose, reducedMotion, setLost])
   useFrame(({ camera, scene: world, viewport }, dt) => {
     if (document.hidden || gl.getContext().isContextLost()) return
+    // The download invalidates the canvas when the new selection is verified.
+    if (!sim.geos[sim.f.model]) return
     const moving = sim.flying || !!(sim.menu && !sim.panel && !reducedMotion.matches)
     const delta = budget.frame(dt, moving, sim.battery, sim.adaptive)
     if (!delta && moving && sim.ready) {
@@ -295,9 +298,9 @@ function Scene({ setLost }: ViewProps) {
     }
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
-    tick(camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
+    const cabin = tick(camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
     gl.render(world, camera)
-    if (sim.view === 'Cockpit') cabin.render(gl, world)
+    cabin?.render(gl, world)
     // Keep the loading screen opaque through the first frame of the new map.
     if (sim.normalFlight?.transition === 'rendering') {
       sim.normalFlight.transition = 'ready'

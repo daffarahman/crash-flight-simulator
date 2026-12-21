@@ -1,8 +1,8 @@
-import { models, type Model } from './aircraft'
+import { models, starterModel, type Model } from './aircraft'
 
 const key = 'flight-settings-v1'
 const defaults = {
-  model: '707' as Model,
+  model: starterModel as Model,
   muted: true,
   volume: 0.45,
   shake: true,
