@@ -59,7 +59,7 @@ Run `npm run test:account` for the browser tests with simulated endpoints. The b
 
 ### Release to Cloudflare
 
-The [Flight simulator workflow](.github/workflows/game.yml) checks the simulation, browser sign-in, offline play and both hosting configurations on pull requests and pushes to `main`. Leave `DEPLOY_GAME` unset to run checks alone.
+The [Flight simulator workflow](.github/workflows/game.yml) checks the simulation, browser sign-in, offline play and the R2 build on pull requests and pushes to `main`. It also checks the Workers-only build when `VITE_ASSET_BASE_URL` is unset. Leave `DEPLOY_GAME` unset to run checks alone.
 
 To serve the complete game from Cloudflare Workers Static Assets, leave `VITE_ASSET_BASE_URL` unset. Set `VITE_GAME_API_ORIGIN` before building if you want sign-in. Run `npm run build -- --outDir dist/web` and `node scripts/verify-release.mjs --cloudflare` to check this release locally.
 
@@ -72,22 +72,24 @@ To serve the complete game from Cloudflare Workers Static Assets, leave `VITE_AS
 
 After the checks pass, set the **repository variable** `DEPLOY_GAME=true` and run **Actions → Flight simulator → Run workflow** on `main`. This enables publishing on subsequent pushes to `main`. The deployment job uses the `production` environment. Connect the Worker's custom domain under the same parent domain as the API. A `workers.dev` preview won't share the production session.
 
-### Optional SumoPod storage
+### Optional Cloudflare R2 storage
 
-For split hosting set `VITE_ASSET_BASE_URL` to a public HTTPS directory, e.g. `https://storage.example.com/bucket/flight`. Run `npm run build` and `node scripts/verify-release.mjs`. The build stages two directories under `dist` in addition to the standard files.
+For split hosting, connect the [R2 custom domain](https://developers.cloudflare.com/r2/buckets/public-buckets/) `game-assets.madebydap.com` to a dedicated public bucket in the same Cloudflare account as the Worker. Allow `GET` and `HEAD` from `https://fly.madebydap.com` in the [bucket CORS policy](https://developers.cloudflare.com/r2/buckets/cors/). Anyone who knows an object URL can read it. Keep private data out of the bucket.
 
-- Upload `dist/packs/` to the exact bucket prefix served by the asset URL. Each path includes the SHA-256 digest of the original file. The staged `.bin` objects contain Brotli bytes and require `Content-Encoding: br` and `Content-Type: application/octet-stream`. Keep old versions for previously installed games. Enable public read access to these game files only, and configure [bucket CORS](https://docs.sumopod.com/troubleshoot/object-storage/cors) for GET requests from the game's origin.
-- Publish only `dist/web/` to Cloudflare Workers Static Assets.
+Add these GitHub Actions settings alongside the Worker settings above. Use an [R2 Object Read & Write token](https://developers.cloudflare.com/r2/api/tokens/) scoped to this bucket. The workflow uses the standard R2 endpoint for `CLOUDFLARE_ACCOUNT_ID` and region `auto`.
 
-Add the following GitHub settings for split hosting. Set `VITE_ASSET_BASE_URL` last, after confirming public access, CORS and Brotli metadata. The S3 endpoint is for uploads. Use the public download URL for the game.
-
-| GitHub production configuration | Values |
+| GitHub Actions setting | Value |
 | --- | --- |
-| Variable | `VITE_ASSET_BASE_URL` (public HTTPS directory ending in `/flight`) |
-| SumoPod variables | `SUMOPOD_REGION`, `SUMOPOD_ENDPOINT` (S3 HTTPS endpoint), `SUMOPOD_S3_URI` (e.g. `s3://bucket/flight/`) |
-| Secrets | `SUMOPOD_ACCESS_KEY`, `SUMOPOD_SECRET_KEY` |
+| Variable `R2_BUCKET_NAME` | `madebydap-game-assets` |
+| Variable `VITE_ASSET_BASE_URL` | `https://game-assets.madebydap.com/flight` |
+| Secret `R2_ACCESS_KEY_ID` | R2 access key ID |
+| Secret `R2_SECRET_ACCESS_KEY` | R2 secret access key |
 
-The workflow uploads versioned packs and downloads both to verify CORS and content integrity before publishing. If verification fails, the previous frontend stays active. To return to Cloudflare-only hosting, remove `VITE_ASSET_BASE_URL` and redeploy. Retain old pack files for installed clients and rollbacks.
+For the first R2 setup, set the repository variable `DEPLOY_GAME=false` and run the workflow on `main`. With the asset URL configured, a separate job checks the settings, reads the Worker's deployment status and tests listing the bucket's `flight/` prefix. It runs without checking out the repository. The checks make no uploads and do not test write permissions. Unset `DEPLOY_GAME` to skip both connection checks and publishing.
+
+For a local check, set `VITE_ASSET_BASE_URL` and `VITE_GAME_API_ORIGIN` before running `npm run build` and `node scripts/verify-release.mjs`. The workflow syncs `dist/packs/` to the bucket's `flight/` prefix. Each path includes the original file's SHA-256 digest. The staged `.bin` objects use `Content-Encoding: br` and `Content-Type: application/octet-stream`.
+
+The workflow downloads both packs to verify CORS and content integrity before publishing `dist/web/` to Workers. If verification fails, the previous frontend stays active. To return to Workers-only hosting, remove `VITE_ASSET_BASE_URL` and redeploy if all files fit the Workers size limit. Retain old pack files for installed clients and rollbacks.
 
 ### Google sign-in for production
 

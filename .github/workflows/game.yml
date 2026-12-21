@@ -24,15 +24,58 @@ jobs:
       - run: npm run build
       - run: npm run test:account
       - run: npm run test:pwa
-      - name: Check the Cloudflare-only release
+      - name: Check the Workers-only release
+        # Larger R2 objects need not fit the Workers per-file limit.
+        if: vars.VITE_ASSET_BASE_URL == ''
         env:
           VITE_GAME_API_ORIGIN: https://api.example.com
         run: npm run build -- --outDir dist/web && node scripts/verify-release.mjs --cloudflare
-      - name: Check the split release
+      - name: Check the R2 release
         env:
-          VITE_ASSET_BASE_URL: https://assets.example.com/flight
-          VITE_GAME_API_ORIGIN: https://api.example.com
+          VITE_ASSET_BASE_URL: ${{ vars.VITE_ASSET_BASE_URL || 'https://assets.example.com/flight' }}
+          VITE_GAME_API_ORIGIN: ${{ vars.VITE_GAME_API_ORIGIN || 'https://api.example.com' }}
         run: npm run build && node scripts/verify-release.mjs
+
+  # Check repository credentials on main without checking out or running game code.
+  check-connections:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_GAME == 'false' && vars.VITE_ASSET_BASE_URL != ''
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
+    steps:
+      - name: Check repository settings
+        id: settings
+        env:
+          GAME_ORIGIN: ${{ vars.GAME_ORIGIN }}
+          VITE_GAME_API_ORIGIN: ${{ vars.VITE_GAME_API_ORIGIN }}
+          VITE_ASSET_BASE_URL: ${{ vars.VITE_ASSET_BASE_URL }}
+        run: |
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Check CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          [[ "$R2_BUCKET_NAME" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || { echo "::error::Check R2_BUCKET_NAME"; exit 1; }
+          [[ "$GAME_ORIGIN" =~ ^https://[^/?#]+$ ]] || { echo "::error::Check GAME_ORIGIN"; exit 1; }
+          [[ "$VITE_GAME_API_ORIGIN" =~ ^https://[^/?#]+$ ]] || { echo "::error::Check VITE_GAME_API_ORIGIN"; exit 1; }
+          [[ "$VITE_ASSET_BASE_URL" =~ ^https://[^/?#]+/flight/?$ ]] || { echo "::error::Check VITE_ASSET_BASE_URL"; exit 1; }
+      - name: Read Worker deployment status
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN}"
+          curl --fail --silent --show-error --max-time 30 --output /dev/null \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/crash-flight-sim/deployments"
+      - name: Check access to the R2 flight prefix
+        if: ${{ !cancelled() && steps.settings.outcome == 'success' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          : "${AWS_ACCESS_KEY_ID:?Set R2_ACCESS_KEY_ID}" "${AWS_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY}"
+          aws s3api list-objects-v2 --bucket "$R2_BUCKET_NAME" --prefix flight/ --max-keys 1 --no-paginate \
+            --endpoint-url "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com" > /dev/null
 
   deploy:
     needs: check
@@ -41,6 +84,7 @@ jobs:
     concurrency: production-game
     runs-on: ubuntu-latest
     env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       GAME_ORIGIN: ${{ vars.GAME_ORIGIN }}
       VITE_GAME_API_ORIGIN: ${{ vars.VITE_GAME_API_ORIGIN }}
       VITE_ASSET_BASE_URL: ${{ vars.VITE_ASSET_BASE_URL }}
@@ -55,6 +99,7 @@ jobs:
       - run: npm ci
       - name: Build and verify the game
         run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}"
           : "${GAME_ORIGIN:?Set GAME_ORIGIN}" "${VITE_GAME_API_ORIGIN:?Set VITE_GAME_API_ORIGIN}"
           if [[ -z "$VITE_ASSET_BASE_URL" ]]; then
             npm run build -- --outDir dist/web
@@ -63,17 +108,20 @@ jobs:
             npm run build
             node scripts/verify-release.mjs
           fi
-      - name: Upload new versions of scenery and aircraft
+      - name: Upload new versions of scenery and aircraft to R2
         if: env.VITE_ASSET_BASE_URL != ''
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.SUMOPOD_ACCESS_KEY }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.SUMOPOD_SECRET_KEY }}
-          AWS_DEFAULT_REGION: ${{ vars.SUMOPOD_REGION }}
-          S3_ENDPOINT: ${{ vars.SUMOPOD_ENDPOINT }}
-          S3_DEST: ${{ vars.SUMOPOD_S3_URI }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
         run: |
-          [[ "$S3_ENDPOINT" == https://* && "$S3_DEST" == s3://* ]] || exit 1
-          sync=(aws s3 sync dist/packs/ "$S3_DEST" --endpoint-url "$S3_ENDPOINT" --cache-control "public,max-age=31536000,immutable" --size-only)
+          : "${AWS_ACCESS_KEY_ID:?Set R2_ACCESS_KEY_ID}" "${AWS_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY}"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Check CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          [[ "$R2_BUCKET_NAME" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || { echo "::error::Set R2_BUCKET_NAME to the bucket name without a path"; exit 1; }
+          [[ "$VITE_ASSET_BASE_URL" =~ ^https://[^/]+/flight/?$ ]] || { echo "::error::The public R2 URL must end in /flight"; exit 1; }
+          endpoint="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          sync=(aws s3 sync dist/packs/ "s3://${R2_BUCKET_NAME}/flight/" --endpoint-url "$endpoint" --cache-control "public,max-age=31536000,immutable" --size-only)
           "${sync[@]}" --exclude '*.bin'
           "${sync[@]}" --exclude '*' --include '*.bin' --content-type application/octet-stream --content-encoding br
       - name: Check downloads from the game origin before publishing
@@ -82,7 +130,6 @@ jobs:
       - name: Release the static frontend to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}" "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN}"
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN}"
           npx --yes wrangler@4.176.0 deploy
