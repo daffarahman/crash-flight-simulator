@@ -241,12 +241,11 @@ function build() {
       height(camera.position.x, camera.position.z) + 1.7 * scale,
       camera.position.y,
     )
-    camera.fov =
-      sim.view === 'Flyby'
-        ? clamp((2600 * scale) / (sim.zoom * camera.position.distanceTo(target)), 12, 52)
-        : sim.view === 'Wing'
-          ? 64
-          : 42
+    if (sim.view === 'Wing' || sim.view === 'Flyby') {
+      // These cameras have fixed positions, so zoom the lens instead of moving closer.
+      const fov = sim.view === 'Wing' ? 64 : clamp((2600 * scale) / camera.position.distanceTo(target), 12, 52)
+      camera.fov = (2 * Math.atan(Math.tan((fov * rad) / 2) * sim.zoom)) / rad
+    } else camera.fov = 42
     camera.clearViewOffset()
     camera.updateProjectionMatrix()
     if (sim.shake && f.impact > 1)

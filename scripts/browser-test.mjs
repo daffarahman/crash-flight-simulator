@@ -609,8 +609,27 @@ try {
   await touch('touchEnd')
   await waitForView('Cockpit')
   await click('[title="Recenter cockpit view"]')
-  await press('i')
-  await waitForView('Chase')
+  const pinch = (type, radius) =>
+    touch(type, { ...look, x: look.x - radius }, { ...look, x: look.x + radius, id: 5 })
+  // Vite exposes the running simulator module locally. Check exact zoom and aim there.
+  const cameraState = () =>
+    page.evaluate(async () => {
+      await new Promise(requestAnimationFrame)
+      const { sim } = await import('/src/sim.ts')
+      return { angle: sim.angle, elevation: sim.elevation, zoom: Math.round(sim.zoom * 100) / 100 }
+    })
+  for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Chase']) {
+    await waitForView(view)
+    const initial = server && (await cameraState())
+    await pinch('touchStart', 60)
+    await pinch('touchMove', 100)
+    if (server) assert.deepEqual(await cameraState(), { ...initial, zoom: 0.6 })
+    await pinch('touchMove', 50)
+    await touch(view === 'Orbit' ? 'touchCancel' : 'touchEnd')
+    if (server) assert.deepEqual(await cameraState(), { ...initial, zoom: 1.2 })
+    await waitForView(view)
+    if (view !== 'Chase') await cycleCamera.click()
+  }
   await touch('touchStart', stick, knob, brake)
   await touch('touchMove', roll, steer, brake)
   await wait('.wheelBrake[aria-pressed=true]')

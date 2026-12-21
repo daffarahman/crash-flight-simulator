@@ -105,7 +105,7 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 ## Cockpit view
 
-Press **I** to move into the left seat or return to Chase. Drag on the windshield or panel to look around. Scroll to inspect the instruments. Double-click the scene or tap the frame icon beside the sound button to look forward and reset zoom. Resetting a flight keeps you in the cockpit. An airframe failure switches to Chase.
+Press **I** to move into the left seat or return to Chase. Drag on the windshield or panel to look around. Scroll or spread two fingers to inspect the instruments. Double-click the scene or tap the frame icon beside the sound button to look forward and reset zoom. Resetting a flight keeps you in the cockpit. An airframe failure switches to Chase.
 
 | Cessna 172 | Boeing 707 |
 | --- | --- |
@@ -203,6 +203,7 @@ These are instructions for this simulation only. It uses estimated aerodynamic c
 
 On a phone or tablet, you can fly in portrait or landscape. Open **Settings** from the main menu or pause menu to choose **Joystick** (default) or **Accelerometer** for pitch and roll.
 
+- **Camera** — Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Bottom bar** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the bottom bar shows the moving flaps. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.

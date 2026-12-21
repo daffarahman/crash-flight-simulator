@@ -354,26 +354,39 @@ export function keyboard() {
   }
 }
 export function mouse(canvas: HTMLElement) {
-  let anchor: number | null = null,
-    x = 0,
-    y = 0
+  const pointers: PointerEvent[] = []
+  function zoomBy(factor: number) {
+    const zoom = sim.zoom * factor
+    sim.zoom = sim.view === 'Cockpit' ? clamp(zoom, 0.32, 1.35) : clamp(zoom, 0.55, 3)
+    sim.redraw()
+  }
+  function distance(a: PointerEvent, b: PointerEvent) {
+    return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+  }
   canvas.onpointerdown = (e) => {
     if (sim.panel) {
       sim.close()
       return
     }
-    if (sim.menu || anchor !== null) return
-    anchor = e.pointerId
-    x = e.clientX
-    y = e.clientY
-    canvas.setPointerCapture(anchor)
+    if (sim.menu || pointers.length === 2) return
+    if (pointers.length && (pointers[0].pointerType !== 'touch' || e.pointerType !== 'touch')) return
+    canvas.setPointerCapture(e.pointerId)
+    pointers.push(e)
   }
   canvas.onpointermove = (e) => {
-    if (e.pointerId !== anchor || sim.panel || sim.menu) return
-    const dx = e.clientX - x,
-      dy = e.clientY - y
-    x = e.clientX
-    y = e.clientY
+    const index = pointers.findIndex((p) => p.pointerId === e.pointerId)
+    if (index < 0) return
+    const previous = pointers[index]
+    pointers[index] = e
+    if (sim.panel || sim.menu) return
+    // Keep both positions current so either finger can resume dragging after a pinch.
+    if (pointers.length === 2) {
+      const other = pointers[1 - index]
+      zoomBy(distance(previous, other) / distance(e, other))
+      return
+    }
+    const dx = e.clientX - previous.clientX,
+      dy = e.clientY - previous.clientY
     if (sim.view === 'Cockpit') {
       const gain = (2.4 * sim.zoom) / Math.min(canvas.clientWidth, canvas.clientHeight)
       sim.angle = clamp(sim.angle - dx * gain, -2.45, 2.45)
@@ -388,14 +401,16 @@ export function mouse(canvas: HTMLElement) {
     sim.elevation = clamp(sim.elevation + dy * 0.005, -1.2, 1.46)
     sim.dirty()
   }
-  canvas.onlostpointercapture = () => (anchor = null)
+  function release(e: PointerEvent) {
+    const index = pointers.findIndex((p) => p.pointerId === e.pointerId)
+    if (index >= 0) pointers.splice(index, 1)
+  }
+  canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
   canvas.ondblclick = () => {
     if (sim.view === 'Cockpit' && !sim.panel) sim.camera('Cockpit')
   }
   canvas.onwheel = (e) => {
     if (sim.menu || sim.panel) return
-    const zoom = sim.zoom * Math.exp(e.deltaY * 0.0008)
-    sim.zoom = sim.view === 'Cockpit' ? clamp(zoom, 0.32, 1.35) : clamp(zoom, 0.55, 3)
-    sim.dirty()
+    zoomBy(Math.exp(e.deltaY * 0.0008))
   }
 }

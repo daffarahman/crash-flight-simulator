@@ -471,10 +471,11 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                 ? 'Tap Gear in flight on either jet.'
                 : 'The Cessna has fixed gear.'}
             </p>
-            <h3>Cockpit</h3>
+            <h3>Camera</h3>
             <p>
-              Tap the camera once from Chase. Drag the scenery to look around. Tap the frame icon to look
-              forward.
+              Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch to zoom
+              out. From Chase, tap the camera once for Cockpit. Tap the frame icon to look forward and reset
+              zoom.
             </p>
           </div>
         )}
