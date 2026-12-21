@@ -94,6 +94,10 @@ export const sim = {
   normalFlight: undefined as NormalFlight | undefined,
   ready: false,
   running: false,
+  controlPrompt: null as 'pending' | 'ready' | null,
+  get waitingForControls() {
+    return !this.menu && !!this.controlPrompt
+  },
   panels: [] as Panel[],
   get panel() {
     return this.panels.at(-1)
@@ -193,7 +197,7 @@ export const sim = {
     return !this.menu && this.running && !this.panel && this.ready && !this.normalFlight?.transition
   },
   start() {
-    if (this.menu || this.f.limit) return
+    if (this.menu || this.f.limit || this.waitingForControls) return
     if (this.intro) {
       this.align = 1
       this.view = 'Chase'
@@ -309,6 +313,7 @@ export function keyboard() {
     'Space',
   ]
   window.onkeydown = (e) => {
+    if (sim.waitingForControls) return
     if ((!sim.ready && !sim.menu) || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
     if (sim.normalFlight?.transition && e.code !== 'KeyR') return
     if (e.code === 'Escape' && sim.panel) {
@@ -364,6 +369,7 @@ export function mouse(canvas: HTMLElement) {
     return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
   }
   canvas.onpointerdown = (e) => {
+    if (sim.waitingForControls) return
     if (sim.panel) {
       sim.close()
       return

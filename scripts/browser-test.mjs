@@ -563,6 +563,7 @@ try {
   await press('r')
   await waitForMotion()
   await page.setViewportSize({ width: 320, height: 568 })
+  assert.equal(await page.locator('.rotate-notice').count(), 0, 'Narrow desktop windows stay playable')
   const compactBar = await page.locator('.systems').boundingBox()
   assert.ok(compactBar.height <= 54 && compactBar.width <= 320)
   assert.ok(Math.abs(compactBar.x + compactBar.width / 2 - 160) < 1)
@@ -658,22 +659,25 @@ try {
   await touch('touchMove', roll, { ...half, x: half.x - 40 })
   await wait('.joystick[data-centered=false]')
   await page.setViewportSize({ width: 390, height: 844 })
+  await wait('.rotate-notice')
+  await touch('touchEnd')
+  await press('p')
+  assert.equal(await page.locator('.game[inert] .panel.pause').count(), 1)
+  assert.equal(await page.locator('.joystick, .throttle').count(), 0)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await click('.pause .option:has-text("Resume flight")')
   await wait('.joystick[data-centered=true]')
   await wait('.throttle[data-centered=true][aria-valuenow="50"]')
-  await touch('touchEnd')
-  const portrait = await center('.throttle', 1)
-  await touch('touchStart', portrait)
-  await touch('touchMove', { ...portrait, y: portrait.y - 150 })
+  const throttle = await center('.throttle', 1)
+  await touch('touchStart', throttle)
+  await touch('touchMove', { ...throttle, y: throttle.y - 150 })
   await wait('.throttle[aria-valuenow="100"]')
-  await touch('touchMove', { ...portrait, y: portrait.y + 150 })
+  await touch('touchMove', { ...throttle, y: throttle.y + 150 })
   await touch('touchEnd')
   await wait('.throttle[aria-valuenow="0"]')
   await press('r')
   await wait('.status:has-text("Parking brake")')
   for (const [width, height, side = 0, top = 0, bottom = 0] of [
-    [390, 844, 0, 47, 34],
-    [320, 568],
-    [375, 480],
     [480, 320],
     [568, 320],
     [667, 375],
@@ -732,7 +736,7 @@ try {
       window.motionTimer = setInterval(send, 30)
     }
   })
-  const tilt = '.controlMode button:has-text("Accelerometer")'
+  const tilt = '.controlMode button:has-text("Tilt")'
   const joystick = '.controlMode button:has-text("Joystick")'
   const gravity = (...values) => page.evaluate((v) => window.setGravity(...v), values)
   const resume = async () => {

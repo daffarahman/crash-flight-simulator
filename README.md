@@ -201,22 +201,24 @@ These are instructions for this simulation only. It uses estimated aerodynamic c
 
 ## Controls
 
-On a phone or tablet, you can fly in portrait or landscape. Open **Settings** from the main menu or pause menu to choose **Joystick** (default) or **Accelerometer** for pitch and roll.
+On a phone or tablet, hold your device in landscape. If the game shows a rotation prompt, turn your device sideways or tap **Enter fullscreen** when available. Switching to portrait pauses an active flight. Turn back to landscape and tap **Resume flight** to continue.
+
+On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
 
 - **Camera** — Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Bottom bar** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the bottom bar shows the moving flaps. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
 
-### Accelerometer
+### Tilt
 
-Choose **Accelerometer** to hide the joystick and steer by tilting your device. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
+Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
 - The right slider and bottom bar work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 
-Motion readings stay on your device. Use HTTPS or localhost for motion access. The game returns to Joystick if the browser denies access, readings stop or you reload the game.
+Motion readings stay on your device. Use HTTPS or localhost for motion access. If the browser denies access, choose **Joystick** to continue. If readings stop during flight, the joystick returns automatically.
 
 ### Keyboard and mouse
 
@@ -280,7 +282,7 @@ These frames were captured in the running simulator with the gear retracted. Spe
 - `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, independent map and aircraft removal, graphics recovery and updates.
-- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays aircraft and runway obstacle downloads to check that the flight waits for both. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Accelerometer, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
+- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays aircraft and runway obstacle downloads to check that the flight waits for both. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from `a320_200_with_cockpit_plain.glb`, `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.

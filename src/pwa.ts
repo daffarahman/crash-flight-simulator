@@ -5,6 +5,26 @@ interface InstallPrompt extends Event {
 }
 
 const standalone = matchMedia('(display-mode: standalone)')
+export const touchPortrait = matchMedia('(pointer: coarse) and (orientation: portrait)')
+
+function lockLandscape() {
+  if (!matchMedia('(pointer: coarse)').matches) return
+  // Some browsers require fullscreen. The rotate prompt covers unsupported or denied locks.
+  screen.orientation?.lock?.('landscape').catch(() => {})
+}
+
+export async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else {
+      await document.documentElement.requestFullscreen()
+      lockLandscape()
+    }
+  } catch {
+    // The browser may deny fullscreen even when the API is available.
+  }
+}
+
 const listeners = new Set<() => void>()
 let state = {
   installed: standalone.matches || !!(navigator as Navigator & { standalone?: boolean }).standalone,
@@ -48,6 +68,7 @@ export function applyUpdate() {
 }
 
 export function startPwa() {
+  lockLandscape()
   window.addEventListener('online', () => change({ online: true }))
   window.addEventListener('offline', () => change({ online: false }))
   window.addEventListener('beforeinstallprompt', (event) => {

@@ -23,8 +23,15 @@ import {
 import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
 import { Downloads, InstallHelp } from './Offline'
-import { useFlightWakeLock } from './pwa'
-import { TiltSetting, TouchControls, WheelBrake, useTiltControls, useTouchMode } from './TouchControls'
+import { toggleFullscreen, useFlightWakeLock } from './pwa'
+import {
+  ControlPrompt,
+  TiltSetting,
+  TouchControls,
+  WheelBrake,
+  useTiltControls,
+  useTouchMode,
+} from './TouchControls'
 import { TaxiMap } from './AirportChart'
 import { sim, type Panel } from './sim'
 import {
@@ -416,10 +423,6 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const allAircraft = sim.menu && sim.signedIn
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
-  function fullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen()
-    else document.documentElement.requestFullscreen()
-  }
   return (
     <div className="overlay" onPointerDown={() => sim.close()}>
       <div
@@ -448,9 +451,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
         {panel === 'controls' && touch && (
           <div className="touchGuide">
             <div className="tiltGuide">
-              <h3>Accelerometer</h3>
+              <h3>Tilt</h3>
               <p>
-                Choose Accelerometer in Settings to replace the joystick. Tilt left or right to roll.
+                Choose Tilt in Settings to replace the joystick. Tilt left or right to roll.
                 Tip the top edge toward you to raise the nose or away to lower it. Pause and resume to recenter.
               </p>
             </div>
@@ -601,7 +604,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Manage downloads <ArrowRight />
             </button>
             {document.fullscreenEnabled && (
-              <button className="setting" onClick={fullscreen}>
+              <button className="setting" onClick={toggleFullscreen}>
                 Fullscreen <Maximize />
               </button>
             )}
@@ -771,6 +774,13 @@ export function HUD() {
     field.weight(field.along(f.p.x, f.p.z), field.across(f.p.x, f.p.z)) > 0.9
   const status = useFlightStatus(f)
   const open = (p: Panel) => () => sim.open(p)
+  if (sim.waitingForControls) {
+    return (
+      <div className="hud">
+        {sim.controlPrompt === 'ready' && tilt.choice === 'available' && <ControlPrompt tilt={tilt} />}
+      </div>
+    )
+  }
   return (
     <div
       className="hud"

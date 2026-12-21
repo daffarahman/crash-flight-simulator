@@ -50,6 +50,11 @@ try {
   })
   const page = await context.newPage()
   await page.addInitScript(() => {
+    window.orientationRequests = []
+    screen.orientation.lock = async (mode) => {
+      window.orientationRequests.push(mode)
+      if (!document.fullscreenElement) throw new DOMException('Fullscreen required', 'SecurityError')
+    }
     window.activeLocks = 0
     Object.defineProperty(navigator, 'wakeLock', {
       value: {
@@ -76,6 +81,15 @@ try {
   }
   const url = server.resolvedUrls.local[0]
   await page.goto(url)
+  await wait('.rotate-notice')
+  await shot('rotate')
+  assert.equal(await page.getByRole('button', { name: 'Free Flight' }).count(), 0)
+  assert.deepEqual(await page.evaluate(() => window.orientationRequests), ['landscape'])
+  await click('.rotate-notice button')
+  await page.waitForFunction(() => window.orientationRequests.length === 2)
+  assert.deepEqual(await page.evaluate(() => window.orientationRequests), ['landscape', 'landscape'])
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.evaluate(() => document.exitFullscreen())
   await wait('.menu-mode')
   await page.evaluate(() => navigator.serviceWorker.ready)
   assert.equal(
@@ -106,7 +120,15 @@ try {
   }
   const manifest = await cdp.send('Page.getAppManifest')
   assert.equal(manifest.errors.filter((e) => e.critical).length, 0)
-  assert.equal(JSON.parse(manifest.data).display, 'standalone')
+  const app = JSON.parse(manifest.data)
+  assert.equal(app.name, 'Crash Flight Sim')
+  assert.equal(app.short_name, app.name)
+  assert.equal(await page.title(), app.name)
+  for (const key of ['application-name', 'apple-mobile-web-app-title']) {
+    assert.equal(await page.locator(`meta[name="${key}"]`).getAttribute('content'), app.name)
+  }
+  assert.equal(app.display, 'standalone')
+  assert.equal(app.orientation, 'landscape')
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, [])
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
@@ -176,6 +198,17 @@ try {
   await wait('[aria-label="Remove Swiss Alps"]')
   await close()
   await network(true)
+  // A phone that requires a gesture must not request motion access during setup.
+  await page.addInitScript(() => {
+    window.motionRequests = 0
+    const query = navigator.permissions.query.bind(navigator.permissions)
+    navigator.permissions.query = (permission) =>
+      permission.name === 'accelerometer' ? Promise.resolve({ state: 'prompt' }) : query(permission)
+    DeviceMotionEvent.requestPermission = async () => {
+      window.motionRequests++
+      return 'denied'
+    }
+  })
   await page.reload()
   await wait('.game canvas')
   await wait('.pack-status:has-text("Offline")')
@@ -188,7 +221,25 @@ try {
   await click('.flight-modes button:has-text("Scenarios")')
   assert.equal(await page.locator('dialog').count(), 0)
   await click('.menu-choices [aria-pressed=true]:has-text("Engadin valley")')
+  assert.equal(await page.locator('.control-prompt').count(), 0)
   await click('.menu-action:has-text("Start flight")')
+  const prompt = page.getByRole('dialog', { name: 'Which control mode you prefer?' })
+  await prompt.waitFor()
+  await shot('controls')
+  const tilt = prompt.getByRole('button', { name: 'Tilt' })
+  const joystick = prompt.getByRole('button', { name: 'Joystick' })
+  const left = await tilt.boundingBox()
+  const right = await joystick.boundingBox()
+  assert.ok(left.y === right.y && left.x + left.width < right.x && Math.abs(left.width - right.width) < 1)
+  assert.equal(await prompt.locator('button svg').count(), 2)
+  await page.keyboard.press('Space')
+  assert.equal(await page.locator('.joystick, .throttle, .flightTools').count(), 0)
+  assert.deepEqual(await page.evaluate(() => [window.motionRequests, window.activeLocks]), [0, 0])
+  await tilt.tap()
+  await wait('.control-prompt [role=status]:has-text("denied")')
+  assert.equal(await page.evaluate(() => window.motionRequests), 1)
+  await joystick.tap()
+  await prompt.waitFor({ state: 'hidden' })
   await wait('[aria-label="Moving map of the Engadin"]')
   await wait('.joystick')
   await page.waitForFunction(() => window.activeLocks === 1)

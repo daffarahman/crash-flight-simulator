@@ -43,6 +43,9 @@ html,
 #root {
   height: 100dvh;
 }
+.game[inert] {
+  visibility: hidden;
+}
 button,
 select,
 input {
@@ -652,9 +655,65 @@ kbd {
   color: var(--accent);
   font-weight: 570;
 }
+.control-prompt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(6dvh, var(--safe-top)) var(--safe-x) max(4dvh, var(--safe-bottom));
+  background: linear-gradient(#06172beb, #06172b99 23%, #06172b11 43% 52%, #06172bfa);
+  text-align: center;
+  pointer-events: auto;
+}
+.control-prompt h2 {
+  margin: 0;
+  font: italic 800 clamp(22px, min(6vw, 10dvh), 52px)/1.05 Barlow, sans-serif;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px #06172b99;
+}
+.control-prompt .hangar-row {
+  margin-top: auto;
+  width: min(82%, 700px);
+  /* Leave the tail visible in steep chase views. */
+  gap: clamp(72px, min(22vw, 42dvh), 220px);
+  --line: #c8e4ff55;
+}
+.control-prompt .hangar-row button {
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.5dvh, 12px);
+  height: clamp(78px, 25dvh, 158px);
+  padding: 0;
+  border-radius: 0;
+}
+.control-prompt .hangar-row button:enabled:is(:hover, :focus-visible, :active)::after {
+  border-block-end: 4px solid var(--accent);
+}
+.control-prompt button:disabled {
+  opacity: 0.6;
+}
+.control-prompt .hangar-row button > svg {
+  color: var(--accent);
+  width: clamp(32px, 10dvh, 66px);
+  height: auto;
+}
+.control-prompt .hangar-row button:first-child > svg {
+  transform: skewX(calc(-1 * var(--slant))) rotate(67deg);
+}
+.control-prompt strong {
+  font: italic 800 clamp(20px, 6.3dvh, 34px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.control-prompt p {
+  margin: clamp(8px, 3dvh, 20px) 10px 0;
+  color: #d7e3ef;
+  font-size: clamp(12px, 3.3dvh, 16px);
+}
 .controlMode {
   display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
+  grid-template-columns: 1fr 1fr;
   border-radius: var(--pill);
   padding: 4px;
   background: #ffffff09;
@@ -710,6 +769,46 @@ input {
   height: 5px;
   width: 220px;
   accent-color: var(--accent);
+}
+.rotate-notice {
+  align-content: end;
+  gap: 12px;
+  padding: 20px 20px max(7dvh, var(--safe-bottom));
+  text-align: center;
+  background:
+    linear-gradient(transparent 48%, #08192ced 75%, #08192c),
+    #08192c url('/preview-guest-portrait.jpg') center / cover;
+}
+.rotate-notice > svg {
+  width: 44px;
+  height: 44px;
+  color: var(--accent);
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rotate-notice > svg {
+    animation: turn-device 0.8s ease-in-out;
+  }
+}
+@keyframes turn-device {
+  from {
+    transform: rotate(0);
+  }
+}
+.rotate-notice strong {
+  font: italic 800 clamp(28px, 9vw, 46px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+}
+.rotate-notice span {
+  max-width: 28ch;
+  line-height: 1.45;
+  color: #d7e3ef;
+}
+.rotate-notice button {
+  width: auto;
+}
+:fullscreen .rotate-notice button {
+  display: none;
 }
 .map-transfer {
   pointer-events: auto;

@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
 import { sim, mouse, pauseForInterruption } from './sim'
+import { touchPortrait } from './pwa'
 import { FrameBudget } from './frameBudget'
 import { landscape, environment, woods, sunlight } from './terrain'
 import { aircraftLayer, cockpit } from './cockpit'
@@ -301,7 +302,7 @@ function Scene({ setLost }: ViewProps) {
     }
   }, [gl, invalidate, dispose, reducedMotion, setLost])
   useFrame(({ camera, scene: world, viewport }, dt) => {
-    if (document.hidden || gl.getContext().isContextLost()) return
+    if (document.hidden || touchPortrait.matches || gl.getContext().isContextLost()) return
     // The download invalidates the canvas when the new selection is verified.
     if (!sim.geos[sim.f.model]) return
     const moving = sim.flying || !!(sim.menu && !sim.panel && !reducedMotion.matches)
@@ -315,6 +316,11 @@ function Scene({ setLost }: ViewProps) {
     const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
     gl.render(world, camera)
     cabin?.render(gl, world)
+    // Show the choices over the first flight frame, before any physics steps.
+    if (!sim.menu && sim.controlPrompt === 'pending') {
+      sim.controlPrompt = 'ready'
+      sim.dirty()
+    }
     // Keep the loading screen opaque through the first frame of the new map.
     if (sim.normalFlight?.transition === 'rendering') {
       sim.normalFlight.transition = 'ready'

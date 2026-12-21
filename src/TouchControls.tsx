@@ -1,6 +1,7 @@
 import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { Joystick as JoystickIcon, Smartphone } from 'lucide-react'
-import { sim } from './sim'
+import { pauseForInterruption, sim } from './sim'
+import { touchPortrait } from './pwa'
 import { staleMotion, TiltStick } from './tilt'
 import { clamp } from './world'
 
@@ -14,6 +15,7 @@ export function useTouchMode() {
 }
 
 type TiltState = 'off' | 'requesting' | 'checking' | 'on' | 'denied' | 'unavailable'
+type ControlChoice = 'permission' | 'detecting' | 'available' | null
 
 export function useTiltControls(touchMode: boolean) {
   const [state, setState] = useState<TiltState>('off')
@@ -28,10 +30,50 @@ export function useTiltControls(touchMode: boolean) {
     : !motion
       ? 'This browser does not support motion controls.'
       : ''
+  const [choice, setChoice] = useState<ControlChoice>(() => {
+    if (!touchMode || unsupported) return null
+    return motion.requestPermission ? 'permission' : 'detecting'
+  })
+
+  useLayoutEffect(() => {
+    if (choice !== 'permission') return
+    // Some browsers expose requestPermission even when access is already granted.
+    // In that case require a real sample. Others can only be tested after a tap.
+    let cancelled = false
+    async function checkAccess() {
+      let access: PermissionState = 'prompt'
+      try {
+        access = (await navigator.permissions.query({ name: 'accelerometer' as PermissionName })).state
+      } catch {
+        // The browser doesn't support querying motion permission.
+      }
+      if (!cancelled) setChoice(access === 'granted' ? 'detecting' : access === 'denied' ? null : 'available')
+    }
+    void checkAccess()
+    return () => {
+      cancelled = true
+    }
+  }, [choice])
+
+  useLayoutEffect(() => {
+    if (sim.menu) {
+      sim.controlPrompt = touchMode && choice ? 'pending' : null
+      return
+    }
+    if (!sim.waitingForControls || (touchMode && choice)) return
+    sim.controlPrompt = null
+    sim.start()
+    if (document.hidden || touchPortrait.matches) pauseForInterruption()
+  }, [choice, touchMode])
 
   async function selectAccelerometer(useMotion: boolean) {
-    if (useMotion === enabled || state === 'requesting') return
-    if (!useMotion) return setState('off')
+    if (state === 'requesting') return
+    if (!useMotion) {
+      setChoice(null)
+      return setState('off')
+    }
+    if (enabled || unsupported) return
+    if (sim.menu) setChoice(null)
     // Request permission directly from the tap. Never prompt on page load.
     if (motion.requestPermission) {
       setState('requesting')
@@ -45,8 +87,9 @@ export function useTiltControls(touchMode: boolean) {
   }
 
   useLayoutEffect(() => {
-    // Probe for a real reading on enable, then only listen during flight.
-    if (!active && state !== 'checking') return
+    // Some touch browsers expose DeviceMotionEvent even without an accelerometer.
+    const detecting = choice === 'detecting'
+    if (!detecting && !active && state !== 'checking') return
     const stick = new TiltStick()
     const start = performance.now()
     function center() {
@@ -55,13 +98,21 @@ export function useTiltControls(touchMode: boolean) {
     function move(event: DeviceMotionEvent) {
       const angle = screen.orientation?.angle ?? window.orientation ?? 0
       if (!stick.sample(event.accelerationIncludingGravity, angle, performance.now())) return
-      if (state === 'checking') return setState('on')
+      if (detecting) return setChoice('available')
+      if (state === 'checking') {
+        setChoice(null)
+        return setState('on')
+      }
       touch.roll = stick.roll
       touch.pitch = stick.pitch
     }
     window.addEventListener('devicemotion', move)
     const watchdog = window.setInterval(() => {
       const age = performance.now() - Math.max(start, stick.last)
+      if (detecting) {
+        if (age >= 800) setChoice(null)
+        return
+      }
       if (age > staleMotion) center()
       if (age > 2500) {
         setState('unavailable')
@@ -73,9 +124,46 @@ export function useTiltControls(touchMode: boolean) {
       window.clearInterval(watchdog)
       center()
     }
-  }, [active, state, touch])
+  }, [active, state, touch, choice])
 
-  return { state, enabled, unsupported, selectAccelerometer }
+  return { state, enabled, unsupported, choice, selectAccelerometer }
+}
+
+export function ControlPrompt({ tilt }: { tilt: ReturnType<typeof useTiltControls> }) {
+  const { state, enabled, selectAccelerometer } = tilt
+  const dialog = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => dialog.current?.focus(), [])
+  const message = {
+    off: 'You can change this in Settings.',
+    requesting: 'Allow motion access to use Tilt.',
+    checking: 'Checking for motion…',
+    on: '',
+    denied: 'Motion access was denied. Choose Joystick to continue.',
+    unavailable: 'No motion detected. Choose Joystick or try Tilt again.',
+  }[state]
+  return (
+    <div
+      ref={dialog}
+      tabIndex={-1}
+      className="control-prompt"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="control-question"
+    >
+      <h2 id="control-question">Which control mode you prefer?</h2>
+      <p role="status">{message}</p>
+      <div className="hangar-row">
+        <button disabled={enabled} onClick={() => selectAccelerometer(true)}>
+          <Smartphone aria-hidden="true" />
+          <strong>Tilt</strong>
+        </button>
+        <button disabled={state === 'requesting'} onClick={() => selectAccelerometer(false)}>
+          <JoystickIcon aria-hidden="true" />
+          <strong>Joystick</strong>
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export function TiltSetting({ tilt }: { tilt: ReturnType<typeof useTiltControls> }) {
@@ -88,7 +176,7 @@ export function TiltSetting({ tilt }: { tilt: ReturnType<typeof useTiltControls>
       checking: 'Checking for motion…',
       on: 'Hold your device steady when you start or resume a flight to set the center.',
       denied: 'Motion access was denied. Allow it in your browser settings to use the accelerometer.',
-      unavailable: 'No motion data received. Joystick enabled. Tap Accelerometer to try again.',
+      unavailable: 'No motion data received. Joystick enabled. Tap Tilt to try again.',
     }[state]
   return (
     <>
@@ -101,7 +189,7 @@ export function TiltSetting({ tilt }: { tilt: ReturnType<typeof useTiltControls>
           <JoystickIcon aria-hidden="true" /> Joystick
         </button>
         <button aria-pressed={enabled} disabled={!!unsupported} onClick={() => selectAccelerometer(true)}>
-          <Smartphone aria-hidden="true" /> Accelerometer
+          <Smartphone aria-hidden="true" /> Tilt
         </button>
       </div>
       {message && (

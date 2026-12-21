@@ -30,7 +30,7 @@ import {
   useDownloads,
   type Pack,
 } from './downloads'
-import { usePwa } from './pwa'
+import { touchPortrait, usePwa } from './pwa'
 import './menu.css'
 import { Airports, Hangar } from './Hangar'
 
@@ -62,7 +62,7 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
       }
       if (version !== setup.current || sim.panel || !sim.menu || sim.menu !== page) return
     }
-    sim.launch(plan, obstacle)
+    if (!touchPortrait.matches) sim.launch(plan, obstacle)
   }
   let label = 'Start flight'
   if (checking) label = 'Checking…'
