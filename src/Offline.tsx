@@ -27,6 +27,7 @@ import {
   type Pack,
 } from './downloads'
 import { applyUpdate, installGame, usePwa } from './pwa'
+import { localPilot } from './Account'
 import { sim } from './sim'
 import './offline.css'
 
@@ -124,16 +125,17 @@ function PackageRow({ pack: p }: { pack: Pack }) {
   const { online } = usePwa()
   const saved = p.saved === p.total
   const Icon = p.model ? Plane : p === sky ? CloudSun : MountainSnow
+  const access = localPilot ? 'Local pilot' : 'Sign-in required'
   const description =
     p === sky
       ? 'Required for every flight'
       : p === engadin
         ? 'Samedan · Required offline'
         : p === france
-          ? 'Chambéry and Courchevel · Sign-in required'
+          ? 'Chambéry and Courchevel · ' + access
           : p === starter
             ? 'Guest flights · Required offline'
-            : 'Optional · Requires sign-in'
+            : 'Optional · ' + access
   const status = p.busy
     ? mb(p.bytes) + ' / ' + mb(p.total)
     : saved
@@ -231,8 +233,11 @@ export function Downloads() {
           )}
           <p>
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
-            Save the shared sky, Swiss Alps and Cessna 172 to fly offline at Samedan. French airports and jets
-            require an online sign-in. Sizes are shown before compression.
+            Save the shared sky, Swiss Alps and Cessna 172 to fly offline at Samedan.{' '}
+            {localPilot
+              ? 'Use the local pilot profile for French airports and jets.'
+              : 'French airports and jets require an online sign-in.'}{' '}
+            Sizes are shown before compression.
           </p>
         </>
       )}

@@ -134,10 +134,10 @@ try {
   const cycleCamera = page.getByRole('button', { name: 'Cycle camera' })
   const waitForView = (view) => wait(`[aria-label="Cycle camera"][title^="${view} view"]`)
   const waitForMotion = async () => {
-    const first = await page.locator('.flightStats').innerText()
+    const first = await page.locator('.tape-speed span').allTextContents()
     await page.waitForFunction((initial) => {
-      const stats = document.querySelector('.flightStats')
-      return stats && stats.innerText !== initial
+      const speeds = document.querySelectorAll('.tape-speed span')
+      return speeds.length === 2 && initial.some((value, i) => speeds[i].textContent !== value)
     }, first)
   }
   await wait('.menu-mode')
@@ -291,7 +291,7 @@ try {
   await obstacle('Boeing 707')
   await click('.free-summary .menu-action:has-text("Start flight")')
   await wait('.hdg:has-text("357°")')
-  await wait('.flightStats [title="Vertical speed"] strong:has-text("-")')
+  await wait('.alt .tape-speed span:has-text("-")')
   await wait('.systems:has-text("30°")')
   await openPause()
   await click('.pause .option:has-text("Main menu")')
@@ -313,6 +313,17 @@ try {
   await startClear()
   await wait('.minimap [aria-label="Courchevel taxi map"]')
   await wait('.status:has-text("Parking brake")')
+  const notice = page.locator('.status')
+  const dismiss = page.getByRole('button', { name: 'Dismiss notification' })
+  assert.equal(await notice.locator('strong').innerText(), 'Cessna 172')
+  await dismiss.click()
+  await notice.waitFor({ state: 'hidden' })
+  await press('g')
+  await wait('.status:has-text("Fixed landing gear")')
+  await dismiss.click()
+  await notice.waitFor({ state: 'hidden' })
+  await press('r')
+  await wait('.status:has-text("Parking brake")')
   await wait('.systems:has-text("0°")')
   assert.equal(await page.locator('.systems button svg').count(), 0)
   await pressNumberKeys()
@@ -331,11 +342,10 @@ try {
   const systems = await page.locator('.systems').boundingBox()
   assert.ok(tools.x < 50 && tools.y < 50 && tools.y === map.y && map.x > 1000)
   assert.ok(Math.abs(systems.x + systems.width / 2 - page.viewportSize().width / 2) < 1 && systems.y > 600)
-  assert.deepEqual(await page.locator('.systems .flightStats strong').allTextContents(), [
-    '0 KT',
-    '0 FPM',
-    '0 FT',
-  ])
+  assert.deepEqual(await page.locator('.ias .readout small').allTextContents(), ['SPD', 'GS'])
+  assert.deepEqual(await page.locator('.alt .readout small').allTextContents(), ['ALT', 'VS'])
+  assert.deepEqual(await page.locator('.tape-speed span').allTextContents(), ['0', '0'])
+  assert.equal(await page.locator('.alt .tape-value span').innerText(), '0')
   await click('.minimap')
   await wait('.panel.map canvas')
   assert.equal(await page.locator('.panel.map button:has-text("Choose a flight")').count(), 0)
@@ -413,16 +423,32 @@ try {
   await startClear()
   await wait('.minimap [aria-label="Chambéry taxi map"]')
   assert.equal(await pauseMenu.innerText(), '')
-  await wait('.flightStats [title="Radio altitude"] strong:has-text("0")')
+  assert.equal(await page.locator('.alt .tape-value span').innerText(), '0')
   await wait('.systems:has-text("FIXED")')
   await press('g')
   await press('r')
   assert.equal(await pauseMenu.innerText(), '')
   await wait('.systems:has-text("FIXED")')
   await wait('.systems:has-text("10°")')
+  const flapSlider = page.getByRole('slider', { name: 'Flaps', exact: true })
+  const flapButton = page.locator('.flap-control button')
+  assert.equal(await flapSlider.count(), 0)
+  await flapButton.click()
+  assert.equal(await flapSlider.getAttribute('aria-valuetext'), '10°')
+  await flapSlider.press('End')
+  assert.equal(await flapSlider.getAttribute('aria-valuetext'), '30°')
+  await press('Escape')
+  await flapSlider.waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('.panel.pause').count(), 0)
+  await press('v')
+  await flapButton.click()
+  assert.equal(await flapSlider.getAttribute('aria-valuetext'), '20°')
+  await flapButton.click()
+  await flapSlider.waitFor({ state: 'hidden' })
   await chooseScenario('Alpine flight')
   await wait('.minimap canvas')
   await waitForMotion()
+  assert.ok(Number(await page.locator('.alt .tape-value span').innerText()) > 0)
   await press('p')
   await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Airbus A320-200")')
@@ -501,7 +527,7 @@ try {
   await chooseApproach('Chambéry', '18')
   await wait('.hdg:has-text("177°")')
   await wait('.systems:has-text("DOWN")')
-  await wait('.flightStats [title="Vertical speed"] strong:has-text("-")')
+  await wait('.alt .tape-speed span:has-text("-")')
   await chooseApproach('Courchevel', '22')
   await wait('.hdg:has-text("225°")')
   await chooseApproach('Samedan', '03')
@@ -537,12 +563,13 @@ try {
   await press('r')
   await waitForMotion()
   await page.setViewportSize({ width: 320, height: 568 })
-  const pill = await page.locator('.systems').boundingBox()
-  assert.ok(pill.height <= 54 && pill.width <= 320 && Math.abs(pill.x + pill.width / 2 - 160) < 1)
+  const compactBar = await page.locator('.systems').boundingBox()
+  assert.ok(compactBar.height <= 54 && compactBar.width <= 320)
+  assert.ok(Math.abs(compactBar.x + compactBar.width / 2 - 160) < 1)
   const rows = await page
     .locator('.systems strong')
     .evaluateAll((readouts) => readouts.map((readout) => Math.round(readout.getBoundingClientRect().top)))
-  assert.equal(rows.length, 6)
+  assert.equal(rows.length, 3)
   assert.equal(new Set(rows).size, 1)
   assert.equal(await page.locator('.level').count(), 0)
   await page.setViewportSize({ width: 844, height: 390 })
@@ -559,12 +586,21 @@ try {
     return { x: x + width / 2, y: y + height / 2, id }
   }
   const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', await center('.flap-control button', 1))
+  await touch('touchEnd')
+  await flapSlider.waitFor()
+  const slider = await flapSlider.boundingBox()
+  await touch('touchStart', await center('.flap-slider input', 1))
+  await touch('touchMove', { x: slider.x + 4, y: slider.y + slider.height / 2, id: 1 })
+  await touch('touchEnd')
+  await wait('.flap-slider [aria-valuetext="0°"]')
   const stick = await center('.joystick', 1)
   const knob = await center('.throttle .thumb', 2)
   const brake = await center('.wheelBrake', 3)
   const steer = { ...knob, x: knob.x - 38, y: knob.y + 2 }
   const roll = { ...stick, x: stick.x + 26, y: stick.y - 20 }
   await cycleCamera.click()
+  await flapSlider.waitFor({ state: 'hidden' })
   await waitForView('Cockpit')
   const look = { x: 410, y: 140, id: 4 }
   await touch('touchStart', stick, look)
@@ -613,9 +649,13 @@ try {
   await touch('touchMove', { ...portrait, y: portrait.y + 150 })
   await touch('touchEnd')
   await wait('.throttle[aria-valuenow="0"]')
+  await press('r')
+  await wait('.status:has-text("Parking brake")')
   for (const [width, height, side = 0, top = 0, bottom = 0] of [
     [390, 844, 0, 47, 34],
     [320, 568],
+    [375, 480],
+    [480, 320],
     [568, 320],
     [667, 375],
     [844, 390, 47, 0, 21],
@@ -629,6 +669,12 @@ try {
     const left = await box('.joystick')
     const right = await box('.throttle')
     const bar = await box('.systems')
+    const card = await notice.boundingBox()
+    const close = await dismiss.boundingBox()
+    assert.ok(close.width >= 44 && close.height >= 44)
+    assert.ok(card.x >= side && card.x + card.width <= width - side && card.y + card.height <= bar.y)
+    assert.ok(left.y + left.height <= card.y || left.x + left.width < card.x)
+    assert.ok(right.y + right.height <= card.y || right.x > card.x + card.width)
     assert.ok(left.x >= side && left.x + left.width < width / 2)
     assert.ok(right.x > width / 2 && right.x + right.width <= width - side && right.height > right.width)
     assert.ok(bar.x >= side && bar.x + bar.width <= width - side && bar.y + bar.height <= height - bottom)
@@ -639,10 +685,16 @@ try {
       ['.ias', left],
       ['.alt', right],
     ]) {
-      const readout = await box(scale + ' .readout')
-      assert.ok(readout.y + readout.height < control.y)
+      const readout = await box(scale + ' .tape-value')
+      const speed = await box(scale + ' .tape-speed')
+      assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height < control.y)
+      assert.equal(speed.height, readout.height)
+      assert.ok(speed.x >= side && speed.x + speed.width <= width - side)
     }
   }
+  await touch('touchStart', await center('.status button', 1))
+  await touch('touchEnd')
+  await notice.waitFor({ state: 'hidden' })
   console.log(
     'Touch controls passed for simultaneous steering, throttle, stick and braking, cancellation and rotation',
   )

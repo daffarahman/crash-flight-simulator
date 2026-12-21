@@ -232,13 +232,9 @@ export class Flight {
     this.gearTarget = 1 - this.gearTarget
   }
   lever(dir: number) {
-    if (this.fbw) {
-      const detents = [0, 10, 15, 20, this.spec.maxFlaps]
-      this.flapTarget =
-        detents[clamp(detents.indexOf(this.flapTarget) + Math.sign(dir), 0, detents.length - 1)]
-      return
-    }
-    this.flapTarget = clamp(this.flapTarget + 10 * dir, 0, this.spec.maxFlaps)
+    const { flapDetents } = this.spec
+    const next = flapDetents.indexOf(this.flapTarget) + Math.sign(dir)
+    this.flapTarget = flapDetents[clamp(next, 0, flapDetents.length - 1)]
   }
   get spoilerTravel() {
     // Partial speed brakes in flight, full lift dump on the runway.

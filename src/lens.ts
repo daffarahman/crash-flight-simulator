@@ -10,15 +10,15 @@ export function vignette() {
       depthWrite: false,
       depthTest: false,
       vertexShader: `
-        varying vec2 edge;
+        varying float height;
         void main(){
-          edge=vec2(position.x*.55,uv.y);
+          height=uv.y;
           gl_Position=vec4(position.x,position.y*.56+.44,0.,1.);
         }`,
       fragmentShader: `
-        varying vec2 edge;
+        varying float height;
         void main(){
-          float amount=.78*smoothstep(.56,1.26,length(edge));
+          float amount=.78*smoothstep(.56,1.26,height);
           gl_FragColor=vec4(.014,.032,.065,amount);
         }`,
     }),

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Account } from './Account'
 import {
   ArrowLeft,
@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX,
   X,
-  TriangleAlert,
+  Plane,
   Expand,
   SlidersHorizontal,
   Eye,
@@ -70,11 +70,12 @@ function Compass() {
 }
 function Tape({ alt = false }) {
   const f = sim.f,
-    n = alt ? f.p.y * 3.28084 : f.ias,
-    unit = alt ? 50 : 5
+    n = alt ? Math.max(0, f.agl - f.spec.clearance) * 3.28084 : f.ias,
+    unit = alt ? 50 : 5,
+    speed = alt ? round(f.v.y * 19.685) * 10 : round(Math.hypot(f.v.x, f.v.z) * 1.94384)
   return (
-    <section className={'tape ' + (alt ? 'alt' : 'ias')}>
-      <div className="ticks">
+    <div className={'tape ' + (alt ? 'alt' : 'ias')}>
+      <div className="ticks" aria-hidden="true">
         {sequence(11).map((i) => {
           const x = Math.floor(n / unit) + i
           if (x < 0) return null
@@ -89,9 +90,23 @@ function Tape({ alt = false }) {
           )
         })}
       </div>
-      <div className="tapeLabel">{alt ? 'ALT · FT' : 'IAS · KT'}</div>
-      <div className="readout">{round(n)}</div>
-    </section>
+      <div
+        className="readout tape-value"
+        role="group"
+        aria-label={alt ? 'Height above ground in feet' : 'Indicated airspeed in knots'}
+      >
+        <small aria-hidden="true">{alt ? 'ALT' : 'SPD'}</small>
+        <span>{alt && f.crashed ? '—' : round(n)}</span>
+      </div>
+      <div
+        className="readout tape-speed"
+        role="group"
+        aria-label={alt ? 'Vertical speed in feet per minute' : 'Ground speed in knots'}
+      >
+        <small aria-hidden="true">{alt ? 'VS' : 'GS'}</small>
+        <span>{alt && speed > 0 ? '+' + speed : speed}</span>
+      </div>
+    </div>
   )
 }
 function marker(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, angle: number) {
@@ -228,35 +243,73 @@ function MapImage({ large = false }) {
     />
   )
 }
-function FlightStats() {
+function FlapControl() {
   const f = sim.f
-  const groundSpeed = round(Math.hypot(f.v.x, f.v.z) * 1.94384)
-  const verticalSpeed = round(f.v.y * 19.685) * 10
-  const radioAltitude = Math.max(0, round((f.agl - f.spec.clearance) * 3.28084))
+  const stops = f.spec.flapDetents
+  const selected = stops.indexOf(f.flapTarget)
+  const [open, setOpen] = useState(false)
+  const control = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    if (sim.panel || sim.normalFlight?.transition) {
+      setOpen(false)
+      return
+    }
+    function outside(e: PointerEvent) {
+      if (!control.current?.contains(e.target as Node)) setOpen(false)
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+      control.current?.querySelector('button')?.focus()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open, sim.panel, sim.normalFlight?.transition])
+
   return (
-    <div className="flightStats">
-      <div title="Ground speed">
-        <span>Ground speed</span>
-        <abbr title="Ground speed">GS</abbr>
-        <strong>
-          {groundSpeed} <small>KT</small>
-        </strong>
-      </div>
-      <div title="Vertical speed">
-        <span>Vertical speed</span>
-        <abbr title="Vertical speed">VS</abbr>
-        <strong>
-          {verticalSpeed > 0 ? '+' : ''}
-          {verticalSpeed} <small>FPM</small>
-        </strong>
-      </div>
-      <div title="Radio altitude">
-        <span>Radio alt</span>
-        <abbr title="Radio altitude">RA</abbr>
-        <strong className={f.agl < 360 && !f.crashed ? 'orange' : ''}>
-          {f.crashed ? '—' : radioAltitude} <small>FT</small>
-        </strong>
-      </div>
+    <div ref={control} className="flap-control">
+      <button
+        title="Flaps · F extends, V retracts"
+        aria-expanded={open}
+        aria-controls={open ? 'flap-slider' : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <span>FLAPS</span>
+        <strong>{round(sim.running ? f.flaps : f.flapTarget)}°</strong>
+      </button>
+      {open && (
+        <div className="flap-slider glass" id="flap-slider">
+          <div className="flap-angles" aria-hidden="true">
+            {stops.map((angle, index) => (
+              <b key={angle} data-selected={index === selected}>
+                {angle}°
+              </b>
+            ))}
+            <div className="flap-fill" style={{ width: (selected / (stops.length - 1)) * 100 + '%' }} />
+          </div>
+          <input
+            type="range"
+            aria-label="Flaps"
+            aria-valuetext={f.flapTarget + '°'}
+            min={0}
+            max={stops.length - 1}
+            step={1}
+            value={selected}
+            onChange={(e) => {
+              f.flapTarget = stops[e.currentTarget.valueAsNumber]
+              sim.dirty()
+            }}
+            onPointerUp={(e) => e.currentTarget.blur()}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -272,7 +325,7 @@ function Systems({ touch }: { touch: boolean }) {
           ? 'EXT'
           : 'RET'
   return (
-    <div className="systems glass" role="group" aria-label="Aircraft systems and flight data">
+    <div className="systems glass" role="group" aria-label="Aircraft systems">
       {touch ? (
         <WheelBrake />
       ) : (
@@ -294,17 +347,7 @@ function Systems({ touch }: { touch: boolean }) {
           />
         </label>
       )}
-      <button
-        title="Flaps · F extends, V retracts"
-        onClick={() => {
-          if (f.flapTarget === f.spec.maxFlaps) f.flapTarget = 0
-          else f.lever(1)
-          sim.dirty()
-        }}
-      >
-        <span>FLAPS</span>
-        <strong>{round(sim.running ? f.flaps : f.flapTarget)}°</strong>
-      </button>
+      <FlapControl key={sim.resetId} />
       <button
         disabled={f.spec.fixedGear}
         title={f.spec.fixedGear ? 'Fixed landing gear' : 'Landing gear · G'}
@@ -315,7 +358,6 @@ function Systems({ touch }: { touch: boolean }) {
           {f.spec.fixedGear && gear === 'DOWN' ? 'FIXED' : gear}
         </strong>
       </button>
-      <FlightStats />
     </div>
   )
 }
@@ -424,7 +466,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </p>
             <h3>Bottom bar</h3>
             <p>
-              Hold Brake to slow down. Tap Flaps to extend in steps. Tap again at full extension to retract.{' '}
+              Hold Brake to slow down. Tap Flaps and slide to the angle you want. Tap Flaps again to close.{' '}
               {allAircraft || !f.spec.fixedGear
                 ? 'Tap Gear in flight on either jet.'
                 : 'The Cessna has fixed gear.'}
@@ -672,18 +714,37 @@ function MapTransfer({ flight }: { flight: NormalFlight }) {
     </div>
   )
 }
-function flightStatus(f: typeof sim.f) {
-  if (f.gear < 0.9 && f.agl < 75 && f.v.y < -1 && !waterAt(f.p.x, f.p.z)) return 'Gear up'
-  if (f.reportTime > f.elapsed) return f.report
-  if (f.frame.ditchTime >= 0 && f.agl < 2 && waterAt(f.p.x, f.p.z)) return 'Afloat'
-  const damage = f.frame.surfaceWarning
-  if (damage) return damage
-  if (f.fbw?.protection) return f.fbw.protection
-  if (f.brake) return 'Parking brake'
-  if (f.reverse) return 'Reverse thrust'
-  if (f.spoiler) return 'Speed brakes'
-  if (f.grounded && f.ias >= f.spec.rotate - 1) return 'Rotate'
-  return f.integrity < 0.9 ? 'Airframe damage' : ''
+function useFlightStatus(f: typeof sim.f) {
+  const flight = sim.normalFlight
+  const landing =
+    flight && !flight.result && !flight.next && `Land · ${flight.route.destination.id} ${flight.route.runway}`
+  const warning = f.crashed ? 'Airframe failure' : f.stall ? 'Stall' : f.overstressed ? 'Wing overload' : ''
+  const messages = [
+    warning,
+    f.gear < 0.9 && f.agl < 75 && f.v.y < -1 && !waterAt(f.p.x, f.p.z) && 'Gear up',
+    f.reportTime > f.elapsed && f.report,
+    f.frame.ditchTime >= 0 && f.agl < 2 && waterAt(f.p.x, f.p.z) && 'Afloat',
+    f.frame.surfaceWarning,
+    f.fbw?.protection,
+    f.brake && 'Parking brake engaged',
+    f.reverse && 'Reverse thrust',
+    f.spoiler && 'Speed brakes',
+    f.grounded && f.ias >= f.spec.rotate - 1 && 'Rotate',
+    f.integrity < 0.9 && 'Airframe damage',
+    landing,
+  ]
+  // Keep a dismissal through higher-priority reports, until the condition clears or the flight resets.
+  const [dismissed, setDismissed] = useState<{ flight: number; text: string }[]>([])
+  const active = dismissed.filter((item) => item.flight === sim.resetId && messages.includes(item.text))
+  if (active.length !== dismissed.length) setDismissed(active)
+  const text = messages.find(Boolean)
+  if (!text || active.some((item) => item.text === text)) return null
+  return {
+    text,
+    urgent: text === warning,
+    landing: text === landing,
+    dismiss: () => setDismissed([...active, { flight: sim.resetId, text }]),
+  }
 }
 export function HUD() {
   useFlightWakeLock(sim.flying)
@@ -707,8 +768,7 @@ export function HUD() {
     f.ias < 45 &&
     !f.crashed &&
     field.weight(field.along(f.p.x, f.p.z), field.across(f.p.x, f.p.z)) > 0.9
-  const warning = f.crashed ? 'Airframe failure' : f.stall ? 'Stall' : f.overstressed ? 'Wing overload' : ''
-  const status = warning || flightStatus(f)
+  const status = useFlightStatus(f)
   const open = (p: Panel) => () => sim.open(p)
   return (
     <div
@@ -727,9 +787,9 @@ export function HUD() {
           className={cockpit ? 'instruments cockpit' : 'instruments'}
           inert={!!sim.panel || !!sim.normalFlight?.transition}
         >
-          <div className="flightTools" role="group" aria-label="Flight tools">
+          <div className="flightTools glass" role="group" aria-label="Flight tools">
             <button
-              className="pauseButton glass"
+              className="pauseButton"
               aria-label="Pause menu"
               aria-haspopup="dialog"
               title={sim.running ? 'Pause menu · P' : 'Pause menu · Start flight'}
@@ -739,22 +799,17 @@ export function HUD() {
               {!sim.running && <span>Paused</span>}
             </button>
             <button
-              className="glass"
               aria-label="Cycle camera"
               title={`${sim.view} view · Cycle camera (C) · Cockpit (I)`}
               onClick={() => sim.action('KeyC')}
             >
               <Camera />
             </button>
-            <button
-              className="glass"
-              title={sim.muted ? 'Enable sound' : 'Mute sound'}
-              onClick={() => sim.toggleSound()}
-            >
+            <button title={sim.muted ? 'Enable sound' : 'Mute sound'} onClick={() => sim.toggleSound()}>
               {sim.muted ? <VolumeX /> : <Volume2 />}
             </button>
             {cockpit && (
-              <button className="glass" title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
+              <button title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
                 <Scan />
               </button>
             )}
@@ -766,26 +821,29 @@ export function HUD() {
               <Tape alt />
             </>
           )}
-          {(!cockpit || touch) && <Systems touch={touch} />}
+          <div className="flight-bottom">
+            {status && (
+              <div className="status">
+                <span className="status-avatar">
+                  <Plane aria-hidden="true" fill="currentColor" />
+                </span>
+                <div role={status.urgent ? 'alert' : 'status'} aria-atomic="true">
+                  <strong>{f.spec.name}</strong>
+                  <span className={status.landing ? 'landing' : undefined}>{status.text}</span>
+                </div>
+                <button aria-label="Dismiss notification" onClick={status.dismiss}>
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {(!cockpit || touch) && <Systems touch={touch} />}
+          </div>
           <button title="Navigation map · M" className="minimap" onClick={open('map')}>
             {atAirport ? <TaxiMap field={field} flight={f} /> : <MapImage />}
             <span>
               <Expand size={15} />
             </span>
           </button>
-          {status ? (
-            <div className="status glass">
-              {warning && <TriangleAlert size={17} />} {status}
-            </div>
-          ) : (
-            sim.normalFlight &&
-            !sim.normalFlight.result &&
-            !sim.normalFlight.next && (
-              <div className="status glass green">
-                Land · {sim.normalFlight.route.destination.id} {sim.normalFlight.route.runway}
-              </div>
-            )
-          )}
           {touch && sim.flying && <TouchControls tilt={tilt.enabled} />}
         </div>
       ) : (

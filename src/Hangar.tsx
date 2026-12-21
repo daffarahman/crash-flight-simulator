@@ -12,13 +12,17 @@ import {
 import { models } from './aircraft'
 import { aircraftPacks, download, mb, type Pack } from './downloads'
 import { InstallButton, MenuStatus } from './Offline'
-import { AccountButton, accountsEnabled } from './Account'
+import { AccountButton, accountsEnabled, localPilot } from './Account'
 import { sim } from './sim'
 import { fields, S, type Field } from './world'
 import './hangar.css'
 
 function lockedOption(name: string) {
-  const hint = accountsEnabled ? 'Sign in to unlock' : 'Guest mode includes the Cessna 172 at Samedan'
+  const hint = localPilot
+    ? 'Switch to local pilot to unlock'
+    : accountsEnabled
+      ? 'Sign in to unlock'
+      : 'Guest mode includes the Cessna 172 at Samedan'
   return {
     className: 'locked',
     'aria-label': name + ' · ' + hint,

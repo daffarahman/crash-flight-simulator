@@ -97,25 +97,20 @@ button > svg:not([width='14']):not([width='16']) {
   container-type: size;
 }
 .shade {
-  --fade: clamp(78px, 20vw, 300px);
-  background:
-    linear-gradient(transparent 77%, #07132270),
-    linear-gradient(90deg, #07172480, transparent var(--fade), transparent calc(100% - var(--fade)), #07172480);
+  background: linear-gradient(transparent 77%, #07132270);
 }
 .glass {
   background: var(--ink);
-  border-radius: var(--pill);
-  backdrop-filter: blur(14px);
+  border-radius: 5px;
 }
 button.glass:hover {
   background: #1b2c40ee;
 }
 .flightTools,
 .compass,
-.systems,
+.flight-bottom,
 .minimap,
-.show,
-.status {
+.show {
   position: absolute;
 }
 .flightTools,
@@ -126,7 +121,6 @@ button.glass:hover {
 .flightTools {
   left: var(--edge);
   display: flex;
-  gap: 10px;
 }
 .pauseButton {
   padding: 0 10px;
@@ -140,17 +134,8 @@ button.glass:hover {
   min-width: var(--button-size);
   height: var(--button-size);
 }
-.flightTools button,
-.systems {
-  box-shadow: inset 0 0 0 1px #ffffff14, 0 3px 12px #0716261c;
-}
-@media (hover: hover) {
-  .flightTools button:hover {
-    transform: translateY(-2px);
-  }
-  .flightTools button:active {
-    transform: scale(0.95);
-  }
+.flightTools button {
+  border-radius: inherit;
 }
 .show {
   top: calc(var(--edge) + var(--safe-top));
@@ -177,9 +162,9 @@ button.glass:hover {
 .az {
   position: absolute;
   top: 23px;
-  border-left: 1.5px solid #fff;
+  width: 1px;
+  background: white;
   height: 7px;
-  box-shadow: 0 1px 3px #0f1d30aa;
 }
 .az.major {
   height: 12px;
@@ -187,42 +172,36 @@ button.glass:hover {
 .az span {
   position: absolute;
   bottom: 18px;
-  transform: translateX(-51%);
-  text-shadow:
-    0 1px 4px #081120a6,
-    0 1px 1px #08112077;
+  transform: translateX(-50%);
 }
 .direction {
   font: 700 14px Inter;
 }
 .hdg {
   position: absolute;
-  top: 44px;
+  top: 46px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 11px 5px 13px;
-  background: #131f2be8;
-  border-radius: var(--pill);
-  font-size: 17px;
-  letter-spacing: 0.4px;
+  font-size: 19px;
 }
-.hdg:before {
+.strip::after {
   content: '';
   position: absolute;
-  border: 6px solid transparent;
-  border-bottom: 8px solid var(--accent);
-  left: calc(50% - 6px);
-  bottom: 100%;
-  margin-bottom: 2px;
+  top: 23px;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 18px;
+  background: var(--accent);
 }
 .tape {
-  --readout-height: 48px;
+  --readout-height: 38px;
+  --label-space: 44px;
   position: absolute;
   top: 49%;
   height: min(40vh, 380px);
-  width: 116px;
+  width: calc(5ch + var(--label-space));
   transform: translateY(-50%);
-  font-size: 13px;
+  font-size: 24px;
 }
 .ias {
   left: var(--edge);
@@ -231,9 +210,10 @@ button.glass:hover {
   right: var(--edge);
 }
 .ticks {
-  /* Fade the scale out just before it passes behind the current value. */
+  /* Leave the center and lower readouts clear of scrolling ticks. */
+  --scale-end: calc(100% - var(--readout-height) / 2 - 4px);
   mask:
-    linear-gradient(transparent, #000 19%, #000 81%, transparent),
+    linear-gradient(transparent, #000 19%, #000 calc(var(--scale-end) - 16%), transparent var(--scale-end)),
     linear-gradient(transparent, #000 12px calc(100% - 12px), transparent) center / 100%
       calc(var(--readout-height) + 28px) no-repeat;
   mask-composite: subtract;
@@ -267,79 +247,55 @@ button.glass:hover {
   left: 27px;
 }
 .readout {
-  --pointer: 12px;
   position: absolute;
   top: 50%;
-  background: #101c29;
-  border-radius: var(--pill);
-  font: 600 27px var(--mono);
-  min-width: var(--readout-height);
+  background: var(--ink);
+  border-radius: 3px;
+  min-width: calc(3ch + var(--label-space));
   height: var(--readout-height);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 6px;
   transform: translateY(-50%);
-  padding: 0 14px;
-  letter-spacing: -1px;
+  padding: 0 8px;
+}
+.readout small {
+  font: 670 10px Inter;
+  letter-spacing: 0.4px;
+  color: #c5d4e2;
+}
+.tape-speed {
+  top: 100%;
+  background: color-mix(in srgb, var(--ink) 65%, transparent);
 }
 .ias .readout {
-  right: var(--pointer);
+  right: 0;
 }
 .alt .readout {
-  left: var(--pointer);
+  left: 0;
+  min-width: 100%;
+  flex-direction: row-reverse;
 }
-.readout:after {
-  content: '';
-  position: absolute;
-  width: 9px;
-  height: 0.65em;
-  background: var(--accent);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-  right: calc(-1 * var(--pointer));
-}
-.alt .readout:after {
-  right: auto;
-  left: calc(-1 * var(--pointer));
-  transform: rotate(180deg);
-}
-.tapeLabel,
-.units {
-  position: absolute;
-  top: 50%;
-  margin-top: -55px;
-  color: white;
-  font: 700 11px Inter;
-  letter-spacing: 1px;
-  writing-mode: vertical-lr;
-}
-.tapeLabel {
-  margin-top: 0;
-  transform: translateY(-50%);
-}
-.ias :is(.tapeLabel, .units) {
-  right: calc(100% + 4px);
-  transform: translateY(-50%) rotate(180deg);
-}
-.alt :is(.tapeLabel, .units) {
-  left: calc(100% + 4px);
-}
-.units {
-  display: none;
+.flight-bottom {
+  bottom: var(--edge);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 .systems {
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: var(--edge);
+  position: relative;
   display: grid;
-  grid-template-columns: 76px 76px 88px auto;
+  grid-template-columns: 76px 76px 88px;
   align-items: center;
   padding: 5px 14px;
   background: rgba(15, 25, 37, 0.88);
   white-space: nowrap;
 }
 .thr,
-.systems button,
-.flightStats > div {
+.systems button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -349,7 +305,7 @@ button.glass:hover {
 .systems button,
 .thr {
   height: 54px;
-  border-radius: var(--pill);
+  border-radius: 3px;
 }
 .thr {
   position: relative;
@@ -369,8 +325,7 @@ button.glass:hover {
 .thr:focus-within {
   outline: 2px solid var(--accent);
 }
-.systems span,
-.systems abbr {
+.systems span {
   font: 670 10px/12px Inter;
   text-transform: uppercase;
   letter-spacing: 0.85px;
@@ -383,21 +338,81 @@ button.glass:hover {
   gap: 5px;
   color: white;
 }
-.flightStats {
+.flap-control button {
+  width: 100%;
+}
+.flap-control [aria-expanded='true'] {
+  background: #ffffff1c;
+}
+.flap-control [aria-expanded='true'] span,
+.flap-angles [data-selected='true'] {
+  color: var(--accent);
+}
+.flap-slider {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max(100%, 216px);
+  height: 56px;
+  background: #0f1925f2;
+  pointer-events: auto;
+}
+.flap-angles {
+  position: absolute;
+  inset: 7px 22px auto;
+  display: flex;
+  justify-content: space-between;
+  color: #cedbe7;
+  height: 32px;
+  border-bottom: 4px solid #637281;
+}
+.flap-angles b {
+  position: relative;
+  width: 0;
   display: grid;
-  grid-template-columns: 108px 116px 94px;
+  justify-content: center;
+  font: 600 13px/16px var(--mono);
 }
-.flightStats abbr {
-  display: none;
-  text-decoration: none;
+.flap-fill {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  height: 4px;
+  background: var(--accent);
 }
-.flightStats strong {
-  align-items: baseline;
+.flap-angles b::after,
+.flap-fill::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  transform: translate(50%, -50%);
+  width: 6px;
+  aspect-ratio: 1;
+  background: #cedbe7;
+  border-radius: 50%;
 }
-.flightStats small {
-  font: 650 10px/1 Inter;
-  letter-spacing: 0.4px;
-  color: #bfcedc;
+.flap-fill::after {
+  top: 50%;
+  width: 18px;
+  background: white;
+}
+.flap-slider input {
+  position: absolute;
+  inset: 0 14px;
+  margin: 0;
+  padding: 0;
+  width: calc(100% - 28px);
+  height: 100%;
+  touch-action: none;
+  opacity: 0;
+}
+.flap-slider:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.systems:has(.flap-slider) {
+  margin-top: 64px;
 }
 .minimap {
   right: var(--edge);
@@ -438,15 +453,97 @@ kbd {
   padding: 0 6px;
 }
 .status {
-  top: calc(var(--edge) + 90px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 9px 15px;
-  color: #ffae72;
-  font-weight: 620;
-  display: flex;
-  gap: 7px;
-  white-space: nowrap;
+  display: grid;
+  grid-template-columns: auto 1fr 44px;
+  align-items: center;
+  gap: 12px;
+  width: min(360px, 100% - 2 * var(--edge));
+  padding: 12px 6px 12px 14px;
+  background: white;
+  color: #34363c;
+  border-radius: 18px;
+  box-shadow: 0 4px 18px #07132126;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.2px;
+}
+.status-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  aspect-ratio: 1;
+  background: #ee317e;
+  color: white;
+  border-radius: 50%;
+}
+.status-avatar svg {
+  stroke-width: 1.2;
+}
+.status strong {
+  display: block;
+  margin-bottom: 1px;
+  font-weight: 680;
+  color: #14151a;
+}
+.status [role='alert'] span {
+  color: #bb2137;
+  font-weight: 600;
+}
+.status .landing {
+  color: #067348;
+}
+.status button {
+  width: 44px;
+  height: 44px;
+  color: #50525a;
+}
+.status button:hover {
+  background: #f1f2f4;
+}
+/* The slider shares the notification space between the touch controls. */
+@media (pointer: coarse), (max-height: 610px) and (max-width: 1249px) {
+  .status:has(+ .systems .flap-slider) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .status {
+    animation: notify-in 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+@keyframes notify-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (pointer: fine) {
+  @container (min-width: 1250px) {
+    .status {
+      position: absolute;
+      bottom: 0;
+      right: var(--edge);
+    }
+  }
+}
+@container (max-width: 680px) or (max-height: 500px) {
+  .flight-bottom {
+    gap: 8px;
+  }
+  .status {
+    padding: 6px 4px 6px 10px;
+    gap: 9px;
+    border-radius: 15px;
+    font-size: 13px;
+    line-height: 16px;
+  }
+  .status-avatar {
+    width: 38px;
+  }
+  .status-avatar svg {
+    width: 21px;
+    height: 21px;
+  }
 }
 .overlay,
 .loading {
@@ -678,12 +775,6 @@ input {
   .hud {
     --button-size: 44px;
   }
-  .tapeLabel {
-    display: none;
-  }
-  .flightTools {
-    gap: 8px;
-  }
   .compass {
     width: 32vw;
     font-size: 11px;
@@ -692,7 +783,7 @@ input {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
   }
   .systems {
-    grid-template-columns: 56px 60px 72px auto;
+    grid-template-columns: 56px 60px 72px;
     padding: 4px 10px;
   }
   .systems button,
@@ -703,29 +794,25 @@ input {
     font-size: 14px;
     gap: 3px;
   }
-  .flightStats {
-    grid-template-columns: 62px 94px 68px;
-  }
-  .flightStats span {
-    display: none;
-  }
-  .flightStats abbr {
-    display: block;
-  }
   .minimap span {
     width: 25px;
     height: 25px;
   }
   .tape {
     --readout-height: 34px;
-    width: 84px;
+    --label-space: 36px;
+    font-size: 19px;
   }
   .tick span {
     font-size: 12px;
   }
   .readout {
-    font-size: 19px;
-    padding: 0 10px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .readout small {
+    font-size: 9px;
+    letter-spacing: 0;
   }
   .bindings {
     grid-template-columns: 1fr;
@@ -736,11 +823,8 @@ input {
     --edge: 12px;
   }
   .hdg {
-    top: 38px;
-    font-size: 14px;
-  }
-  .status {
-    font-size: 12px;
+    top: 42px;
+    font-size: 16px;
   }
   .tape {
     height: 30vh;
@@ -758,17 +842,13 @@ input {
   .minimap span {
     display: none;
   }
-  .status {
-    top: 72px;
-    padding: 6px 10px;
-  }
   .compass {
     top: 8px;
     width: 32vw;
   }
   .hdg {
-    top: 36px;
-    font-size: 13px;
+    top: 42px;
+    font-size: 15px;
   }
 }
 @media (max-width: 620px) and (min-height: 501px) {
@@ -776,26 +856,17 @@ input {
     top: calc(var(--edge) + var(--map-size) + 6px);
     width: min(72vw, 320px);
   }
-  .status {
-    top: calc(var(--edge) + var(--map-size) + 82px);
-  }
 }
 @media (max-width: 470px), (pointer: coarse) and (orientation: landscape) and (max-width: 980px) {
   .systems {
-    width: min(400px, 100% - 2 * var(--edge));
-    grid-template-columns: repeat(3, minmax(44px, 1fr)) 3.6fr;
+    grid-template-columns: repeat(3, 60px);
     padding: 2px 8px;
   }
-  .flightStats {
-    grid-template-columns: 1fr 1.4fr 1.2fr;
-  }
   .systems button,
-  .thr,
-  .flightStats > div {
+  .thr {
     gap: 3px;
   }
-  .systems span,
-  .systems abbr {
+  .systems span {
     font-size: 9px;
     letter-spacing: 0.5px;
   }
@@ -804,17 +875,12 @@ input {
     line-height: 16px;
     gap: 2px;
   }
-  .flightStats small {
-    font-size: 8px;
-    letter-spacing: 0;
-  }
 }
 @media (max-width: 620px) and (max-height: 500px) {
   .pauseButton span {
     display: none;
   }
-  .compass,
-  .status {
+  .compass {
     left: 56%;
   }
 }
@@ -848,15 +914,28 @@ input {
     --stick: clamp(108px, 35cqmin, 164px);
     --rail: clamp(52px, 14cqmin, 60px);
     --lever: clamp(132px, 25cqh, 196px);
-    --controls-bottom: calc(var(--edge) + 76px);
+    /* Leave a fixed notification slot so an alert never moves a control under a thumb. */
+    --controls-bottom: calc(var(--edge) + 140px);
   }
   .tape {
     --tick-step: max(5.5%, 10px);
-    /* Fit the scales between the map and the top of the throttle. */
-    --lower-edge: calc(100% - var(--controls-bottom) - var(--lever));
-    --scale-height: min(32cqh, var(--lower-edge) - var(--map-size) - var(--edge));
+    /* Reserve half the lower readout and a gap above the taller touch control. */
+    --scale-top: calc(var(--map-size) + var(--edge));
+    --lower-edge: calc(
+      100% - var(--controls-bottom) - max(var(--stick), var(--lever)) - var(--readout-height) / 2 - 4px
+    );
+    --scale-height: clamp(2 * var(--readout-height) + 8px, var(--lower-edge) - var(--scale-top), 32cqh);
     top: min(49%, var(--lower-edge) - var(--scale-height) / 2);
     height: var(--scale-height);
+  }
+  @media (max-width: 620px) and (min-height: 501px) {
+    .instruments {
+      --controls-bottom: calc(var(--edge) + 128px);
+    }
+    .tape {
+      /* On portrait phones the compass sits below the map. */
+      --scale-top: calc(var(--map-size) + var(--edge) + 72px);
+    }
   }
   .touch {
     position: absolute;
@@ -948,7 +1027,8 @@ input {
       --lever: clamp(126px, 40cqh, 200px);
       --controls-bottom: var(--edge);
     }
-    .systems {
+    .systems,
+    .status {
       max-width: calc(100% - 2 * (var(--edge) + var(--side-space)));
     }
   }
@@ -960,7 +1040,7 @@ input {
   @container (max-width: 539px) and (max-height: 500px) {
     .instruments > * {
       --lever: clamp(108px, 30cqh, 140px);
-      --controls-bottom: calc(var(--edge) + 60px);
+      --controls-bottom: calc(var(--edge) + 128px);
       --map-size: 68px;
     }
     .strip {
@@ -973,43 +1053,35 @@ input {
     .hdg {
       top: 23px;
     }
+  }
+  @container (450px <= width < 540px) and (max-height: 400px) {
+    .instruments > * {
+      --controls-bottom: calc(var(--edge) + 60px);
+    }
+    .tape {
+      --readout-height: 24px;
+    }
     .status {
-      left: 50%;
-      top: 64px;
+      /* Use the space between the stick and the narrower throttle. */
+      width: auto;
+      align-self: stretch;
+      margin-left: calc(var(--edge) + var(--stick) + 6px);
+      margin-right: calc(var(--edge) + (var(--stick) + var(--rail)) / 2 + 6px);
+      gap: 6px;
     }
   }
   @container (min-width: 780px) and (max-width: 980px) {
     .systems {
-      width: auto;
-      grid-template-columns: 60px 62px 72px auto;
-    }
-    .flightStats {
-      grid-template-columns: 68px 94px 72px;
+      grid-template-columns: 60px 62px 72px;
     }
   }
 }
 @media (max-width: 380px), (pointer: coarse) and (max-width: 660px) and (orientation: landscape) {
-  .flightStats small {
-    position: absolute;
-    clip-path: inset(50%);
-  }
   .tape {
-    width: 75px;
-  }
-  .readout {
     font-size: 16px;
   }
 }
 
 .cockpit .minimap {
   width: clamp(60px, 10vw, 115px);
-}
-.cockpit .status {
-  top: calc(var(--edge) + 6px);
-}
-@container (max-width: 730px) {
-  .cockpit .status {
-    top: calc(var(--edge) + 65px);
-    left: 50%;
-  }
 }

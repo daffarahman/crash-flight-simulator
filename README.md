@@ -8,6 +8,8 @@ Fly an Airbus A320-200, Boeing 707 or Cessna 172 over the French or Swiss Alps. 
 
 From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The simulator needs a browser with WebGL 2 and works best with hardware acceleration. For offline use, run `npm run build` and `npm run preview`, then open the preview URL. The development server does not install a service worker.
 
+On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open the **Account** icon and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
+
 Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free Flight** start or fly the **Engadin valley** scenario. Sign in to use the jets, French airports, other scenarios and routes between airports.
 
 Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Airports start gray with none selected. The bottom row selects the aircraft for all three modes. A lock marks options that require sign-in.
@@ -57,7 +59,7 @@ The service worker caches the menu, renderer, fonts, icons and previews. Map and
 
 ### Player account
 
-Without a backend, the game runs in guest mode. To enable sign-in, set `VITE_GAME_API_ORIGIN=http://localhost:8080` in `.env.local` and restart Vite. Use `http://localhost:5173` for the game. The separate `madebydap-game-api` project documents Google credentials, Turso migrations and the allowed game origins. Keep all secrets in the backend.
+The local pilot is available only on the Vite development server at `localhost`, `127.0.0.1` or `[::1]`. Builds, including `npm run preview`, use guest mode without a backend. To test real sign-in, set `VITE_GAME_API_ORIGIN=http://localhost:8080` in `.env.local` and restart Vite. This disables the local pilot even if the API is unreachable. Use `http://localhost:5173` for the game. The separate `madebydap-game-api` project documents Google credentials, Turso migrations and the allowed game origins. Keep all secrets in the backend.
 
 Choose a locked tile or the account icon, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
 
@@ -189,7 +191,7 @@ Press **R** to restart the same flight with the same aircraft. The Cessna has fi
 
 **Try a takeoff** in any aircraft from **Free Flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in either jet, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In either jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
-**Try a landing in the 707** with **Chambéry → Final Approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The radio altitude (RA) readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
+**Try a landing in the 707** with **Chambéry → Final Approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The right-hand readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
 Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Cessna’s fixed gear can catch on the water and collapse. In the 707, reset with R and try lowering the gear or banking before contact to see how the loads change.
 
@@ -203,7 +205,7 @@ On a phone or tablet, you can fly in portrait or landscape. Open **Settings** fr
 
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
-- **Bottom bar** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to extend in steps and tap once more at full extension to retract. Tap **Gear** to raise or lower the wheels on either jet in flight.
+- **Bottom bar** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the bottom bar shows the moving flaps. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
 
 ### Accelerometer
 
@@ -235,7 +237,9 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. T
 | M / K | Navigation map / controls |
 | P / R | Pause or resume / reset the current start |
 
-The compass shows aircraft heading, including in orbit view. The side scales show indicated airspeed (IAS) and altitude above sea level (ALT). The bottom bar shows ground speed (GS), vertical speed (VS) and radio altitude (RA) above the surface. On desktop it also includes the throttle percentage. Select the north-up map in the upper right to expand it. Opening a dialog suspends simulation.
+The compass shows aircraft heading, including in orbit view. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom bar has flaps, landing gear and either the desktop throttle or the touch brake. Select the north-up map in the upper right to expand it. Opening a dialog suspends simulation.
+
+Flight notifications show the aircraft name and the current message. Tap or click the **×** on a notification to dismiss it. Closing a parking brake notification leaves the brake engaged. The message can return when you engage the brake again or reset the flight.
 
 ## Wing flex and damage
 

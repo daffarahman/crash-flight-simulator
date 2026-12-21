@@ -1,5 +1,9 @@
 import { Vector3 as V } from 'three'
 
+function flapSettings(takeoffFlaps: number, flapDetents: number[]) {
+  return { takeoffFlaps, flapDetents, maxFlaps: flapDetents[flapDetents.length - 1] }
+}
+
 // Simulation estimates. All dimensions are in the baked meshes' local frame
 // (metres, Y up, -Z forward). Wheel positions mark uncompressed contact.
 export const aircraft = {
@@ -19,8 +23,7 @@ export const aircraft = {
     radii: [0.405, 0.565, 0.565],
     clearance: 3.56,
     rotate: 140,
-    takeoffFlaps: 20,
-    maxFlaps: 40,
+    ...flapSettings(20, [0, 10, 20, 30, 40]),
     fixedGear: false,
     scale: 1,
     controlPressure: 3600,
@@ -41,8 +44,7 @@ export const aircraft = {
     radii: [0.32, 0.472, 0.472],
     clearance: 3.64,
     rotate: 140,
-    takeoffFlaps: 15,
-    maxFlaps: 35,
+    ...flapSettings(15, [0, 10, 15, 20, 35]),
     fixedGear: false,
     scale: 0.81,
     controlPressure: 3200,
@@ -63,8 +65,7 @@ export const aircraft = {
     radii: [0.181, 0.187, 0.187],
     clearance: 1.18,
     rotate: 55,
-    takeoffFlaps: 10,
-    maxFlaps: 30,
+    ...flapSettings(10, [0, 10, 20, 30]),
     fixedGear: true,
     scale: 0.24,
     controlPressure: 650,

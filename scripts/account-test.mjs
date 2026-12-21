@@ -15,6 +15,7 @@ try {
     channel: process.env.CHROME_CHANNEL || 'chrome',
     args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   })
+  await testLocalPilot(browser)
   const game = server.resolvedUrls.local[0]
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   page.setDefaultTimeout(45000)
@@ -327,4 +328,54 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+}
+
+async function testLocalPilot(browser) {
+  const local = await createServer({
+    define: { 'import.meta.env.VITE_GAME_API_ORIGIN': '""' },
+    server: { host: 'localhost', port: 4369 },
+  })
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const errors = []
+  page.setDefaultTimeout(45000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('request', (req) => {
+    const url = new URL(req.url())
+    if (url.pathname.startsWith('/v1/') || url.hostname === 'accounts.google.com') errors.push(req.url())
+  })
+  const account = page.getByTitle('Account', { exact: true })
+  const click = (name) => page.getByRole('button', { name, exact: true }).click()
+  try {
+    await local.listen()
+    await page.goto(local.resolvedUrls.local[0])
+    await account.waitFor()
+    assert.equal(await page.locator('.fleet button:not(.locked)').count(), 3)
+    await click('Free Flight')
+    await page.locator('.airports').waitFor()
+    assert.equal(await page.locator('.airports button:not(.locked)').count(), 3)
+    await page.locator('.fleet button:has-text("Boeing")').click()
+    await account.click()
+    await click('Switch to guest')
+    await page.locator('.menu-mode .fleet .locked').first().waitFor()
+    await page.reload()
+    await page.locator('.fleet [aria-pressed=true]:has-text("Cessna")').waitFor()
+    assert.equal(await page.locator('.fleet .locked').count(), 2)
+    await click('Normal Flight')
+    await page.locator('.airports').waitFor()
+    assert.equal(await page.locator('.airports .locked').count(), 2)
+    await page.locator('.airports button:has-text("Courchevel")').click()
+    await click('Switch to local pilot')
+    await page.locator('.menu-mode .fleet [aria-pressed=true]:has-text("Boeing")').waitFor()
+    await click('Scenarios')
+    await page.locator('.menu-choices button:has-text("Alpine flight")').click()
+    await page.locator('.menu-action:has-text("Start flight")').click()
+    await page.getByLabel('Moving map of the French Alps').waitFor()
+    await click('Pause menu')
+    await page.locator('.pausedAircraft:has-text("Boeing")').waitFor()
+    assert.deepEqual(errors, [])
+    console.log('Local pilot, guest switching, reload and French jet flight without an API passed')
+  } finally {
+    await page.close()
+    await local.close()
+  }
 }

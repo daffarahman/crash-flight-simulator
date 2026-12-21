@@ -110,6 +110,9 @@ try {
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, [])
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
+  // A built game on loopback must still start as a guest without a backend.
+  assert.equal(await page.locator('.fleet .locked').count(), 2)
+  assert.equal(await page.getByTitle('Account', { exact: true }).count(), 0)
   await shot('light-preview')
   const savedFiles = () =>
     page.evaluate(async () =>
