@@ -6,6 +6,7 @@ import { testAirbus } from './airbus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
+import { TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
 import { sim } from '../src/sim.ts'
@@ -380,6 +381,47 @@ Object.assign(f.touch, { roll: 0, pitch: 0, yaw: 0 })
 run(0.3)
 assert.deepEqual([f.rollInput, f.pitchInput, f.yawInput], [0, 0, 0])
 console.log('Proportional flight controls, nose-wheel steering and held wheel brakes passed')
+// The same right bank and pull-up in each screen orientation, from a tilted grip.
+for (const [angle, x, y, bankX, bankY] of [
+  [0, 0, 4, -3, 7],
+  [90, 4, 0, 7, 3],
+  [180, 0, -4, 3, -7],
+  [270, -4, 0, -7, -3],
+  [-90, -4, 0, -7, -3],
+]) {
+  for (const sign of [1, -1]) {
+    const stick = new TiltStick()
+    const sample = (x: number, y: number, z: number, time: number) =>
+      stick.sample({ x: x * sign, y: y * sign, z: z * sign }, angle, time)
+    assert(sample(x, y, 9, 0))
+    assert(!stick.roll && !stick.pitch)
+    sample(bankX, bankY, 6, 20)
+    assert(stick.roll > 0 && stick.pitch > 0 && Math.hypot(stick.roll, stick.pitch) < 0.5)
+    sample(bankX, bankY, 6, 400)
+    assert(stick.roll > 0.5 && stick.pitch > 0.5 && Math.hypot(stick.roll, stick.pitch) <= 1.00001)
+    sample(-bankX, -bankY, 6, 850)
+    assert(stick.roll < -0.5 && stick.pitch < -0.5)
+    sample(x, y, 9, 1500)
+    assert(!stick.roll && !stick.pitch, 'recenter on a gap in motion data')
+  }
+}
+{
+  const stick = new TiltStick()
+  stick.sample({ x: 0, y: 0, z: 9.8 }, 0, 0)
+  stick.sample({ x: 0.2, y: -0.2, z: 9.8 }, 0, 300)
+  assert(!stick.roll && !stick.pitch, 'ignore noise around neutral')
+  for (const x of [null, NaN, Infinity, 0, 20])
+    assert(!stick.sample({ x, y: 0, z: 0 }, 0, 320))
+  assert(!stick.sample(null, 0, 320) && stick.last === 300)
+  stick.sample({ x: -6, y: 0, z: 8 }, 0, 600)
+  assert(stick.roll === 1 && !stick.pitch)
+  stick.sample({ x: 2, y: 5, z: 8 }, 90, 620)
+  stick.sample({ x: 5, y: 0, z: 8 }, 90, 850)
+  assert(!stick.roll && !stick.pitch, 'recenter after rotating the screen')
+  stick.sample({ x: 0, y: 0, z: 9.8 }, 90, 1200)
+  assert(!stick.roll && stick.pitch === -1)
+}
+console.log('Tilt calibration, screen orientation, polarity, filtering and input limits passed')
 for (const field of [B, J, S]) {
   f.reset(startsAt(field, 'Runway')[field === B ? 1 : 0], '172')
   f.keys.add('KeyW')

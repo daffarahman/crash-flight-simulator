@@ -1,5 +1,7 @@
-import { useLayoutEffect, useReducer, useRef, useSyncExternalStore, type PointerEvent } from 'react'
+import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { Joystick as JoystickIcon, Smartphone } from 'lucide-react'
 import { sim } from './sim'
+import { staleMotion, TiltStick } from './tilt'
 import { clamp } from './world'
 
 const coarse = window.matchMedia('(pointer: coarse)')
@@ -9,6 +11,106 @@ function subscribe(change: () => void) {
 }
 export function useTouchMode() {
   return useSyncExternalStore(subscribe, () => coarse.matches)
+}
+
+type TiltState = 'off' | 'requesting' | 'checking' | 'on' | 'denied' | 'unavailable'
+
+export function useTiltControls(touchMode: boolean) {
+  const [state, setState] = useState<TiltState>('off')
+  const enabled = state === 'on' || state === 'checking' || state === 'requesting'
+  const active = touchMode && state === 'on' && sim.flying && !sim.f.crashed
+  const { touch } = sim.f
+  const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & {
+    requestPermission?: () => Promise<PermissionState>
+  }
+  const unsupported = !window.isSecureContext
+    ? 'Open the game over HTTPS to use the accelerometer.'
+    : !motion
+      ? 'This browser does not support motion controls.'
+      : ''
+
+  async function selectAccelerometer(useMotion: boolean) {
+    if (useMotion === enabled || state === 'requesting') return
+    if (!useMotion) return setState('off')
+    // Request permission directly from the tap. Never prompt on page load.
+    if (motion.requestPermission) {
+      setState('requesting')
+      try {
+        if ((await motion.requestPermission()) !== 'granted') return setState('denied')
+      } catch {
+        return setState('denied')
+      }
+    }
+    setState('checking')
+  }
+
+  useLayoutEffect(() => {
+    // Probe for a real reading on enable, then only listen during flight.
+    if (!active && state !== 'checking') return
+    const stick = new TiltStick()
+    const start = performance.now()
+    function center() {
+      if (active) touch.roll = touch.pitch = 0
+    }
+    function move(event: DeviceMotionEvent) {
+      const angle = screen.orientation?.angle ?? window.orientation ?? 0
+      if (!stick.sample(event.accelerationIncludingGravity, angle, performance.now())) return
+      if (state === 'checking') return setState('on')
+      touch.roll = stick.roll
+      touch.pitch = stick.pitch
+    }
+    window.addEventListener('devicemotion', move)
+    const watchdog = window.setInterval(() => {
+      const age = performance.now() - Math.max(start, stick.last)
+      if (age > staleMotion) center()
+      if (age > 2500) {
+        setState('unavailable')
+        if (sim.flying) sim.f.message('Motion lost · Joystick enabled')
+      }
+    }, 200)
+    return () => {
+      window.removeEventListener('devicemotion', move)
+      window.clearInterval(watchdog)
+      center()
+    }
+  }, [active, state, touch])
+
+  return { state, enabled, unsupported, selectAccelerometer }
+}
+
+export function TiltSetting({ tilt }: { tilt: ReturnType<typeof useTiltControls> }) {
+  const { state, enabled, unsupported, selectAccelerometer } = tilt
+  const message =
+    unsupported ||
+    {
+      off: '',
+      requesting: 'Allow motion access to steer by tilting your device.',
+      checking: 'Checking for motion…',
+      on: 'Hold your device steady when you start or resume a flight to set the center.',
+      denied: 'Motion access was denied. Allow it in your browser settings to use the accelerometer.',
+      unavailable: 'No motion data received. Joystick enabled. Tap Accelerometer to try again.',
+    }[state]
+  return (
+    <>
+      <div className="controlMode" role="group" aria-label="Pitch and roll controls">
+        <button
+          aria-pressed={!enabled}
+          disabled={state === 'requesting'}
+          onClick={() => selectAccelerometer(false)}
+        >
+          <JoystickIcon aria-hidden="true" /> Joystick
+        </button>
+        <button aria-pressed={enabled} disabled={!!unsupported} onClick={() => selectAccelerometer(true)}>
+          <Smartphone aria-hidden="true" /> Accelerometer
+        </button>
+      </div>
+      {message && (
+        <p role="status" className="tiltHint">
+          {message}
+        </p>
+      )}
+    </>
+  )
 }
 
 type Pointer = PointerEvent<HTMLElement>
@@ -198,10 +300,10 @@ export function WheelBrake() {
   )
 }
 
-export function TouchControls() {
+export function TouchControls({ tilt }: { tilt: boolean }) {
   return (
     <div className="touch">
-      <Joystick />
+      {!tilt && <Joystick />}
       <Throttle />
     </div>
   )

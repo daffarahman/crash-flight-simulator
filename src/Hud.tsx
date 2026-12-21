@@ -24,7 +24,7 @@ import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
 import { Downloads, InstallHelp } from './Offline'
 import { useFlightWakeLock } from './pwa'
-import { TouchControls, WheelBrake, useTouchMode } from './TouchControls'
+import { TiltSetting, TouchControls, WheelBrake, useTiltControls, useTouchMode } from './TouchControls'
 import { TaxiMap } from './AirportChart'
 import { sim, type Panel } from './sim'
 import {
@@ -357,7 +357,7 @@ const titles = {
   settings: 'Settings',
   pause: 'Flight paused',
 }
-function Modal({ panel }: { panel: Panel }) {
+function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltControls> }) {
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const previous = document.activeElement
@@ -405,6 +405,13 @@ function Modal({ panel }: { panel: Panel }) {
         {panel === 'install' && <InstallHelp />}
         {panel === 'controls' && touch && (
           <div className="touchGuide">
+            <div className="tiltGuide">
+              <h3>Accelerometer</h3>
+              <p>
+                Choose Accelerometer in Settings to replace the joystick. Tilt left or right to roll.
+                Tip the top edge toward you to raise the nose or away to lower it. Pause and resume to recenter.
+              </p>
+            </div>
             <h3>Left joystick</h3>
             <p>
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
@@ -496,6 +503,7 @@ function Modal({ panel }: { panel: Panel }) {
         )}
         {panel === 'settings' && (
           <>
+            {touch && <TiltSetting tilt={tilt} />}
             <div className="setting">
               Engine volume
               <input
@@ -680,6 +688,7 @@ function flightStatus(f: typeof sim.f) {
 export function HUD() {
   useFlightWakeLock(sim.flying)
   const touch = useTouchMode()
+  const tilt = useTiltControls(touch)
   const cockpit = sim.view === 'Cockpit'
   const [, update] = useReducer((x) => x + 1, 0)
   sim.dirty = () => {
@@ -777,14 +786,14 @@ export function HUD() {
               </div>
             )
           )}
-          {touch && sim.flying && <TouchControls />}
+          {touch && sim.flying && <TouchControls tilt={tilt.enabled} />}
         </div>
       ) : (
         <button className="show glass" title="Show instruments" onClick={() => sim.action('KeyH')}>
           <Eye />
         </button>
       )}
-      {sim.panel && <Modal key={sim.panel} panel={sim.panel} />}
+      {sim.panel && <Modal key={sim.panel} panel={sim.panel} tilt={tilt} />}
       {sim.normalFlight?.transition && <MapTransfer flight={sim.normalFlight} />}
     </div>
   )

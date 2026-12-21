@@ -356,6 +356,7 @@ try {
   await press('Escape')
   await click('.menu-tools [title="Settings"]')
   await wait('.panel.settings')
+  assert.equal(await page.locator('.controlMode').count(), 0)
   await press('Escape')
   await freeFlight('Chambéry')
   await freeSpot('Runway', 'Runway 36')
@@ -595,6 +596,70 @@ try {
   console.log(
     'Touch controls passed for simultaneous steering, throttle, stick and braking, cancellation and rotation',
   )
+  // Simulate a phone that requires permission, then drive the real motion listener.
+  await page.evaluate(() => {
+    let requests = 0
+    DeviceMotionEvent.requestPermission = async () => (++requests === 1 ? 'denied' : 'granted')
+    window.setGravity = (x, y, z) => {
+      clearInterval(window.motionTimer)
+      if (x === undefined) return
+      const send = () =>
+        window.dispatchEvent(
+          new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x, y, z } }),
+        )
+      send()
+      window.motionTimer = setInterval(send, 30)
+    }
+  })
+  const tilt = '.controlMode button:has-text("Accelerometer")'
+  const joystick = '.controlMode button:has-text("Joystick")'
+  const gravity = (...values) => page.evaluate((v) => window.setGravity(...v), values)
+  const resume = async () => {
+    await click('.settings [aria-label="Back"]')
+    await click('.pause .option:has-text("Resume flight")')
+    await wait('.throttle')
+  }
+  const throttlePosition = await center('.throttle')
+  await openPause()
+  await click('.pause .option:has-text("Settings")')
+  await wait(joystick + '[aria-pressed=true]')
+  await click(tilt)
+  await wait('.tiltHint:has-text("denied")')
+  await wait(joystick + '[aria-pressed=true]')
+  await click(tilt)
+  await wait('.tiltHint:has-text("No motion")')
+  await wait(joystick + '[aria-pressed=true]')
+  await gravity(0, 4, 9)
+  await click(tilt)
+  await wait('.tiltHint:has-text("Hold")')
+  await wait(tilt + '[aria-pressed=true]')
+  await resume()
+  assert.equal(await page.locator('.joystick').count(), 0)
+  assert.deepEqual(await center('.throttle'), throttlePosition)
+  await wait('.wheelBrake')
+  await gravity(-4, 7, 6)
+  await press('r')
+  await wait('.throttle[aria-valuenow="0"]')
+  assert.equal(await page.locator('.joystick').count(), 0)
+  await openPause()
+  await click('.pause .option:has-text("Resume flight")')
+  await wait('.throttle')
+  assert.equal(await page.locator('.joystick').count(), 0)
+  await gravity()
+  await wait('.joystick[data-centered=true]')
+  await openPause()
+  await click('.pause .option:has-text("Settings")')
+  await wait(joystick + '[aria-pressed=true]')
+  await gravity(0, 0, 9.8)
+  await click(tilt)
+  await wait('.tiltHint:has-text("Hold")')
+  await click(joystick)
+  await wait(joystick + '[aria-pressed=true]')
+  await resume()
+  await gravity(-4, 4, 8)
+  await wait('.joystick[data-centered=true]')
+  await gravity()
+  console.log('Accelerometer permission, joystick visibility, mode switching and sensor loss passed')
   // Simulate a session ending elsewhere while a restricted flight is being planned.
   await openPause()
   await click('.pause .option:has-text("Main menu")')
