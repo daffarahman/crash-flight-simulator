@@ -93,7 +93,7 @@ export function useTiltControls(touchMode: boolean) {
     const stick = new TiltStick()
     const start = performance.now()
     function center() {
-      if (active) touch.roll = touch.pitch = 0
+      if (active) touch.roll = touch.pitch = touch.cameraRoll = 0
     }
     function move(event: DeviceMotionEvent) {
       const angle = screen.orientation?.angle ?? window.orientation ?? 0
@@ -105,6 +105,7 @@ export function useTiltControls(touchMode: boolean) {
       }
       touch.roll = stick.roll
       touch.pitch = stick.pitch
+      touch.cameraRoll = stick.rollDegrees
     }
     window.addEventListener('devicemotion', move)
     const watchdog = window.setInterval(() => {

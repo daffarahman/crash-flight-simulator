@@ -88,7 +88,10 @@ button > svg:not([width='14']):not([width='16']) {
 }
 .hud {
   --button-size: 46px;
+  --system-size: 66px;
   --map-size: clamp(84px, min(13vw, 24vh), 184px);
+  --tape-width: 116px;
+  --control-bg: rgba(12, 25, 41, 0.52);
   pointer-events: none;
 }
 .hud :is(button, input, .overlay, select) {
@@ -124,6 +127,7 @@ button.glass:hover {
 .flightTools {
   left: var(--edge);
   display: flex;
+  gap: 8px;
 }
 .pauseButton {
   padding: 0 10px;
@@ -137,8 +141,18 @@ button.glass:hover {
   min-width: var(--button-size);
   height: var(--button-size);
 }
-.flightTools button {
-  border-radius: inherit;
+.flightTools button,
+.systems button,
+.thr {
+  background: var(--control-bg);
+  border-radius: var(--pill);
+}
+@media (hover: hover) {
+  .flightTools button:hover,
+  .systems button:enabled:hover,
+  .thr:hover {
+    background: var(--ink);
+  }
 }
 .show {
   top: calc(var(--edge) + var(--safe-top));
@@ -290,25 +304,19 @@ button.glass:hover {
 }
 .systems {
   position: relative;
-  display: grid;
-  grid-template-columns: 76px 76px 88px;
-  align-items: center;
-  padding: 5px 14px;
-  background: rgba(15, 25, 37, 0.88);
+  display: flex;
+  gap: 12px;
   white-space: nowrap;
 }
 .thr,
 .systems button {
+  width: var(--system-size);
+  height: var(--system-size);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 5px;
-}
-.systems button,
-.thr {
-  height: 54px;
-  border-radius: 3px;
+  gap: 3px;
 }
 .thr {
   position: relative;
@@ -321,9 +329,6 @@ button.glass:hover {
   height: 100%;
   cursor: ew-resize;
   opacity: 0;
-}
-.thr:hover {
-  background: #ffffff26;
 }
 .thr:focus-within {
   outline: 2px solid var(--accent);
@@ -341,11 +346,8 @@ button.glass:hover {
   gap: 5px;
   color: white;
 }
-.flap-control button {
-  width: 100%;
-}
 .flap-control [aria-expanded='true'] {
-  background: #ffffff1c;
+  background: var(--ink);
 }
 .flap-control [aria-expanded='true'] span,
 .flap-angles [data-selected='true'] {
@@ -873,6 +875,8 @@ input {
 @media (max-width: 850px), (max-height: 610px), (pointer: coarse) and (max-width: 980px) {
   .hud {
     --button-size: 44px;
+    --system-size: 54px;
+    --tape-width: 94px;
   }
   .compass {
     width: 32vw;
@@ -880,14 +884,6 @@ input {
   }
   .strip {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-  }
-  .systems {
-    grid-template-columns: 56px 60px 72px;
-    padding: 4px 10px;
-  }
-  .systems button,
-  .thr {
-    height: 46px;
   }
   .systems strong {
     font-size: 14px;
@@ -957,14 +953,6 @@ input {
   }
 }
 @media (max-width: 470px), (pointer: coarse) and (orientation: landscape) and (max-width: 980px) {
-  .systems {
-    grid-template-columns: repeat(3, 60px);
-    padding: 2px 8px;
-  }
-  .systems button,
-  .thr {
-    gap: 3px;
-  }
   .systems span {
     font-size: 9px;
     letter-spacing: 0.5px;
@@ -1009,38 +997,42 @@ input {
     width: 44px;
     height: 44px;
   }
-  .instruments {
-    --stick: clamp(108px, 35cqmin, 164px);
+  .instruments > * {
+    /* Keep the instrument columns clear, even when the joystick is hidden in Tilt. */
+    --control-inset: calc(var(--edge) + var(--tape-width) + clamp(10px, 2cqw, 24px));
+    --stick: clamp(100px, min(35cqh, 16cqw), 164px);
     --rail: clamp(52px, 14cqmin, 60px);
-    --lever: clamp(132px, 25cqh, 196px);
-    /* Leave a fixed notification slot so an alert never moves a control under a thumb. */
-    --controls-bottom: calc(var(--edge) + 140px);
+    --lever: clamp(108px, 40cqh, 200px);
+    --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
   }
   .tape {
     --tick-step: max(5.5%, 10px);
-    /* Reserve half the lower readout and a gap above the taller touch control. */
-    --scale-top: calc(var(--map-size) + var(--edge));
-    --lower-edge: calc(
-      100% - var(--controls-bottom) - max(var(--stick), var(--lever)) - var(--readout-height) / 2 - 4px
-    );
-    --scale-height: clamp(2 * var(--readout-height) + 8px, var(--lower-edge) - var(--scale-top), 32cqh);
-    top: min(49%, var(--lower-edge) - var(--scale-height) / 2);
+    --scale-top: calc(var(--edge) + var(--map-size) + 6px);
+    --scale-bottom: calc(var(--edge) + var(--readout-height) / 2);
+    --scale-height: min(58cqh, 420px, 100% - var(--scale-top) - var(--scale-bottom));
+    width: var(--tape-width);
+    top: max(50%, var(--scale-top) + var(--scale-height) / 2);
     height: var(--scale-height);
   }
-  @media (max-width: 620px) and (min-height: 501px) {
-    .instruments {
-      --controls-bottom: calc(var(--edge) + 128px);
-    }
-    .tape {
-      /* On portrait phones the compass sits below the map. */
-      --scale-top: calc(var(--map-size) + var(--edge) + 72px);
+  .status {
+    max-width: calc(100% - 2 * (var(--control-inset) + var(--stick) + 8px));
+  }
+  /* Hide hit targets too, so a tap to wake the controls cannot change the aircraft. */
+  .instruments[data-controls-idle]:not(:has(.flap-slider, :focus-visible)) :is(.touch, .systems) {
+    opacity: 0;
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .touch,
+    .systems {
+      transition: opacity 200ms ease, visibility 200ms;
     }
   }
   .touch {
     position: absolute;
     display: flex;
-    left: var(--edge);
-    right: var(--edge);
+    left: var(--control-inset);
+    right: var(--control-inset);
     bottom: var(--controls-bottom);
     justify-content: space-between;
     align-items: center;
@@ -1057,27 +1049,18 @@ input {
   .throttle {
     position: relative;
     border-radius: var(--pill);
-    background: rgba(12, 25, 41, 0.52);
-    box-shadow: inset 0 0 0 1.5px #ffffff69, 0 2px 8px #0612201f;
+    background: var(--control-bg);
   }
   .joystick {
     width: var(--stick);
     height: var(--stick);
   }
-  .joystick::before {
-    content: '';
-    position: absolute;
-    inset: 8px;
-    background:
-      linear-gradient(#fffb, #fffb) center / 2px 100% no-repeat,
-      linear-gradient(#fffb, #fffb) center / 100% 2px no-repeat;
-    mask-image: radial-gradient(closest-side, transparent calc(100% - 9px), black calc(100% - 8px));
-  }
   .throttle {
     width: var(--rail);
     height: var(--lever);
     margin-left: auto;
-    margin-right: calc((var(--stick) - var(--rail)) / 2);
+    /* Leave room for the white thumb to travel sideways when steering. */
+    margin-right: calc(var(--rail) * 0.6);
   }
   .throttle:focus-visible {
     outline: 2px solid var(--accent);
@@ -1100,7 +1083,6 @@ input {
     aspect-ratio: 1;
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 2px 6px #05112052, inset 0 -2px 2px #12233620;
   }
   @media (prefers-reduced-motion: no-preference) {
     .touch [data-centered='true'] .thumb {
@@ -1115,32 +1097,45 @@ input {
     background: var(--accent);
     color: #101c29;
   }
-  .wheelBrake:hover {
-    background: none;
-  }
-  /* Share the bottom row when both thumbs fit alongside the systems bar. */
-  @container ((orientation: landscape) and (min-width: 540px)) or (min-width: 1000px) {
-    .instruments > * {
-      --stick: clamp(108px, min(35cqh, 19cqw), 164px);
-      --side-space: calc(var(--stick) + 8px);
-      --lever: clamp(126px, 40cqh, 200px);
-      --controls-bottom: var(--edge);
-    }
-    .systems,
-    .status {
-      max-width: calc(100% - 2 * (var(--edge) + var(--side-space)));
-    }
-  }
   @container (max-height: 500px) {
     .instruments > * {
       --map-size: clamp(68px, 20cqh, 100px);
     }
   }
+  @container (640px <= width < 780px) or (width < 520px) {
+    .status-avatar {
+      display: none;
+    }
+    .status {
+      grid-template-columns: 1fr 44px;
+    }
+  }
+  @container (max-width: 709px) {
+    .instruments > * {
+      --tape-width: 84px;
+      --control-inset: calc(var(--edge) + var(--tape-width) + 8px);
+      --stick: 100px;
+    }
+    .tape {
+      font-size: 16px;
+    }
+  }
+  @container (width < 640px) {
+    /* Keep the thumbs above the notification and flap slider on narrow phones. */
+    .touch {
+      --controls-bottom: calc(var(--edge) + var(--system-size) + 72px);
+      --lever: clamp(104px, 100cqh - var(--controls-bottom) - var(--edge) - var(--button-size) - 8px, 40cqh);
+    }
+    .status {
+      max-width: calc(100% - 2 * var(--control-inset));
+    }
+  }
   @container (max-width: 539px) and (max-height: 500px) {
     .instruments > * {
-      --lever: clamp(108px, 30cqh, 140px);
-      --controls-bottom: calc(var(--edge) + 128px);
       --map-size: 68px;
+    }
+    .tape {
+      --readout-height: 24px;
     }
     .strip {
       display: none;
@@ -1153,29 +1148,8 @@ input {
       top: 23px;
     }
   }
-  @container (450px <= width < 540px) and (max-height: 400px) {
-    .instruments > * {
-      --controls-bottom: calc(var(--edge) + 60px);
-    }
-    .tape {
-      --readout-height: 24px;
-    }
-    .status {
-      /* Use the space between the stick and the narrower throttle. */
-      width: auto;
-      align-self: stretch;
-      margin-left: calc(var(--edge) + var(--stick) + 6px);
-      margin-right: calc(var(--edge) + (var(--stick) + var(--rail)) / 2 + 6px);
-      gap: 6px;
-    }
-  }
-  @container (min-width: 780px) and (max-width: 980px) {
-    .systems {
-      grid-template-columns: 60px 62px 72px;
-    }
-  }
 }
-@media (max-width: 380px), (pointer: coarse) and (max-width: 660px) and (orientation: landscape) {
+@media (max-width: 380px) {
   .tape {
     font-size: 16px;
   }

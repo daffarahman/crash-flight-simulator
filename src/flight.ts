@@ -56,7 +56,7 @@ export class Flight {
   q = new Quaternion()
   w = new V()
   keys = new Set<string>()
-  touch = { roll: 0, pitch: 0, yaw: 0, braking: false }
+  touch = { roll: 0, pitch: 0, yaw: 0, braking: false, cameraRoll: 0 }
   gear = 0
   gearTarget = 0
   flaps = 0

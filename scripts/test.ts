@@ -421,6 +421,22 @@ for (const [angle, x, y, bankX, bankY] of [
   stick.sample({ x: 0, y: 0, z: 9.8 }, 90, 1200)
   assert(!stick.roll && stick.pitch === -1)
 }
+// Roll is measured from the pilot's grip, even past full stick travel.
+for (const angle of [-90, 90]) {
+  const stick = new TiltStick()
+  const lean = (degrees: number, time: number) => {
+    const y = Math.sign(angle) * 9.81 * Math.sin(degrees * rad)
+    stick.sample({ x: 0, y, z: 9.81 * Math.cos(degrees * rad) }, angle, time)
+    return stick.rollDegrees
+  }
+  assert.equal(lean(5, 0), 0)
+  assert(Math.abs(lean(40, 480) - 35) < 0.05)
+  assert.equal(stick.roll, 1)
+  assert(Math.abs(lean(-30, 960) + 35) < 0.05)
+  assert.equal(stick.roll, -1)
+  assert(Math.abs(lean(5, 1440)) < 0.05)
+  assert.equal(lean(30, 2100), 0, 'recenter the camera after interrupted readings')
+}
 console.log('Tilt calibration, screen orientation, polarity, filtering and input limits passed')
 for (const field of [B, J, S]) {
   f.reset(startsAt(field, 'Runway')[field === B ? 1 : 0], '172')

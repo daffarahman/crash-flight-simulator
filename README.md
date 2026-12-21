@@ -205,17 +205,20 @@ On a phone or tablet, hold your device in landscape. If the game shows a rotatio
 
 On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
 
+After three seconds without touch input, the joystick, throttle and bottom buttons fade out. Tap the view to bring them back. They stay visible while you hold a control or the flap slider is open.
+
 - **Camera** — Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
-- **Bottom bar** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the bottom bar shows the moving flaps. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
+- **Bottom buttons** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the button shows the current flap angle. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
 
 ### Tilt
 
 Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
-- The right slider and bottom bar work as usual. Choose **Joystick** in Settings to restore the left stick.
+- All five cameras roll with your device, even on the runway. The on-screen flight controls and HUD stay fixed.
+- The right slider and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 
 Motion readings stay on your device. Use HTTPS or localhost for motion access. If the browser denies access, choose **Joystick** to continue. If readings stop during flight, the joystick returns automatically.
@@ -240,7 +243,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | M / K | Navigation map / controls |
 | P / R | Pause or resume / reset the current start |
 
-The compass shows aircraft heading, including in orbit view. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom bar has flaps, landing gear and either the desktop throttle or the touch brake. Select the north-up map in the upper right to expand it. Opening a dialog suspends simulation.
+The compass shows aircraft heading, including in orbit view. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom controls include flaps, landing gear and either the desktop throttle or the touch brake. Select the north-up map in the upper right to expand it. Opening a dialog suspends simulation.
 
 Flight notifications show the aircraft name and the current message. Tap or click the **×** on a notification to dismiss it. Closing a parking brake notification leaves the brake engaged. The message can return when you engage the brake again or reset the flight.
 

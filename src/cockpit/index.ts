@@ -58,7 +58,9 @@ export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeom
     // Make room below the yoke for the touch controls in landscape.
     // Match the extra tilt to the field of view to keep the runway in sight.
     const extra = touch.matches && world.aspect > 1 ? 5 : 0
-    camera.rotation.set(pitch - ((heavy ? 17.5 : f.fbw ? 18 : 15) + extra) * rad, yaw, 0, 'YXZ')
+    const lookDown = ((heavy ? 17.5 : f.fbw ? 18 : 15) + extra) * rad
+    // Roll about the pilot's line of sight before sharing the pose with the outside view.
+    camera.rotation.set(pitch - lookDown, yaw, -f.touch.cameraRoll * rad, 'YXZ')
     const halfFov = ((heavy ? 37 : f.fbw ? 39 : 34.25) + extra) * rad
     camera.fov = world.fov = (2 * Math.atan(Math.tan(halfFov) * span * zoom)) / rad
     camera.position.copy(f.at(eye))

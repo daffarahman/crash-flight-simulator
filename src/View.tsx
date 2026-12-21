@@ -256,7 +256,9 @@ function build() {
       )
     camTarget.copy(target)
     camera.lookAt(camTarget)
-    if (sim.view === 'Wing') camera.rotateZ(-f.bank * rad)
+    const bank = sim.view === 'Wing' ? f.bank : 0
+    const roll = bank + (f.crashed ? 0 : f.touch.cameraRoll)
+    if (roll) camera.rotateZ(-roll * rad)
   }
   function dispose() {
     propeller.geometry.dispose()

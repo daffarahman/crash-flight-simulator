@@ -14,9 +14,10 @@ export class TiltStick {
   private centerRoll = 0
   private centerPitch = 0
   private settleUntil = 0
-  private filteredRoll = 0
   private filteredPitch = 0
   last = -Infinity
+  // Keep the calibrated phone angle for the camera, before the stick dead zone and travel limit.
+  rollDegrees = 0
   roll = 0
   pitch = 0
 
@@ -49,15 +50,15 @@ export class TiltStick {
     if (centering) {
       this.centerRoll = roll
       this.centerPitch = pitch
-      this.filteredRoll = this.filteredPitch = this.roll = this.pitch = 0
+      this.rollDegrees = this.filteredPitch = this.roll = this.pitch = 0
       return true
     }
 
     // Filter in real time so different sensor rates feel alike.
     const gain = 1 - Math.exp(-dt / 65)
-    this.filteredRoll += (roll - this.centerRoll - this.filteredRoll) * gain
+    this.rollDegrees += (roll - this.centerRoll - this.rollDegrees) * gain
     this.filteredPitch += (pitch - this.centerPitch - this.filteredPitch) * gain
-    const a = axis(this.filteredRoll, 25)
+    const a = axis(this.rollDegrees, 25)
     const b = axis(this.filteredPitch, 20)
     const radius = Math.max(1, Math.hypot(a, b))
     this.roll = a / radius

@@ -332,7 +332,7 @@ function Systems({ touch }: { touch: boolean }) {
           ? 'EXT'
           : 'RET'
   return (
-    <div className="systems glass" role="group" aria-label="Aircraft systems">
+    <div className="systems" role="group" aria-label="Aircraft systems">
       {touch ? (
         <WheelBrake />
       ) : (
@@ -453,7 +453,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <div className="tiltGuide">
               <h3>Tilt</h3>
               <p>
-                Choose Tilt in Settings to replace the joystick. Tilt left or right to roll.
+                Tilt left or right to roll. Every camera follows your device, even on the ground.
                 Tip the top edge toward you to raise the nose or away to lower it. Pause and resume to recenter.
               </p>
             </div>
@@ -467,7 +467,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Slide up or down to set power. Drag sideways to steer or use the rudder. Release to center the
               rudder and keep your power setting.
             </p>
-            <h3>Bottom bar</h3>
+            <h3>Bottom buttons</h3>
             <p>
               Hold Brake to slow down. Tap Flaps and slide to the angle you want. Tap Flaps again to close.{' '}
               {allAircraft || !f.spec.fixedGear
@@ -476,6 +476,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </p>
             <h3>Camera</h3>
             <p>
+              Tap the view to bring back the controls after three seconds of inactivity.{' '}
               Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch to zoom
               out. From Chase, tap the camera once for Cockpit. Tap the frame icon to look forward and reset
               zoom.
@@ -750,10 +751,50 @@ function useFlightStatus(f: typeof sim.f) {
     dismiss: () => setDismissed([...active, { flight: sim.resetId, text }]),
   }
 }
+function useIdleControls(active: boolean, tilt: boolean) {
+  const [idle, setIdle] = useState(false)
+  useLayoutEffect(() => {
+    setIdle(false)
+    if (!active) return
+    // A stationary thumb can still be steering or braking. Wait for the last finger to lift.
+    const held = new Set<number>()
+    let timer: number
+    function wake() {
+      window.clearTimeout(timer)
+      setIdle(false)
+      if (!held.size) timer = window.setTimeout(() => setIdle(true), 3000)
+    }
+    function down(e: PointerEvent) {
+      held.add(e.pointerId)
+      wake()
+    }
+    function release(e: PointerEvent) {
+      held.delete(e.pointerId)
+      wake()
+    }
+    wake()
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('keydown', wake)
+    window.addEventListener('resize', wake)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('keydown', wake)
+      window.removeEventListener('resize', wake)
+    }
+  }, [active, tilt, sim.resetId])
+  return idle
+}
+
 export function HUD() {
   useFlightWakeLock(sim.flying)
   const touch = useTouchMode()
   const tilt = useTiltControls(touch)
+  const controlsIdle = useIdleControls(touch && sim.flying && !sim.hidden, tilt.enabled)
   const cockpit = sim.view === 'Cockpit'
   const [, update] = useReducer((x) => x + 1, 0)
   sim.dirty = () => {
@@ -796,9 +837,10 @@ export function HUD() {
       ) : !sim.hidden ? (
         <div
           className={cockpit ? 'instruments cockpit' : 'instruments'}
+          data-controls-idle={controlsIdle || undefined}
           inert={!!sim.panel || !!sim.normalFlight?.transition}
         >
-          <div className="flightTools glass" role="group" aria-label="Flight tools">
+          <div className="flightTools" role="group" aria-label="Flight tools">
             <button
               className="pauseButton"
               aria-label="Pause menu"

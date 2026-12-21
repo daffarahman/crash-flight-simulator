@@ -634,6 +634,9 @@ try {
   await touch('touchStart', stick, knob, brake)
   await touch('touchMove', roll, steer, brake)
   await wait('.wheelBrake[aria-pressed=true]')
+  // Holding a control still counts as input, even with stationary fingers.
+  await page.waitForTimeout(3200)
+  assert.ok(await page.locator('.wheelBrake').isVisible())
   await wait('.throttle[data-centered=false][aria-valuenow="0"]')
   await wait('.status:has-text("Parking brake")')
   const displaced = await center('.joystick .thumb')
@@ -680,8 +683,10 @@ try {
   for (const [width, height, side = 0, top = 0, bottom = 0] of [
     [480, 320],
     [568, 320],
+    [640, 360],
     [667, 375],
     [844, 390, 47, 0, 21],
+    [1032, 467],
     [1024, 768],
   ]) {
     await page.setViewportSize({ width, height })
@@ -701,20 +706,46 @@ try {
     assert.ok(left.x >= side && left.x + left.width < width / 2)
     assert.ok(right.x > width / 2 && right.x + right.width <= width - side && right.height > right.width)
     assert.ok(bar.x >= side && bar.x + bar.width <= width - side && bar.y + bar.height <= height - bottom)
-    assert.ok((await box('.flightTools')).y >= top)
-    assert.ok(left.y + left.height <= bar.y || left.x + left.width < bar.x)
-    assert.ok(right.y + right.height <= bar.y || right.x > bar.x + bar.width)
-    for (const [scale, control] of [
-      ['.ias', left],
-      ['.alt', right],
-    ]) {
+    const tools = await box('.flightTools')
+    const map = await box('.minimap')
+    assert.ok(tools.y >= top && left.y > tools.y + tools.height)
+    assert.ok(left.y + left.height < bar.y && right.y + right.height < bar.y)
+    const circles = await page.locator('.flightTools button, .systems button').evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const style = getComputedStyle(button)
+        return (
+          button.offsetWidth === button.offsetHeight &&
+          button.offsetWidth >= 44 &&
+          parseFloat(style.borderRadius) >= button.offsetWidth / 2 &&
+          style.borderWidth === '0px'
+        )
+      }),
+    )
+    assert.ok(circles)
+    for (const scale of ['.ias', '.alt']) {
+      const tape = await box(scale)
       const readout = await box(scale + ' .tape-value')
       const speed = await box(scale + ' .tape-speed')
-      assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height < control.y)
+      // The scales extend beside the controls, from below the map into the lower half of the HUD.
+      assert.ok(tape.y > map.y + map.height && tape.height >= (height - top - bottom) / 2)
+      assert.ok(scale === '.ias' ? tape.x + tape.width < left.x : tape.x > right.x + right.width)
+      assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height <= height - bottom)
       assert.equal(speed.height, readout.height)
       assert.ok(speed.x >= side && speed.x + speed.width <= width - side)
     }
   }
+  const wakeAt = await center('.throttle', 1)
+  await page.locator('.throttle').waitFor({ state: 'hidden' })
+  assert.ok(await page.locator('.joystick').isHidden())
+  assert.ok(await page.locator('.systems').isHidden())
+  assert.ok(await page.locator('.flightTools').isVisible())
+  assert.ok(await page.locator('.alt').isVisible())
+  assert.ok(await notice.isVisible())
+  await touch('touchStart', wakeAt)
+  await touch('touchEnd')
+  await wait('.throttle[aria-valuenow="0"]')
+  await wait('.joystick')
+  await wait('.systems')
   await touch('touchStart', await center('.status button', 1))
   await touch('touchEnd')
   await notice.waitFor({ state: 'hidden' })
