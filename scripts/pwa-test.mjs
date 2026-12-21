@@ -27,7 +27,7 @@ const server = await preview({
             res.setHeader('Content-Type', 'text/javascript')
             return res.end(readFileSync('dist/sw.js', 'utf8').replace('flight-shell-', 'flight-shell-test-'))
           }
-          if (fail && file === '/land.bin') {
+          if (fail && file === '/samedan.bin') {
             res.writeHead(404)
             return res.end('Missing')
           }
@@ -108,13 +108,21 @@ try {
   assert.equal(manifest.errors.filter((e) => e.critical).length, 0)
   assert.equal(JSON.parse(manifest.data).display, 'standalone')
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, [])
-  await wait('.pack-status:has-text("Retry scenery")')
-  assert.match(await page.locator('.pack-status').innerText(), /404/)
-  assert.equal(await page.locator('.game canvas').count(), 0)
-  await shot('retry')
+  await wait('.game canvas')
+  await page.locator('.menu-poster').waitFor({ state: 'hidden' })
+  await shot('light-preview')
+  const savedFiles = () =>
+    page.evaluate(async () =>
+      (await (await caches.open('flight-assets')).keys()).map((r) => new URL(r.url).pathname).sort(),
+    )
+  assert.deepEqual(await savedFiles(), ['/172.bin', '/172.json', '/sky.jpg'])
   await click('.fleet button:has-text("Cessna")')
   await click('.flight-modes button:has-text("Free Flight")')
+  assert(!seen.has('/engadin.bin') && !seen.has('/alps.bin'))
   await click('.scenery button:has-text("Samedan")')
+  await wait('.pack-status:has-text("Retry scenery")')
+  assert.match(await page.locator('.pack-status').innerText(), /404/)
+  await shot('retry')
   await click('.flight-options button:has-text("Runway")')
   await click('.positions [aria-label="Runway 21"]')
   fail = false
@@ -122,19 +130,31 @@ try {
   await wait('.game canvas')
   await wait('.menu-action:has-text("Start flight")')
   await wait('.menu-free-ready')
-  assert.equal(seen.get('/land.bin'), 2)
+  assert.equal(seen.get('/samedan.bin'), 2)
+  assert.deepEqual(await savedFiles(), [
+    '/172.bin',
+    '/172.json',
+    '/engadin.bin',
+    '/engadin.jpg',
+    '/lszs-north.jpg',
+    '/lszs-south.jpg',
+    '/lszs.jpg',
+    '/samedan.bin',
+    '/sky.jpg',
+    '/upperEngadin.jpg',
+  ])
   for (const ext of ['json', 'bin']) {
     assert.equal(seen.get('/172.' + ext), 1)
     for (const jet of ['707', '320']) assert(!seen.has('/' + jet + '.' + ext))
   }
   assert.equal(seen.get('/engadin.bin'), 1)
-  const alps = await page.evaluate(
+  const compressed = await page.evaluate(
     () =>
       performance
         .getEntriesByType('resource')
-        .find((r) => new URL(r.name).pathname === '/alps.bin' && r.decodedBodySize > 0)?.encodedBodySize,
+        .find((r) => new URL(r.name).pathname === '/engadin.bin' && r.decodedBodySize > 0)?.encodedBodySize,
   )
-  assert(alps > 0 && alps < 13000000, 'expected Brotli transfer, got ' + alps)
+  assert(compressed > 0 && compressed < 6500000, 'expected Brotli transfer, got ' + compressed)
   console.log('Manifest, missing file, retry, early setup, versioned downloads and Brotli passed')
   await click('.menu-back')
   await wait('.fleet [aria-pressed=true]:has-text("Cessna")')
@@ -147,6 +167,8 @@ try {
   await click('[title="Downloads"]')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await wait('[aria-label="Remove Cessna 172"]')
+  await wait('[aria-label="Download French Alps"]')
+  await wait('[aria-label="Remove Shared sky"]')
   await shot('downloads')
   await wait('[aria-label="Remove Swiss Alps"]')
   await close()
@@ -200,15 +222,15 @@ try {
   // A file can have the expected length and still contain invalid bytes.
   await page.evaluate(async () => {
     const cache = await caches.open('flight-assets')
-    const file = (await cache.keys()).find((key) => key.url.includes('/land.bin?'))
+    const file = (await cache.keys()).find((key) => key.url.includes('/sky.jpg?'))
     const original = await (await cache.match(file)).arrayBuffer()
     new Uint8Array(original)[0] ^= 1
     await cache.put(file, new Response(original))
   })
   await Promise.all([page.waitForEvent('load'), click('.pack-status')])
   await wait('.game canvas')
-  assert.equal(seen.get('/alps.bin'), 1)
-  assert.equal(seen.get('/land.bin'), 3)
+  assert.equal(seen.get('/sky.jpg'), 2)
+  assert(!seen.has('/alps.bin') && !seen.has('/land.bin'))
   await click('[title="Downloads"]')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await click('[aria-label="Remove Cessna 172"]')
@@ -221,7 +243,7 @@ try {
   await click('.pack-status')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   assert.equal(seen.get('/172.bin'), 2)
-  assert.equal(seen.get('/alps.bin'), 1)
+  assert(!seen.has('/alps.bin'))
   assert.equal(seen.get('/engadin.bin'), 1)
   await click('[title="Downloads"]')
   await wait('.offline-summary:has-text("Ready for offline flight")')
@@ -273,6 +295,25 @@ try {
   assert.equal(await page.locator('.menu-choices button').count(), 1)
   await click('.menu-choices [aria-pressed=true]:has-text("Engadin valley")')
   await wait('.menu-action:disabled:has-text("Offline")')
+  await wait('.pack-status:has-text("Swiss Alps"):has-text("Reconnect to download")')
+  assert(!seen.has('/alps.bin') && !seen.has('/land.bin') && !seen.has('/region.jpg'))
+  await network(false)
+  await wait('.menu-action:has-text("Start flight")')
+  assert.equal(seen.get('/engadin.bin'), 2)
+  assert(!seen.has('/alps.bin'))
+  const swissFiles = await savedFiles()
+  await click('[title="Downloads"]')
+  await wait('.offline-summary:has-text("Ready for offline flight")')
+  await click('[aria-label="Download French Alps"]')
+  await wait('[aria-label="Remove French Alps"]')
+  assert.equal(seen.get('/alps.bin'), 1)
+  await click('[aria-label="Remove French Alps"]')
+  await click('.pack-buttons button:text-is("Remove")')
+  await wait('[aria-label="Download French Alps"]')
+  await wait('.offline-summary:has-text("Ready for offline flight")')
+  assert.deepEqual(await savedFiles(), swissFiles)
+  console.log('Reconnection and independent French map save and removal passed')
+  await network(true)
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (kind, ...options) {

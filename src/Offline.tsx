@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Check,
+  CloudSun,
   CloudOff,
   Download,
   HardDriveDownload,
@@ -11,17 +12,16 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
-import type { Model } from './aircraft'
 import {
-  base,
   download,
   engadin,
+  france,
   hasStorage,
   mb,
-  missingPack,
   offlinePacks,
   packs,
   removePack,
+  sky,
   starter,
   useDownloads,
   type Pack,
@@ -67,16 +67,24 @@ export function InstallHelp() {
           </p>
         </>
       )}
-      <p>For offline flights, check that the game, both maps and the Cessna 172 are saved in Downloads.</p>
+      <p>For offline flights, save the shared sky, Swiss Alps and Cessna 172 in Downloads.</p>
     </>
   )
 }
 
-export function MenuStatus({ swiss, obstacle }: { swiss: boolean; obstacle?: Model }) {
-  useDownloads()
+export function MenuStatus({ missing: p }: { missing?: Pack }) {
   const { online, update, applying } = usePwa()
-  const p = missingPack(swiss, obstacle)
   if (p) {
+    if (!online && !p.busy && p.saved < p.total)
+      return (
+        <button className="pack-status" onClick={() => sim.open('downloads')}>
+          <CloudOff />
+          <span>
+            {p.label}
+            <small>Reconnect to download</small>
+          </span>
+        </button>
+      )
     const error = !p.busy && p.error
     const message = error ? p.error : p.busy ? mb(p.bytes) + ' / ' + mb(p.total) : 'Download ' + mb(p.total)
     return (
@@ -115,15 +123,17 @@ function PackageRow({ pack: p }: { pack: Pack }) {
   const [confirm, setConfirm] = useState(false)
   const { online } = usePwa()
   const saved = p.saved === p.total
-  const Icon = p.model ? Plane : MountainSnow
+  const Icon = p.model ? Plane : p === sky ? CloudSun : MountainSnow
   const description =
-    p === base
-      ? 'Base scenery · All flights'
+    p === sky
+      ? 'Required for every flight'
       : p === engadin
         ? 'Samedan · Required offline'
-        : p === starter
-          ? 'Guest flights · Required offline'
-          : 'Optional · Requires sign-in'
+        : p === france
+          ? 'Chambéry and Courchevel · Sign-in required'
+          : p === starter
+            ? 'Guest flights · Required offline'
+            : 'Optional · Requires sign-in'
   const status = p.busy
     ? mb(p.bytes) + ' / ' + mb(p.total)
     : saved
@@ -147,7 +157,7 @@ function PackageRow({ pack: p }: { pack: Pack }) {
                 className="active"
                 disabled={!online}
                 aria-label={'Download ' + p.label}
-                onClick={() => download(p, (p === base || p === starter) && !p.loaded)}
+                onClick={() => download(p, (p === sky || p === starter) && !p.loaded)}
               >
                 <Download />
                 {p.saved ? 'Resume' : 'Save'}
@@ -221,8 +231,8 @@ export function Downloads() {
           )}
           <p>
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
-            Save both maps and the Cessna 172 to fly offline at Samedan. Jets require an online sign-in. Sizes
-            are shown before compression.
+            Save the shared sky, Swiss Alps and Cessna 172 to fly offline at Samedan. French airports and jets
+            require an online sign-in. Sizes are shown before compression.
           </p>
         </>
       )}

@@ -165,9 +165,8 @@ export function airportTraffic(parked: Parked, geos: Geometry, sky: T.Texture) {
   return { group, traffic, park, reset, update }
 }
 
-export function airports(parked: Parked, geos: Geometry, sky: T.Texture) {
-  const { group, traffic, park, reset, update } = airportTraffic(parked, geos, sky)
-  obstacles.length = 0
+export function frenchAirports(park: ReturnType<typeof airportTraffic>['park']) {
+  const group = new T.Group()
   const wall = new T.MeshStandardMaterial({ map: facade() })
   const roof = new T.MeshStandardMaterial({ color: 0x606267 })
   const paint = new T.MeshStandardMaterial({ color: 0xfac64d })
@@ -278,5 +277,5 @@ export function airports(parked: Parked, geos: Geometry, sky: T.Texture) {
       for (let i = 0; i < 5; i++) terminal(1190 + i * 89, -259, 45, 61, 12)
     }
   }
-  return { group, traffic, reset, update }
+  return group
 }

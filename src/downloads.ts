@@ -4,16 +4,14 @@ import { aircraft, models, starterModel, type Model } from './aircraft'
 import { parseParts } from './plane'
 import { preferences, savePreferences } from './preferences'
 import { sim } from './sim'
-import { airborne } from './starts'
 import { photos } from './terrain'
-import { loadDEM, loadLand, loadEngadin } from './world'
+import { loadDEM, loadLand, loadEngadin, S, type Field } from './world'
 
 declare const __FLIGHT_ASSETS__: Record<string, { size: number; hash: string; url: string }>
 const files = __FLIGHT_ASSETS__
 const url = (file: string) => new URL(files[file].url, location.origin).href
 export const mb = (bytes: number) => (bytes / 1e6).toFixed(1) + ' MB'
 
-const french = [...Object.keys(photos), 'sky']
 const swiss = ['engadin', 'upperEngadin', 'lszs', 'lszs-south', 'lszs-north']
 function pack(label: string, names: string[], model?: Model) {
   return {
@@ -29,24 +27,38 @@ function pack(label: string, names: string[], model?: Model) {
   }
 }
 
-export const base = pack('French Alps', ['alps.bin', 'land.bin', ...french.map((key) => key + '.jpg')])
+export const sky = pack('Shared sky', ['sky.jpg'])
+export const france = pack('French Alps', [
+  'alps.bin',
+  'land.bin',
+  ...Object.keys(photos).map((key) => key + '.jpg'),
+])
 export const engadin = pack('Swiss Alps', ['engadin.bin', 'samedan.bin', ...swiss.map((key) => key + '.jpg')])
 export type Pack = ReturnType<typeof pack>
 export const aircraftPacks = Object.fromEntries(
   models.map((id) => [id, pack(aircraft[id].name, [id + '.json', id + '.bin'], id)]),
 ) as Record<Model, Pack>
 export const starter = aircraftPacks[starterModel]
-export const offlinePacks = [base, engadin, starter]
+export const offlinePacks = [sky, engadin, starter]
 export const packs = [
-  ...offlinePacks,
+  sky,
+  engadin,
+  france,
+  starter,
   ...models.filter((id) => id !== starterModel).map((id) => aircraftPacks[id]),
 ]
 
-export function missingPack(swiss: boolean, obstacle?: Model) {
-  const required = [aircraftPacks[sim.f.model]]
+export const mapPack = (field: Field) => (field === S ? engadin : france)
+
+export function sceneryPacks(field?: Field, other?: Field) {
+  if (!field) return []
+  const first = mapPack(field)
+  return other && mapPack(other) !== first ? [first, mapPack(other)] : [first]
+}
+
+export function missingPack(maps: Pack[], obstacle?: Model) {
+  const required = [aircraftPacks[sim.f.model], sky, ...maps]
   if (obstacle) required.push(aircraftPacks[obstacle])
-  required.push(base)
-  if (swiss) required.push(engadin)
   return required.find((p) => !p.loaded && p.error) ?? required.find((p) => !p.loaded)
 }
 
@@ -82,7 +94,7 @@ async function scan() {
 }
 
 const automatic = new Map([
-  [base, 'flight-manual-base'],
+  [sky, 'flight-manual-sky'],
   [starter, 'flight-manual-172'],
 ])
 
@@ -195,13 +207,10 @@ function prepare(p: Pack, buffers: Map<string, ArrayBuffer>) {
   if (p.model) {
     const meta = JSON.parse(new TextDecoder().decode(get(p.model + '.json')))
     sim.geos[p.model] = parseParts(meta, get(p.model + '.bin'))
-  } else if (p === base) {
+  } else if (p === france) {
     loadDEM(get('alps.bin'))
     loadLand(get('land.bin'))
-    // Preserve any setup choices made while the first scene was loading.
-    sim.f.reset(airborne[0])
-    sim.initialized = true
-  } else {
+  } else if (p === engadin) {
     loadEngadin(get('engadin.bin'))
     sim.buildings = new Float32Array(get('samedan.bin'))
   }

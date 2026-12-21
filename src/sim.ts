@@ -93,7 +93,6 @@ export const sim = {
   },
   normalFlight: undefined as NormalFlight | undefined,
   ready: false,
-  initialized: false,
   running: false,
   panels: [] as Panel[],
   get panel() {
@@ -143,9 +142,8 @@ export const sim = {
   },
   resetPreview(model: Model) {
     if (!this.menu || !this.canUse(model)) return
-    // The renderer positions the menu aircraft over the selected scenery.
-    if (!this.initialized) this.f = new Flight(model)
-    else this.f.reset(airborne[0], model)
+    // Flight.reset samples the ground. The menu can run before either map is available.
+    this.f = new Flight(model)
     this.resetId++
   },
   preview(model: Model) {

@@ -12,11 +12,11 @@ Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end 
 
 Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Airports start gray with none selected. The bottom row selects the aircraft for all three modes. A lock marks options that require sign-in.
 
-The Cessna 172 downloads automatically with the base scenery. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
+The Cessna 172 and shared sky download automatically. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
 
-The menu camera follows the selected aircraft over the Alps. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
+The menu shows the selected aircraft in 3D over an airport photo until the terrain is ready. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
 
-Choose **Samedan** (LSZS) to preview the Engadin valley in Switzerland. The first selection loads 31.7 MB of scenery if you haven't already saved it. The French and Swiss maps are separate. Normal Flight connects them through a marked gate.
+Choose an airport or confirm a scenario to load its map. **Samedan** (LSZS) uses the Swiss Alps. **Chambéry** (LFLB) and **Courchevel** (LFLJ) share the French Alps. A Normal Flight between countries loads both maps before takeoff and connects them through a marked gate. Browsing the airport and scenario lists requires neither map.
 
 ![Cessna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
 
@@ -30,17 +30,18 @@ The upper-left buttons control pause, camera and sound. Click the camera or pres
 
 Choose **Install game** from the main menu to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save both maps and the Cessna 172. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. Saved jets still require an online sign-in to fly.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save the shared sky, Swiss Alps and Cessna 172. Together these files take about 33.2 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and jets still require an online sign-in.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
-| French Alps (base scenery) | 45.30 MB | 29.91 MB |
+| Shared sky | 0.63 MB | 0.63 MB |
 | Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
+| French Alps (Chambéry and Courchevel) | 44.67 MB | 29.29 MB |
 | Cessna 172 | 0.90 MB | 0.22 MB |
 | Boeing 707 | 5.63 MB | 1.52 MB |
 | Airbus A320-200 | 2.06 MB | 0.50 MB |
 
-Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft or base map in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
+Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft or shared sky in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
 The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
 

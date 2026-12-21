@@ -18,8 +18,12 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } })
   const errors = []
   const assets = []
+  const maps = []
   page.on('request', (request) => {
-    const match = new URL(request.url()).pathname.match(/\/(172|320|707)\.(bin|json)$/)
+    const path = new URL(request.url()).pathname
+    const file = path.split('/').pop()
+    if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'sky.jpg'].includes(file)) maps.push(file)
+    const match = path.match(/\/(172|320|707)\.(bin|json)$/)
     if (match) assets.push(match[0])
   })
   page.on('console', (m) => {
@@ -43,13 +47,13 @@ try {
   const click = async (s) => page.locator(s).click()
   const press = async (k) => page.keyboard.press(k)
   const wait = async (s) => page.locator(s).waitFor({ state: 'visible' })
-  const holdAircraft = async (model) => {
+  const holdBinary = async (name) => {
     let resume
     const pending = new Promise((resolve) => {
       resume = resolve
     })
     await page.route(
-      new RegExp('/' + model + '\\.bin(\\?|$)'),
+      new RegExp('/' + name + '\\.bin(\\?|$)'),
       async (route) => {
         await pending
         await route.continue()
@@ -150,6 +154,7 @@ try {
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
   assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json'])
+  assert.deepEqual(maps, ['sky.jpg'])
   // SwiftShader can present the first scene several browser frames after the poster disappears.
   const deadline = Date.now() + 10000
   while (await previewMoves()) assert(Date.now() < deadline, 'preview did not settle with reduced motion')
@@ -189,12 +194,13 @@ try {
       .locator('.airports button')
       .evaluateAll((tiles) => tiles.every((tile) => getComputedStyle(tile).filter === 'grayscale(1)')),
   )
+  assert.deepEqual(maps, ['sky.jpg'], 'Browsing airports must not request a region')
   await pick('normal', 'Chambéry')
   await wait('.menu-takeoff .positions')
   assert.equal(await page.locator('.airports, .menu-action').count(), 0)
   await back('normal')
   await route('Courchevel', '04', 'Chambéry', '18')
-  const releaseAirbus = await holdAircraft('320')
+  const releaseAirbus = await holdBinary('320')
   await click('.fleet button:has-text("Airbus A320-200")')
   await wait('.menu-action:disabled:has-text("Loading")')
   await wait('.pack-status progress[aria-label="Airbus A320-200"]')
@@ -202,6 +208,7 @@ try {
   await wait('.route-warning:has-text("Short runway")')
   await wait('.menu-action:has-text("Start flight")')
   assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json', '/320.bin', '/320.json'])
+  assert.deepEqual(maps.slice().sort(), ['alps.bin', 'land.bin', 'sky.jpg'])
   assert.deepEqual(await checkDock(), before)
   assert.equal(await page.locator('[aria-label="Aircraft"]').count(), 1)
   await wait('.fleet [aria-pressed=true]:has-text("Airbus A320-200")')
@@ -219,8 +226,13 @@ try {
   await route('Courchevel', '04', 'Chambéry', '18')
   await checkRoute('LFLJ 04 → LFLB 18')
   await back('landing', 'destination')
+  const releaseSwiss = await holdBinary('engadin')
   await pick('destination', 'Samedan')
   await pick('landing', 'Runway 03')
+  await wait('.menu-route .menu-action:disabled:has-text("Loading")')
+  await wait('.pack-status progress[aria-label="Swiss Alps"]')
+  releaseSwiss()
+  await wait('.menu-route .menu-action:has-text("Start flight")')
   await checkRoute('LFLJ 04 → LSZS 03')
   await back('landing', 'destination', 'takeoff', 'normal', 'mode')
   await fly('Scenarios')
@@ -251,7 +263,7 @@ try {
     await pick('obstacle', name)
     await wait('.free-summary button:has-text("' + name + '")')
   }
-  const releaseBoeing = await holdAircraft('707')
+  const releaseBoeing = await holdBinary('707')
   await obstacle('Boeing 707')
   await wait('.free-summary .menu-action:disabled:has-text("Loading")')
   await wait('.pack-status progress[aria-label="Boeing 707"]')
@@ -728,6 +740,7 @@ try {
   await wait('.minimap [aria-label="Moving map of the Engadin"]')
   console.log('Expired session, guest circuit, restart and guest Free Flight passed')
   assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
+  assert.deepEqual(maps.slice().sort(), ['alps.bin', 'engadin.bin', 'land.bin', 'samedan.bin', 'sky.jpg'])
   assert.deepEqual(errors, [])
   console.log(
     'Browser smoke test passed for main menu startup, immediate flight and resets, all aircraft, menu-based flight selection, ignored number keys, maps, camera cycling, sound, resolution, keyboard controls, gear, throttle, pause menu and settings',

@@ -21,7 +21,15 @@ import { RouteChart } from './RouteChart'
 import { planRoute, type Route } from './routes'
 import { guestFlight, sim, type MenuStep } from './sim'
 import { checkSession } from './Account'
-import { aircraftPacks, download, engadin, missingPack, starter, useDownloads, type Pack } from './downloads'
+import {
+  aircraftPacks,
+  download,
+  missingPack,
+  sceneryPacks,
+  starter,
+  useDownloads,
+  type Pack,
+} from './downloads'
 import { usePwa } from './pwa'
 import './menu.css'
 import { Airports, Hangar } from './Hangar'
@@ -38,8 +46,8 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
     [plan, obstacle, model],
   )
   const [checking, setChecking] = useState(false)
-  const swiss = 'gates' in plan ? plan.start.field === S || plan.destination === S : plan.field === S
-  const missing = missingPack(swiss, obstacle)
+  const maps = 'gates' in plan ? sceneryPacks(plan.start.field, plan.destination) : sceneryPacks(plan.field)
+  const missing = missingPack(maps, obstacle)
 
   async function launch() {
     if (!guestFlight(plan, model, obstacle)) {
@@ -283,10 +291,14 @@ export function MainMenu({ step }: { step: MenuStep }) {
     }
   }, [preview])
 
-  const swiss = preview === S || ((page === 'route' || page === 'route-map') && landing.field === S)
+  // Browsing the scenario carousel shouldn't fetch its initially highlighted region.
+  const other =
+    page === 'landing' ? start.field : page === 'route' || page === 'route-map' ? landing.field : undefined
+  const maps = sceneryPacks(page === 'scenarios' ? undefined : preview, other)
   const runwayModel = page === 'free-ready' || page === 'free-map' ? obstacle : undefined
   const player = aircraftPacks[sim.f.model]
-  useFlightPack(swiss ? engadin : undefined)
+  useFlightPack(maps[0])
+  useFlightPack(maps[1])
   // Startup handles the Cessna, including a player's choice to remove it.
   useFlightPack(player === starter ? undefined : player)
   useFlightPack(runwayModel && aircraftPacks[runwayModel])
@@ -425,7 +437,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   return (
     <main className={'menu menu-' + page} inert={!!sim.panel}>
-      <Hangar field={preview ?? sim.departure.field} swiss={swiss} obstacle={runwayModel}>
+      <Hangar field={preview ?? sim.departure.field} missing={missingPack(maps, runwayModel)}>
         <header className="departure-bar" inert={leaving}>
           <nav
             key={page}

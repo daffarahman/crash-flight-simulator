@@ -254,7 +254,7 @@ function grid(x: number, z: number, w: number, res: number) {
 }
 export function landscape(textures: Images) {
   const group = new T.Group()
-  const french = groundMaterial(textures, false)
+  let french: T.ShaderMaterial | undefined
   let engadin: T.ShaderMaterial | undefined
   const meshes = new Map<number, { mesh: T.Mesh; lod: number }>()
   const last = new T.Vector3(1e6, 0, 0)
@@ -262,7 +262,7 @@ export function landscape(textures: Images) {
     if (last.distanceToSquared(p) < 400 * 400) return
     last.copy(p)
     const swiss = inEngadin(p.x)
-    const mat = swiss ? (engadin ??= groundMaterial(textures, true)) : french
+    const mat = swiss ? (engadin ??= groundMaterial(textures, true)) : (french ??= groundMaterial(textures, false))
     const size = swiss ? engadinSize / 8 : tile
     const cols = swiss ? 8 : 16
     const rows = swiss ? 8 : 12

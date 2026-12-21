@@ -18,9 +18,9 @@ try {
   const game = server.resolvedUrls.local[0]
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   page.setDefaultTimeout(45000)
-  // Test accounts independently of the large 3D scenery download.
+  // Leave the renderer off for the account and aircraft download tests.
   await page.addInitScript(() => {
-    localStorage.setItem('flight-manual-base', '1')
+    localStorage.setItem('flight-manual-sky', '1')
     if (!localStorage.getItem('flight-settings-v1'))
       localStorage.setItem('flight-settings-v1', JSON.stringify({ model: '320' }))
   })
@@ -213,7 +213,7 @@ try {
   await closeDownloads()
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
   await page.locator('.fleet [aria-pressed=true]:has-text("Airbus")').waitFor()
-  await page.locator('.pack-status:has-text("French Alps")').waitFor()
+  await page.locator('.pack-status:has-text("Shared sky")').waitFor()
   assert.equal(jets.length, 2, 'Restoring the remembered aircraft must reuse both verified files')
   // Fail one half of the pack. Delay the retry while switching aircraft.
   let release
@@ -251,7 +251,7 @@ try {
   await closeDownloads()
   await page.locator('.fleet [aria-pressed=true]:has-text("Cessna")').waitFor()
   await boeing.click()
-  await page.locator('.pack-status:has-text("French Alps")').waitFor()
+  await page.locator('.pack-status:has-text("Shared sky")').waitFor()
   assert.equal(jets.length, 7, 'Selecting a manually saved jet should reuse the download')
   console.log('Aircraft selection, cache reuse, retry, rapid switching and individual saves passed')
   await account.click()

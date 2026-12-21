@@ -43,6 +43,7 @@ export function propellerBlur() {
 
 const lake = B.at(-3200, -3300, 1680)
 const valley = S.at(3400, 280, 1870)
+const ridge = J.at(-5900, 1000, 1350)
 
 // A wide turn high above the valley. Move only the display model and
 // tracking camera, leaving the selected start and physics clock untouched.
@@ -69,16 +70,16 @@ export class MenuFlight {
       this.turn = this.time = 0
     }
     const light = f.model === '172'
-    const origin = field === B ? lake : field === S ? valley : f.p
+    const origin = field === B ? lake : field === S ? valley : ridge
     const radius = 6500
-    const speed = f.v.length()
-    const initial = (field === B ? 10 : field === S ? 260 : f.hdg) * rad
+    const speed = light ? 56 : 122
+    const initial = (field === B ? 10 : field === S ? 260 : 241) * rad
     this.time += dt
     this.turn += (speed * dt) / radius
     const t = this.time
     const heading = initial + this.turn
     const bank = Math.atan(speed ** 2 / (9.81 * radius)) + 0.035 * Math.sin(t * 0.51)
-    const pitch = f.pitch * rad + 0.009 * Math.sin(t * 0.72)
+    const pitch = (light ? 3.58 : 3.65) * rad + 0.009 * Math.sin(t * 0.72)
     plane.position.set(
       origin.x + radius * (Math.cos(initial) - Math.cos(heading)),
       origin.y + 2.3 * Math.sin(t * 0.24),

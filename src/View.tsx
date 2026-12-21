@@ -7,15 +7,16 @@ import { landscape, environment, woods, sunlight } from './terrain'
 import { aircraftLayer, cockpit } from './cockpit'
 import { models, type Model } from './aircraft'
 import { makePlane } from './plane'
-import { airports } from './airport'
+import { airportTraffic, frenchAirports } from './airport'
+import { mapPack } from './downloads'
 import { samedan } from './samedan'
 import { particles } from './effects'
 import { sunFlare, vignette } from './lens'
 import { water } from './water'
 import { guidance } from './guidance'
 import { MenuFlight, propellerBlur } from './menuFlight'
-import { stepTime } from './flight'
-import { J, S, inEngadin, height, rad, clamp, smooth } from './world'
+import { obstacles, stepTime } from './flight'
+import { J, S, inEngadin, height, rad, clamp, smooth, type Field } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -24,8 +25,7 @@ function build() {
   const planes: Partial<Record<Model, ReturnType<typeof makePlane>>> = {}
   const cabins: Partial<Record<Model, ReturnType<typeof cockpit>>> = {}
   const parked: Partial<Record<Model, T.Mesh>> = {}
-  const lakes = water(sim.images.sky),
-    markers = guidance(),
+  const markers = guidance(),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
     shade = vignette(),
@@ -40,21 +40,40 @@ function build() {
   sun.shadow.camera.layers.enable(aircraftLayer)
   sun.layers.enable(aircraftLayer)
   ambient.layers.enable(aircraftLayer)
-  const forest = woods(sim.images)
-  const fields = airports(parked, sim.geos, sim.images.sky)
-  scene.add(
-    sky,
-    shade,
-    flare,
-    terrain.group,
-    lakes.group,
-    markers.group,
-    forest,
-    fields.group,
-    ambient,
-    sun,
-    sun.target,
-  )
+  // Both regions register collision boxes. Clear them once, before either is built.
+  obstacles.length = 0
+  const fields = airportTraffic(parked, sim.geos, sim.images.sky)
+  scene.add(sky, shade, flare, terrain.group, markers.group, fields.group, ambient, sun, sun.target)
+  function buildFrance() {
+    const group = new T.Group()
+    const lakes = water(sim.images.sky)
+    const forest = woods(sim.images)
+    // The apron must be populated before the optional runway aircraft.
+    fields.reset()
+    group.add(lakes.group, forest, frenchAirports(fields.park))
+    scene.add(group)
+    return { group, forest, lakes }
+  }
+  let france: ReturnType<typeof buildFrance> | undefined
+  let village: T.Group | undefined
+
+  // Use the small photos already in the offline shell while choosing a map.
+  const backdrops = new Map<Field, T.Texture>()
+  function backdrop(field: Field, aspect: number) {
+    let texture = backdrops.get(field)
+    if (!texture) {
+      texture = new T.TextureLoader().load('/preview-' + field.id + '.jpg', () => sim.redraw())
+      texture.colorSpace = T.SRGBColorSpace
+      backdrops.set(field, texture)
+    }
+    const image = texture.image as HTMLImageElement | null
+    if (image) {
+      const ratio = (aspect * image.height) / image.width
+      texture.repeat.set(Math.min(1, ratio), Math.min(1, 1 / ratio))
+      texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2)
+    }
+    return texture
+  }
   const preview = new MenuFlight()
   const propeller = propellerBlur()
   function preparePlanes(selected: Model) {
@@ -75,13 +94,27 @@ function build() {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
-  let village: T.Group | undefined
   let accumulator = 0,
     lastId = -1,
     lastTime = 0,
     first = true
-  function tick(camera: T.PerspectiveCamera, delta: number, quality: number) {
+  function tick(world: T.Scene, camera: T.PerspectiveCamera, delta: number, quality: number) {
     const f = sim.f
+    const field = sim.menu ? (sim.menuField ?? sim.departure.field) : inEngadin(f.p.x) ? S : J
+    const loaded = mapPack(field).loaded
+    const swiss = field === S
+    world.background = loaded ? null : backdrop(field, camera.aspect)
+    terrain.group.visible = fields.group.visible = sky.visible = flare.visible = loaded
+    if (loaded && !swiss) france ??= buildFrance()
+    if (loaded && swiss && !village) {
+      village = samedan(sim.buildings!)
+      scene.add(village)
+    }
+    if (village) village.visible = swiss
+    if (france) {
+      france.group.visible = !swiss
+      france.forest.visible = quality >= 1
+    }
     const scale = f.spec.scale
     const fresh = lastId !== sim.resetId
     if (fresh) {
@@ -119,23 +152,10 @@ function build() {
     propeller.visible = previewTime > 0 && f.model === '172'
     if (propeller.visible) propeller.rotation.z = previewTime * 18
     fields.update()
-    forest.visible = quality >= 1
-    sun.castShadow = f.agl < 95
+    sun.castShadow = !sim.menu && f.agl < 95
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
-      const field = sim.menuField ?? sim.departure.field
-      // Keep rendering the Alps until the Swiss textures and elevation data are ready.
-      const loaded = field === S && !sim.buildings ? J : field
-      preview.update(
-        f,
-        plane.group,
-        camera,
-        sim.menu,
-        previewDelta,
-        window.innerHeight,
-        loaded,
-        sim.menuFrame,
-      )
+      preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight, field, sim.menuFrame)
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
@@ -144,15 +164,9 @@ function build() {
       camera.layers.enable(aircraftLayer)
       exterior(camera, scale, delta)
     }
-    const swiss = inEngadin(plane.group.position.x)
-    if (swiss && !village) {
-      village = samedan(sim.buildings!)
-      scene.add(village)
-    }
-    if (village) village.visible = swiss
-    terrain.update(plane.group.position)
+    if (loaded) terrain.update(plane.group.position)
     markers.update(sim.normalFlight, f.p, camera)
-    lakes.update(f, camera, quality)
+    if (!swiss) france?.lakes.update(f, camera, quality)
     fx.update(camera)
     sky.position.copy(camera.position)
     flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
@@ -249,7 +263,8 @@ function build() {
     propeller.material.dispose()
     for (const cabin of Object.values(cabins)) cabin.dispose()
     markers.dispose()
-    lakes.dispose()
+    france?.lakes.dispose()
+    for (const texture of backdrops.values()) texture.dispose()
     shade.geometry.dispose()
     shade.material.dispose()
     flare.dispose()
@@ -298,7 +313,7 @@ function Scene({ setLost }: ViewProps) {
     }
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
-    const cabin = tick(camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
+    const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
     gl.render(world, camera)
     cabin?.render(gl, world)
     // Keep the loading screen opaque through the first frame of the new map.

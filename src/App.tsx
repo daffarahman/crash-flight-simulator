@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { base, startDownloads, useDownloads } from './downloads'
+import { sky, startDownloads, useDownloads } from './downloads'
 import { keyboard } from './sim'
 import { HUD } from './Hud'
 
@@ -55,7 +55,7 @@ function Game() {
   if (!supported) return <GraphicsNotice />
   return (
     <div className="game">
-      <Suspense fallback={null}>{base.loaded && <View setLost={setLost} />}</Suspense>
+      <Suspense fallback={null}>{sky.loaded && <View setLost={setLost} />}</Suspense>
       <div inert={lost}>
         <HUD />
       </div>

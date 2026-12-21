@@ -9,8 +9,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { models, type Model } from './aircraft'
-import { aircraftPacks, download, mb } from './downloads'
+import { models } from './aircraft'
+import { aircraftPacks, download, mb, type Pack } from './downloads'
 import { InstallButton, MenuStatus } from './Offline'
 import { AccountButton, accountsEnabled } from './Account'
 import { sim } from './sim'
@@ -97,9 +97,9 @@ function AircraftStrip({ field }: { field: Field }) {
   )
 }
 
-type HangarProps = { children: ReactNode; field: Field; swiss: boolean; obstacle?: Model }
+type HangarProps = { children: ReactNode; field: Field; missing?: Pack }
 
-export function Hangar({ children, field, swiss, obstacle }: HangarProps) {
+export function Hangar({ children, field, missing }: HangarProps) {
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const space = preview.current!
@@ -119,9 +119,7 @@ export function Hangar({ children, field, swiss, obstacle }: HangarProps) {
     <>
       {children}
       <div className="preview-space" ref={preview}>
-        {sim.menu !== 'route-map' && sim.menu !== 'free-map' && (
-          <MenuStatus swiss={swiss} obstacle={obstacle} />
-        )}
+        {sim.menu !== 'route-map' && sim.menu !== 'free-map' && <MenuStatus missing={missing} />}
       </div>
       <footer className="menu-tools">
         <div className="menu-files">
