@@ -113,19 +113,21 @@ try {
     }
   }
   const circuit = async () => {
-    await samedan.evaluate(async (tile) => {
-      await Promise.all(
-        tile
-          .closest('nav')
-          .getAnimations()
-          .map((animation) => animation.finished),
-      )
+    await samedan.evaluate((tile) => {
+      // Reduced-motion animationstart events from opening the airport page
+      // can still be queued after animation.finished. Count from the click.
       window.menuAnimations = []
-      document.addEventListener('animationstart', function track(event) {
-        if (!event.target.matches('.menu-page')) return
-        window.menuAnimations.push(event.animationName)
-        if (window.menuAnimations.length === 6) document.removeEventListener('animationstart', track)
-      })
+      tile.addEventListener(
+        'click',
+        () => {
+          document.addEventListener('animationstart', function track(event) {
+            if (!event.target.matches('.menu-page')) return
+            window.menuAnimations.push(event.animationName)
+            if (window.menuAnimations.length === 6) document.removeEventListener('animationstart', track)
+          })
+        },
+        { once: true },
+      )
     })
     await samedan.click()
     await page.locator('.menu-takeoff [aria-label="Runway 21"]').click()
