@@ -165,7 +165,7 @@ export function AirportChart({ start, model, choose, obstacle }: Props) {
         {spots.map((spot) => (
           <button
             key={spot.title}
-            className="chart-spot"
+            className="chart-spot circle-button"
             style={{
               left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
               top:

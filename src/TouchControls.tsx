@@ -250,7 +250,7 @@ function useGesture(begin: (e: Pointer) => Gesture) {
   }
 }
 
-function Joystick() {
+export function Joystick() {
   const { touch } = sim.f
   const handlers = useGesture((start) => {
     const box = start.currentTarget.getBoundingClientRect()
@@ -289,7 +289,7 @@ function Joystick() {
   )
 }
 
-function Throttle() {
+export function Throttle() {
   const f = sim.f
   const { touch } = f
   const handlers = useGesture((start) => {
@@ -325,6 +325,7 @@ function Throttle() {
       aria-description="Drag up or down for power and sideways for rudder"
       aria-orientation="vertical"
       aria-valuenow={Math.round(f.throttle * 100)}
+      aria-valuetext={Math.round(f.throttle * 100) + '%'}
       onKeyDown={(e) => {
         const power = Math.round(f.throttle * 100)
         const targets: Record<string, number> = {
@@ -348,7 +349,9 @@ function Throttle() {
         <div
           className="thumb"
           style={{ top: (1 - f.throttle) * 100 + '%', left: 50 + touch.yaw * 80 + '%' }}
-        />
+        >
+          THR
+        </div>
       </div>
     </div>
   )
@@ -366,7 +369,7 @@ export function WheelBrake() {
   })
   return (
     <button
-      className="wheelBrake"
+      className="wheelBrake circle-button"
       aria-label="Hold wheel brakes"
       aria-pressed={touch.braking}
       onKeyDown={(e) => {
@@ -386,14 +389,5 @@ export function WheelBrake() {
         <path d="M4 4.5a11 11 0 0 0 0 15m16 0a11 11 0 0 0 0-15M12 8.5v4M12 15.5v.1" />
       </svg>
     </button>
-  )
-}
-
-export function TouchControls({ tilt }: { tilt: boolean }) {
-  return (
-    <div className="touch">
-      {!tilt && <Joystick />}
-      <Throttle />
-    </div>
   )
 }

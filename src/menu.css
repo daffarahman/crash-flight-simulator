@@ -46,27 +46,21 @@
   opacity: 0.66;
 }
 .chart-map .chart-spot {
+  --rim: 2px;
+  --bevel: 1px;
   position: absolute;
   width: 44px;
   height: 44px;
   translate: -50% -50%;
+  /* Keep the full tap target while fitting the visible markers on the runway. */
+  border: 5px solid transparent;
+  border-radius: var(--pill);
+  box-shadow: none;
 }
-.chart-spot svg {
-  background: #102036;
-  box-sizing: content-box;
-  border-radius: 50%;
-  padding: 5px;
-  border: 2px solid white;
-}
-.chart-spot[aria-pressed='true'] svg {
+.chart-map .chart-spot[aria-pressed='true'] {
+  --button-face: linear-gradient(#ffda59, #ff960b);
+  border-width: 2px;
   color: #111c28;
-  background: var(--accent);
-  padding: 8px;
-  border-color: white;
-}
-.chart-spot[aria-pressed='false']:hover svg {
-  background: #354f6d;
-  color: white;
 }
 .chart-data {
   display: flex;
@@ -95,9 +89,11 @@
 }
 
 @container (max-width: 450px) {
-  .chart-spot svg,
-  .chart-spot[aria-pressed='true'] svg {
-    padding: 3px;
+  .chart-map .chart-spot,
+  .chart-map .chart-spot[aria-pressed='true'] {
+    border-width: 9px;
+  }
+  .chart-spot svg {
     max-width: 16px;
     max-height: 16px;
   }

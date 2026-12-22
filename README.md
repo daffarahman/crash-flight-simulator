@@ -118,7 +118,7 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 Press **I** to move into the left seat or return to the chase position in Orbit. Resetting a flight keeps you in the cockpit. An airframe failure switches to Orbit.
 
-The **Boeing 707** and **Airbus A320-200** share a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. The bottom controls include flaps and landing gear. Press **H** to hide or restore the instruments.
+The **Boeing 707** and **Airbus A320-200** share a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the sliders on the right for flaps and throttle and the wheel icon at the bottom for landing gear. Press **H** to hide or restore the instruments.
 
 | Boeing 707 | Airbus A320-200 |
 | --- | --- |
@@ -220,12 +220,13 @@ On a phone or tablet, hold your device in landscape. If the game shows a rotatio
 
 On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
 
-After three seconds without touch input, the joystick and throttle fade out. The bottom buttons also fade except in the jet cockpits, where **Brake**, **Flaps** and **Gear** stay visible. Tap the view to bring back the controls. They stay visible while you hold a control or the flap slider is open.
+On touch devices, the joystick and sliders fade out after three seconds without input. The bottom buttons also fade except in the jet cockpits, where the brake and landing gear controls stay visible. Tap the view to bring back the controls. They stay visible while you hold a control.
 
 - **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpits face forward. Map follows the aircraft automatically.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
-- **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
-- **Bottom buttons** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the button shows the current flap angle. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
+- **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
+- **Flaps** — Drag the smaller slider beside the throttle down to extend the flaps or up toward 0° to retract them.
+- **Bottom buttons** — Hold **Brake** to apply the wheel brakes. Tap the wheel icon to raise or lower the landing gear on either jet in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
 
 ### Tilt
 
@@ -233,7 +234,7 @@ Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow mot
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
 - The four 3D cameras roll with your device, even on the runway. The green scales follow the aircraft while the touch controls stay fixed. The map stays north up.
-- The right slider and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
+- The sliders and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 
 Motion readings stay on your device. Use HTTPS or localhost for motion access. If the browser denies access, choose **Joystick** to continue. If readings stop during flight, the joystick returns automatically.
@@ -245,7 +246,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | Up / Down | Push the nose down / pull the nose up |
 | Left / Right or A / D | Roll left / right |
 | Q / E | Rudder and nose-wheel steering |
-| W / S or drag the THR percentage | Raise / lower throttle |
+| W / S or drag the right slider up / down | Raise / lower throttle |
 | [ / ] | Trim nose down / up (automatic in A320 Normal Law) |
 | G | Extend or retract gear, subject to weight-on-wheels interlock |
 | F / V | Extend / retract flaps one step |
@@ -258,7 +259,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | M / K | Toggle Map and the previous view / show controls |
 | P / R | Pause or resume / reset the current start |
 
-The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom controls include flaps, landing gear and either the desktop throttle or the touch brake. Opening a dialog suspends simulation.
+The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The right slider follows the throttle setting in every flight view, including when you use W and S. The smaller slider to its left follows the flap setting. Opening a dialog suspends simulation.
 
 In exterior views the green scales face the camera and bank with the aircraft. The winged circle (birdie) marks where the current flight path from wheel height meets the runway, terrain or water. It assumes constant velocity, so a flare or turn changes the indicated spot. With clear sky ahead it shows the direction of travel. It disappears on the ground and when you look away from the flight path.
 

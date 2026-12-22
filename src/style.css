@@ -67,7 +67,7 @@ button {
     background 0.16s,
     transform 0.16s;
 }
-button:hover {
+button:where(:not(.circle-button)):hover {
   background: #ffffff26;
 }
 button:active {
@@ -83,12 +83,48 @@ svg {
   stroke-width: 1.85;
 }
 button > svg:not([width='14']):not([width='16']) {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size, 20px);
+  height: var(--icon-size, 20px);
+}
+/* Separate concentric circles keep the bevel round at fractional display scales. */
+.circle-button {
+  --rim: 3px;
+  --bevel: 2px;
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--pill);
+  color: white;
+  background: linear-gradient(#b95206, #ffad0a 35%, #ffdb4d 52%, #ff9f06 72%, #b94e03) padding-box;
+  box-shadow:
+    0 0 0 1px #50250080,
+    0 2px 4px #10090066;
+}
+.circle-button::before,
+.circle-button::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: var(--rim);
+  border-radius: 50%;
+  background: linear-gradient(#fff 8%, #edece6 33%, #969490 70%, #575455);
+  pointer-events: none;
+}
+.circle-button::after {
+  inset: calc(var(--rim) + var(--bevel));
+  background: var(--button-face, linear-gradient(#393638, #201f23));
+}
+.circle-button > svg {
+  stroke-width: 2.2;
+  filter: drop-shadow(0 1px 1px #0008);
+}
+@media (hover: hover) {
+  .circle-button:enabled:hover::after {
+    filter: brightness(1.25);
+  }
 }
 .hud {
-  --button-size: 46px;
-  --system-size: 66px;
+  --button-size: 60px;
+  --system-size: 72px;
   --tape-width: 116px;
   --control-bg: rgba(12, 25, 41, 0.52);
   pointer-events: none;
@@ -127,35 +163,35 @@ button.glass:hover {
   display: flex;
   gap: 8px;
 }
-.pauseButton {
-  padding: 0 10px;
-  gap: 6px;
-}
-.pauseButton svg {
-  color: var(--accent);
-}
 .flightTools button,
-.map-toggle,
-.show {
+.map-toggle {
+  --rim: 4px;
+  --icon-size: calc(var(--button-size) * 0.44);
   min-width: var(--button-size);
   height: var(--button-size);
 }
-.flightTools button,
-.map-toggle,
-.systems button,
-.thr {
-  background: var(--control-bg);
-  border-radius: var(--pill);
+.pauseButton svg {
+  stroke-width: 0.6;
+  scale: 1.1;
 }
-@media (hover: hover) {
-  .flightTools button:hover,
-  .map-toggle:hover,
-  .systems button:enabled:hover,
-  .thr:hover {
-    background: var(--ink);
+@media (width > 620px) or (height > 500px) {
+  .pauseButton:has(span) {
+    padding: 0 10px;
+    gap: 6px;
+    background: var(--control-bg);
+    box-shadow: none;
+  }
+  .pauseButton:has(span)::before,
+  .pauseButton:has(span)::after {
+    display: none;
+  }
+  .pauseButton:has(span) svg {
+    color: var(--accent);
   }
 }
 .show {
+  width: 46px;
+  height: 46px;
   top: calc(var(--edge) + var(--safe-top));
   right: calc(var(--edge) + var(--safe-x));
 }
@@ -166,7 +202,7 @@ button.glass:hover {
   top: var(--edge);
 }
 .map-toggle[aria-pressed='true'] {
-  color: var(--accent);
+  color: #ffca45;
 }
 .compass,
 .tape {
@@ -344,122 +380,113 @@ button.glass:hover {
   gap: 12px;
   white-space: nowrap;
 }
-.jet .systems {
-  --control-bg: rgba(10, 21, 33, 0.75);
-}
-.jet .systems :is(.thr, button) {
-  box-shadow: inset 0 0 0 1px #d4e7ff29;
-}
-.thr,
 .systems button {
+  --rim: 4px;
   width: var(--system-size);
   height: var(--system-size);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   flex-direction: column;
   gap: 3px;
 }
-.thr {
-  position: relative;
-}
-.thr input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  cursor: ew-resize;
-  opacity: 0;
-}
-.thr:focus-within {
-  outline: 2px solid var(--accent);
+.landing-gear {
+  --icon-size: calc(var(--system-size) * 0.52);
 }
 .systems span {
   font: 670 10px/12px Inter;
   text-transform: uppercase;
   letter-spacing: 0.85px;
-  color: #bfcedc;
 }
-.systems strong {
-  font: 600 16px/20px var(--mono);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: white;
+.slider {
+  position: relative;
+  block-size: var(--slider-size);
+  border-radius: var(--pill);
+  background: var(--control-bg);
+  /* Leave one knob diameter outside the percentage-based travel in either orientation. */
+  padding-inline-end: var(--slider-size);
 }
-.flap-control [aria-expanded='true'] {
-  background: var(--ink);
+.slider-fill {
+  box-sizing: content-box;
+  padding-inline-end: var(--slider-size);
+  block-size: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff961c, #ffbf32);
 }
-.flap-control [aria-expanded='true'] span,
-.flap-angles [data-selected='true'] {
-  color: var(--accent);
+.slider input {
+  appearance: none;
+  writing-mode: inherit;
+  direction: inherit;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 5px;
+  border-radius: inherit;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(var(--slider-size) - 10px);
+  height: calc(var(--slider-size) - 10px);
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #08112445;
+}
+.slider input::-moz-range-thumb {
+  width: calc(var(--slider-size) - 10px);
+  height: calc(var(--slider-size) - 10px);
+  border: none;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #08112445;
+}
+.setting .slider {
+  --slider-size: 34px;
+  width: min(50%, 180px);
+  background: #445567;
 }
 .flap-slider {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: max(100%, 216px);
-  height: 56px;
-  background: #0f1925f2;
-  pointer-events: auto;
+  --slider-size: var(--flap-width);
+  position: relative;
+  container-type: size;
+  width: var(--slider-size);
+  height: calc(var(--lever) * 0.86);
+  margin-left: auto;
+  margin-right: var(--steering-space);
+}
+.flap-slider .slider {
+  writing-mode: vertical-lr;
+  height: 100%;
+}
+.flap-slider input {
+  cursor: ns-resize;
 }
 .flap-angles {
   position: absolute;
-  inset: 7px 22px auto;
+  inset: calc(var(--slider-size) / 2) 0;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: space-between;
-  color: #cedbe7;
-  height: 32px;
-  border-bottom: 4px solid #637281;
+  pointer-events: none;
 }
 .flap-angles b {
-  position: relative;
-  width: 0;
+  height: 0;
   display: grid;
-  justify-content: center;
-  font: 600 13px/16px var(--mono);
+  align-content: center;
+  font: 600 12px/1 var(--mono);
+  text-shadow: 0 1px 2px #0009;
 }
-.flap-fill {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  height: 4px;
-  background: var(--accent);
+.flap-angles [data-filled='true'] {
+  color: #131d2b;
+  text-shadow: none;
 }
-.flap-angles b::after,
-.flap-fill::after {
-  content: '';
-  position: absolute;
-  top: calc(100% + 2px);
-  right: 0;
-  transform: translate(50%, -50%);
-  width: 6px;
-  aspect-ratio: 1;
-  background: #cedbe7;
-  border-radius: 50%;
-}
-.flap-fill::after {
-  top: 50%;
-  width: 18px;
-  background: white;
-}
-.flap-slider input {
-  position: absolute;
-  inset: 0 14px;
-  margin: 0;
-  padding: 0;
-  width: calc(100% - 28px);
-  height: 100%;
-  touch-action: none;
-  opacity: 0;
-}
-.flap-slider:has(:focus-visible) {
-  outline: 2px solid var(--accent);
-}
-.systems:has(.flap-slider) {
-  margin-top: 64px;
+@container (height < 150px) {
+  .flap-angles b[data-selected='false'] {
+    font-size: 0;
+    width: 8px;
+    box-shadow: 0 0 0 1px currentColor;
+  }
 }
 .flight-map {
   position: absolute;
@@ -495,7 +522,8 @@ kbd {
   gap: 12px;
   width: min(360px, 100% - 2 * var(--edge));
   padding: 12px 6px 12px 14px;
-  background: white;
+  background: rgb(255 255 255 / 75%);
+  backdrop-filter: blur(20px);
   color: #34363c;
   border-radius: 18px;
   box-shadow: 0 4px 18px #07132126;
@@ -536,12 +564,6 @@ kbd {
 .status button:hover {
   background: #f1f2f4;
 }
-/* The slider shares the notification space between the touch controls. */
-@media (pointer: coarse), (max-height: 610px) and (max-width: 1249px) {
-  .status:has(+ .systems .flap-slider) {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .status {
     animation: notify-in 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -554,6 +576,23 @@ kbd {
   }
 }
 @media (pointer: fine) {
+  /* A short window leaves no gap between the speed readouts and the gear button. */
+  @container (540px <= width < 1250px) and (height < 650px) {
+    .status {
+      position: absolute;
+      bottom: 0;
+      left: var(--edge);
+      max-width: calc(50% - var(--edge) - var(--system-size) / 2 - 12px);
+    }
+  }
+  @container (width < 740px) and (height < 650px) {
+    .status {
+      grid-template-columns: 1fr 44px;
+    }
+    .status-avatar {
+      display: none;
+    }
+  }
   @container (min-width: 1250px) {
     .status {
       position: absolute;
@@ -912,9 +951,13 @@ input {
 }
 @media (max-width: 850px), (max-height: 610px), (pointer: coarse) and (max-width: 980px) {
   .hud {
-    --button-size: 44px;
-    --system-size: 54px;
+    --button-size: 52px;
+    --system-size: 60px;
     --tape-width: 94px;
+  }
+  .show {
+    width: 44px;
+    height: 44px;
   }
   .compass {
     --ruler-height: 32px;
@@ -936,9 +979,16 @@ input {
   .strip {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
   }
-  .systems strong {
-    font-size: 14px;
-    gap: 3px;
+  .systems .circle-button {
+    gap: 1px;
+  }
+  .flightTools button,
+  .map-toggle {
+    --rim: 3px;
+  }
+  .systems span {
+    font-size: 9px;
+    letter-spacing: 0.3px;
   }
   .tape {
     --readout-height: 34px;
@@ -949,6 +999,15 @@ input {
   }
   .bindings {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 520px), (max-height: 340px) {
+  .hud {
+    --button-size: 48px;
+    --system-size: 54px;
+  }
+  .systems button {
+    --rim: 3px;
   }
 }
 @media (max-width: 680px) {
@@ -977,17 +1036,6 @@ input {
   .compass {
     top: calc(var(--edge) + var(--button-size) + 10px);
     width: min(72vw, 320px);
-  }
-}
-@media (max-width: 470px), (pointer: coarse) and (orientation: landscape) and (max-width: 980px) {
-  .systems span {
-    font-size: 9px;
-    letter-spacing: 0.5px;
-  }
-  .systems strong {
-    font-size: 13px;
-    line-height: 16px;
-    gap: 2px;
   }
 }
 @media (max-width: 620px) and (max-height: 500px) {
@@ -1019,18 +1067,128 @@ input {
     justify-content: center;
   }
 }
+.instruments > * {
+  /* Keep the instrument columns clear, even when the joystick is hidden in Tilt. */
+  --control-inset: calc(var(--edge) + var(--tape-width) + clamp(10px, 2cqw, 24px));
+  --stick: clamp(100px, min(35cqh, 16cqw), 164px);
+  --rail: clamp(52px, 14cqmin, 60px);
+  --flap-width: 44px;
+  --steering-space: calc(var(--rail) * 0.7);
+  --levers-width: calc(var(--rail) + 2 * var(--steering-space) + var(--flap-width));
+  --lever: clamp(108px, 40cqh, 200px);
+  --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
+}
+.flight-inputs {
+  position: absolute;
+  display: flex;
+  left: var(--control-inset);
+  right: var(--control-inset);
+  bottom: var(--controls-bottom);
+  justify-content: space-between;
+  align-items: flex-end;
+}
+/* Cockpit scales sit on the windshield, leaving the edges for thumbs. */
+.instruments.cockpit > * {
+  --control-inset: var(--edge);
+}
+.joystick,
+.throttle,
+.wheelBrake {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.joystick,
+.throttle {
+  position: relative;
+  border-radius: var(--pill);
+  background: var(--control-bg);
+}
+.joystick {
+  align-self: center;
+  width: var(--stick);
+  height: var(--stick);
+}
+.throttle {
+  width: var(--rail);
+  height: var(--lever);
+  /* Leave room for the white thumb to travel sideways when steering. */
+  margin-right: var(--steering-space);
+}
+.throttle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.stickTravel,
+.leverTravel {
+  position: absolute;
+  inset: calc(var(--rail) / 2);
+  pointer-events: none;
+}
+.leverTravel {
+  left: 0;
+  right: 0;
+}
+.thumb {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: calc(var(--rail) - 12px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+}
+.throttle .thumb {
+  display: grid;
+  place-items: center;
+  font: 750 calc(var(--rail) * 0.21) Inter;
+  color: #131d2b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flight-inputs [data-centered='true'] .thumb {
+    transition: left 140ms ease-out;
+  }
+  .flight-inputs .joystick[data-centered='true'] .thumb {
+    transition-property: left, top;
+  }
+}
+@media (pointer: fine) {
+  /* Keep the lever stationary when switching cameras or opening the map. */
+  .instruments > * {
+    --control-inset: var(--edge);
+    --lever-space: calc(var(--edge) + var(--levers-width));
+  }
+  .instruments > .alt {
+    right: calc(var(--lever-space) + 8px);
+  }
+  .throttle {
+    cursor: ns-resize;
+  }
+  @container (max-width: 780px) {
+    .instruments > * {
+      --rail: 44px;
+      --flap-width: 36px;
+      --steering-space: 24px;
+      --tape-width: 80px;
+    }
+  }
+  @container (min-width: 1250px) {
+    .flight-inputs {
+      --controls-bottom: calc(var(--edge) + 80px);
+    }
+  }
+}
+@container (width < 780px) {
+  /* Keep the controls above the notification on narrow screens. */
+  .flight-inputs {
+    --controls-bottom: calc(var(--edge) + var(--system-size) + 84px);
+    --lever: clamp(104px, 100cqh - var(--controls-bottom) - var(--edge) - var(--button-size) - 8px, min(40cqh, 200px));
+  }
+}
 @media (pointer: coarse) {
   .panel header button {
     width: 44px;
     height: 44px;
-  }
-  .instruments > * {
-    /* Keep the instrument columns clear, even when the joystick is hidden in Tilt. */
-    --control-inset: calc(var(--edge) + var(--tape-width) + clamp(10px, 2cqw, 24px));
-    --stick: clamp(100px, min(35cqh, 16cqw), 164px);
-    --rail: clamp(52px, 14cqmin, 60px);
-    --lever: clamp(108px, 40cqh, 200px);
-    --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
   }
   .tape {
     --scale-top: calc(var(--edge) + var(--button-size) + 8px);
@@ -1040,34 +1198,21 @@ input {
     height: var(--scale-height);
   }
   .status {
-    max-width: calc(100% - 2 * (var(--control-inset) + var(--stick) + 8px));
+    max-width: calc(100% - 2 * (var(--control-inset) + max(var(--stick), var(--levers-width)) + 8px));
   }
   /* Hide hit targets too, so a tap to wake the controls cannot change the aircraft. */
-  .instruments[data-controls-idle]:not(:has(.flap-slider, :focus-visible)) {
-    & .touch,
+  .instruments[data-controls-idle]:not(:has(:focus-visible)) {
+    & .flight-inputs,
     &:not(.jet) .systems {
       opacity: 0;
       visibility: hidden;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .touch,
+    .flight-inputs,
     .systems {
       transition: opacity 200ms ease, visibility 200ms;
     }
-  }
-  .touch {
-    position: absolute;
-    display: flex;
-    left: var(--control-inset);
-    right: var(--control-inset);
-    bottom: var(--controls-bottom);
-    justify-content: space-between;
-    align-items: center;
-  }
-  /* Cockpit scales sit on the windshield, leaving the edges for thumbs. */
-  .instruments.cockpit > * {
-    --control-inset: var(--edge);
   }
   @container (max-height: 500px) {
     .jet .status {
@@ -1078,64 +1223,8 @@ input {
       display: none;
     }
   }
-  .joystick,
-  .throttle,
-  .wheelBrake {
-    pointer-events: auto;
-    touch-action: none;
-    -webkit-tap-highlight-color: transparent;
-    -webkit-touch-callout: none;
-  }
-  .joystick,
-  .throttle {
-    position: relative;
-    border-radius: var(--pill);
-    background: var(--control-bg);
-  }
-  .joystick {
-    width: var(--stick);
-    height: var(--stick);
-  }
-  .throttle {
-    width: var(--rail);
-    height: var(--lever);
-    margin-left: auto;
-    /* Leave room for the white thumb to travel sideways when steering. */
-    margin-right: calc(var(--rail) * 0.6);
-  }
-  .throttle:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-  }
-  .stickTravel,
-  .leverTravel {
-    position: absolute;
-    inset: calc(var(--rail) / 2);
-    pointer-events: none;
-  }
-  .leverTravel {
-    left: 0;
-    right: 0;
-  }
-  .thumb {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    width: calc(var(--rail) - 12px);
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: #fff;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .touch [data-centered='true'] .thumb {
-      transition: left 140ms ease-out;
-    }
-    .touch .joystick[data-centered='true'] .thumb {
-      transition-property: left, top;
-    }
-  }
-  .systems .wheelBrake[aria-pressed='true'],
-  .wheelBrake[aria-pressed='true'] span {
-    background: var(--accent);
+  .wheelBrake[aria-pressed='true'] {
+    --button-face: linear-gradient(#ffda59, #ff960b);
     color: #101c29;
   }
   @container (640px <= width < 780px) or (width < 520px) {
@@ -1156,12 +1245,7 @@ input {
       font-size: 16px;
     }
   }
-  @container (width < 640px) {
-    /* Keep the thumbs above the notification and flap slider on narrow phones. */
-    .touch {
-      --controls-bottom: calc(var(--edge) + var(--system-size) + 72px);
-      --lever: clamp(104px, 100cqh - var(--controls-bottom) - var(--edge) - var(--button-size) - 8px, 40cqh);
-    }
+  @container (width < 780px) {
     .status {
       max-width: calc(100% - 2 * var(--control-inset));
     }
@@ -1202,6 +1286,45 @@ input {
   position: absolute;
   inset: 0;
   --reach: 28cqw;
+}
+@media (pointer: fine) {
+  .aircraft-hud {
+    inset-inline: var(--lever-space);
+  }
+  @container (height <= 400px) {
+    .instruments .aircraft-hud .tape {
+      height: 40cqh;
+    }
+  }
+  @container (width < 540px) {
+    .aircraft-hud {
+      inset-inline: var(--edge);
+    }
+    .instruments .aircraft-hud .tape {
+      height: 32cqh;
+      top: 37%;
+    }
+    .instruments > .tape {
+      height: 30cqh;
+      top: 37%;
+    }
+    .instruments > .alt {
+      right: var(--edge);
+    }
+    .flight-inputs {
+      --lever: clamp(98px, 22cqh, 136px);
+      --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
+    }
+    .instruments .status {
+      max-width: calc(100% - 2 * var(--edge) - var(--levers-width) - 8px);
+      align-self: flex-start;
+      margin-left: var(--edge);
+      grid-template-columns: 1fr 44px;
+    }
+    .status-avatar {
+      display: none;
+    }
+  }
 }
 .aircraft-hud :is(.tape, .compass),
 .flight-path {

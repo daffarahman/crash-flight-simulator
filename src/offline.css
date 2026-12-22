@@ -90,7 +90,7 @@
   left: 0;
 }
 .pack-status:hover,
-.pack-buttons button:not(.active):hover {
+.pack-buttons button:not(.active, .circle-button):hover {
   background: #30475c;
 }
 .pack-status svg,
@@ -153,8 +153,10 @@
 .pack-buttons button {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 12px;
   font-size: 13px;
+}
+.pack-buttons button:not(.circle-button) {
+  padding: 0 12px;
   background-color: #ffffff0f;
 }
 .pack-buttons button.active {
@@ -213,7 +215,7 @@
   .pack-row {
     gap: 8px;
   }
-  .pack-buttons button {
+  .pack-buttons button:not(.circle-button) {
     padding: 0 9px;
   }
   .pack-buttons button.active svg {

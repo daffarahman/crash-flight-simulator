@@ -223,7 +223,11 @@ function PackageRow({ pack: p }: { pack: Pack }) {
               </button>
             )}
             {!!p.saved && (
-              <button aria-label={'Remove ' + p.label} onClick={() => setConfirm(true)}>
+              <button
+                className={sim.panels[0] === 'pause' ? undefined : 'circle-button'}
+                aria-label={'Remove ' + p.label}
+                onClick={() => setConfirm(true)}
+              >
                 <Trash2 />
               </button>
             )}

@@ -27,7 +27,8 @@ import { toggleFullscreen, useFlightWakeLock } from './pwa'
 import {
   ControlPrompt,
   TiltSetting,
-  TouchControls,
+  Joystick,
+  Throttle,
   WheelBrake,
   useTiltControls,
   useTouchMode,
@@ -173,121 +174,114 @@ function ExteriorDisplay({ touch }: { touch: boolean }) {
   )
 }
 
+type SliderProps = {
+  label: string
+  value: number
+  max: number
+  valueText: string
+  vertical?: boolean
+  onChange: (value: number) => void
+}
+
+function Slider({ label, value, max, valueText, vertical, onChange }: SliderProps) {
+  return (
+    <div className="slider">
+      {value > 0 && <div className="slider-fill" style={{ inlineSize: (value / max) * 100 + '%' }} />}
+      <input
+        type="range"
+        aria-label={label}
+        aria-orientation={vertical ? 'vertical' : 'horizontal'}
+        aria-valuetext={valueText}
+        min={0}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
+        onPointerUp={(e) => e.currentTarget.blur()}
+      />
+    </div>
+  )
+}
+
 function FlapControl() {
   const f = sim.f
   const stops = f.spec.flapDetents
   const selected = stops.indexOf(f.flapTarget)
-  const [open, setOpen] = useState(false)
-  const control = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    if (sim.panel || sim.normalFlight?.transition) {
-      setOpen(false)
-      return
-    }
-    function outside(e: PointerEvent) {
-      if (!control.current?.contains(e.target as Node)) setOpen(false)
-    }
-    function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      setOpen(false)
-      control.current?.querySelector('button')?.focus()
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [open, sim.panel, sim.normalFlight?.transition])
-
   return (
-    <div ref={control} className="flap-control">
-      <button
-        title="Flaps · F extends, V retracts"
-        aria-expanded={open}
-        aria-controls={open ? 'flap-slider' : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <span>FLAPS</span>
-        <strong>{round(sim.running ? f.flaps : f.flapTarget)}°</strong>
-      </button>
-      {open && (
-        <div className="flap-slider glass" id="flap-slider">
-          <div className="flap-angles" aria-hidden="true">
-            {stops.map((angle, index) => (
-              <b key={angle} data-selected={index === selected}>
-                {angle}°
-              </b>
-            ))}
-            <div className="flap-fill" style={{ width: (selected / (stops.length - 1)) * 100 + '%' }} />
-          </div>
-          <input
-            type="range"
-            aria-label="Flaps"
-            aria-valuetext={f.flapTarget + '°'}
-            min={0}
-            max={stops.length - 1}
-            step={1}
-            value={selected}
-            onChange={(e) => {
-              f.flapTarget = stops[e.currentTarget.valueAsNumber]
-              sim.dirty()
-            }}
-            onPointerUp={(e) => e.currentTarget.blur()}
-          />
-        </div>
-      )}
+    <div className="flap-slider" title="Flaps · F extends, V retracts">
+      <Slider
+        vertical
+        label="Flaps"
+        valueText={f.flapTarget + '°'}
+        max={stops.length - 1}
+        value={selected}
+        onChange={(index) => {
+          f.flapTarget = stops[index]
+          sim.dirty()
+        }}
+      />
+      <div className="flap-angles" aria-hidden="true">
+        {stops.map((angle, index) => (
+          <b key={angle} data-filled={index <= selected} data-selected={index === selected}>
+            {angle}°
+          </b>
+        ))}
+      </div>
     </div>
   )
 }
-function Systems({ touch }: { touch: boolean }) {
+
+function LandingGear() {
   const f = sim.f
-  const gear = f.wheels.some((w) => w.busted)
-    ? 'FAIL'
-    : f.gear === 1 && f.gearTarget === 1
-      ? 'DOWN'
-      : f.gear === 0 && f.gearTarget === 0
-        ? 'UP'
-        : f.gearTarget
-          ? 'EXT'
-          : 'RET'
+  const failed = f.wheels.some((wheel) => wheel.busted)
+  const fixed = f.spec.fixedGear
+  const down = f.gearTarget === 1
+  const moving = f.gear !== f.gearTarget
+  const motion = down ? 'extending' : 'retracting'
+  const position = down ? 'down' : 'up'
+  const state = failed ? 'failed' : fixed ? 'fixed' : moving ? motion : position
+  return (
+    <button
+      className="circle-button landing-gear"
+      disabled={fixed}
+      title={fixed ? 'Fixed landing gear' : 'Landing gear · G'}
+      aria-label={'Landing gear ' + state}
+      onClick={() => sim.action('KeyG')}
+    >
+      <svg
+        viewBox="0 0 40 40"
+        aria-hidden="true"
+        className={failed || moving ? 'orange' : down ? 'green' : undefined}
+        fill="currentColor"
+      >
+        <g transform={fixed && !failed ? 'translate(-5 0)' : undefined}>
+          <path d="M21 2l8 3v8h-8zm2 12h4v6h-4zm6 0 9 5-2 3-7-4z" />
+          <circle cx="25" cy="28" r="8" fill="none" stroke="currentColor" strokeWidth="4.5" />
+          <circle cx="25" cy="28" r="3" />
+        </g>
+        {failed ? (
+          <path
+            d="M4 9l10 10M14 9 4 19"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+          />
+        ) : !fixed && (
+          <path
+            d={down
+              ? 'M2 5h4q0 7 6 10l2-4 2 10-10-1 3-2Q2 14 2 5Z'
+              : 'M3 6l10 2-4 3q1 5 8 8l-2 4Q7 20 5 13l-4 2Z'}
+          />
+        )}
+      </svg>
+    </button>
+  )
+}
+function Systems({ touch }: { touch: boolean }) {
   return (
     <div className="systems" role="group" aria-label="Aircraft systems">
-      {touch ? (
-        <WheelBrake />
-      ) : (
-        <label className="thr" title="Throttle · Drag or use W / S">
-          <span>THR</span>
-          <strong>{round(f.throttle * 100)}%</strong>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            aria-label="Throttle"
-            aria-valuetext={round(f.throttle * 100) + '%'}
-            value={round(f.throttle * 100)}
-            onChange={(e) => {
-              f.setThrottle(+e.target.value / 100)
-              sim.dirty()
-            }}
-            onPointerUp={(e) => e.currentTarget.blur()}
-          />
-        </label>
-      )}
-      <FlapControl key={sim.resetId} />
-      <button
-        disabled={f.spec.fixedGear}
-        title={f.spec.fixedGear ? 'Fixed landing gear' : 'Landing gear · G'}
-        onClick={() => sim.action('KeyG')}
-      >
-        <span>GEAR</span>
-        <strong className={gear === 'DOWN' ? 'green' : gear === 'UP' ? '' : 'orange'}>
-          {f.spec.fixedGear && gear === 'DOWN' ? 'FIXED' : gear}
-        </strong>
-      </button>
+      {touch && <WheelBrake />}
+      <LandingGear />
     </div>
   )
 }
@@ -341,6 +335,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const f = sim.f
   const touch = useTouchMode()
   const nested = sim.panels.length > 1
+  const volume = sim.muted ? 0 : round(sim.volume * 100)
   const allAircraft = sim.menu && sim.signedIn
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
@@ -361,7 +356,11 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             {panel === 'pause' && <span className="pausedAircraft">{f.spec.name}</span>}
           </div>
           {!atLimit && (
-            <button aria-label={nested ? 'Back' : 'Close'} onClick={() => sim.close()}>
+            <button
+              className={sim.panels[0] === 'pause' ? undefined : 'circle-button'}
+              aria-label={nested ? 'Back' : 'Close'}
+              onClick={() => sim.close()}
+            >
               {nested ? <ArrowLeft /> : <X />}
             </button>
           )}
@@ -383,16 +382,16 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
               {allAircraft ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}.
             </p>
-            <h3>Right slider</h3>
+            <h3>Right sliders</h3>
             <p>
-              Slide up or down to set power. Drag sideways to steer or use the rudder. Release to center the
-              rudder and keep your power setting.
+              Slide THR up or down to set power. Drag sideways to steer. Pull the smaller slider down
+              to extend flaps or up to retract them.
             </p>
             <h3>Bottom buttons</h3>
             <p>
-              Hold Brake to slow down. Tap Flaps and slide to the angle you want. Tap Flaps again to close.{' '}
+              Hold Brake to slow down.{' '}
               {allAircraft || !f.spec.fixedGear
-                ? 'Tap Gear in flight on either jet.'
+                ? 'Tap the wheel icon in flight on either jet to raise or lower the landing gear.'
                 : 'The Cessna has fixed gear.'}
             </p>
             <h3>Camera</h3>
@@ -430,6 +429,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               ))}
             </div>
             <p>
+              Drag the right slider up or down for power and sideways to steer. The smaller slider sets flaps.
               Hold W for takeoff and gently pull back with ↓ at{' '}
               {allAircraft ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}. Hold B to
               brake after touchdown.{' '}
@@ -477,12 +477,13 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             {touch && <TiltSetting tilt={tilt} />}
             <div className="setting">
               Engine volume
-              <input
-                type="range"
-                aria-label="Engine volume"
-                value={sim.muted ? 0 : sim.volume * 100}
-                onChange={(e) => {
-                  sim.volume = +e.target.value / 100
+              <Slider
+                label="Engine volume"
+                value={volume}
+                max={100}
+                valueText={volume + '%'}
+                onChange={(percent) => {
+                  sim.volume = percent / 100
                   sim.muted = !sim.volume
                   sim.sound()
                   sim.remember()
@@ -745,7 +746,7 @@ export function HUD() {
         >
           <div className="flightTools" role="group" aria-label="Flight tools">
             <button
-              className="pauseButton"
+              className="pauseButton circle-button"
               aria-label="Pause menu"
               aria-haspopup="dialog"
               title={sim.running ? 'Pause menu · P' : 'Pause menu · Start flight'}
@@ -755,23 +756,32 @@ export function HUD() {
               {!sim.running && <span>Paused</span>}
             </button>
             <button
+              className="circle-button"
               aria-label="Cycle camera"
               title={`${sim.view} view · Cycle camera (C) · Cockpit (I) · Map (M)`}
               onClick={() => sim.action('KeyC')}
             >
               <Camera />
             </button>
-            <button title={sim.muted ? 'Enable sound' : 'Mute sound'} onClick={() => sim.toggleSound()}>
+            <button
+              className="circle-button"
+              title={sim.muted ? 'Enable sound' : 'Mute sound'}
+              onClick={() => sim.toggleSound()}
+            >
               {sim.muted ? <VolumeX /> : <Volume2 />}
             </button>
             {cockpit && !jetWindow && (
-              <button className="recenter" title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
+              <button
+                className="recenter circle-button"
+                title="Recenter cockpit view"
+                onClick={() => sim.camera('Cockpit')}
+              >
                 <Scan />
               </button>
             )}
           </div>
           <button
-            className="map-toggle"
+            className="map-toggle circle-button"
             title="Toggle map · M"
             aria-label="Toggle map"
             aria-pressed={sim.view === 'Map'}
@@ -807,7 +817,13 @@ export function HUD() {
             )}
             {(!cockpit || jetWindow || touch) && <Systems touch={touch} />}
           </div>
-          {touch && sim.flying && <TouchControls tilt={tilt.enabled} />}
+          {sim.flying && (
+            <div className="flight-inputs">
+              {touch && !tilt.enabled && <Joystick />}
+              <FlapControl />
+              <Throttle />
+            </div>
+          )}
         </div>
       ) : (
         <button className="show glass" title="Show instruments" onClick={() => sim.action('KeyH')}>
