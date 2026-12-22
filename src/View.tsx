@@ -94,7 +94,7 @@ function build() {
       }
       if (!sim.menu) parked[model] ??= plane.parkedMesh()
       plane.group.visible = model === selected
-      if (model === selected) cabins[model] ??= cockpit(model, plane, data.hull0)
+      if (model === selected) cabins[model] ??= cockpit(model, plane)
     }
   }
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -250,12 +250,8 @@ function build() {
     }
     if (sim.view === 'Wing') {
       const light = f.model === '172'
-      camera.position.copy(f.at(light ? new T.Vector3(0.61, 0.32, -0.32) : new T.Vector3(2.37, 1, -5.1)))
-      target.copy(f.at(light ? new T.Vector3(4.2, 0.65, 0.43) : new T.Vector3(18, -0.38, 3.1)))
-      if (f.fbw) {
-        camera.position.copy(f.at(new T.Vector3(2.17, 0.78, -5.8)))
-        target.copy(f.at(new T.Vector3(11.2, -0.4, 1.7)))
-      }
+      camera.position.copy(f.at(light ? new T.Vector3(0.61, 0.32, -0.32) : new T.Vector3(2.97, 0.79, -10.7)))
+      target.copy(f.at(light ? new T.Vector3(4.2, 0.65, 0.43) : new T.Vector3(16.2, -0.3, 1.8)))
     } else if (sim.view === 'Flyby') {
       if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
         fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))

@@ -2,50 +2,23 @@ import * as T from 'three'
 import type { Flight } from '../flight'
 import type { makePlane } from '../plane'
 import { rad, clamp } from '../world'
-import { boeing } from './boeing'
-import { airbus } from './airbus'
 import { cessnaPanel } from './cessna'
-import { seals } from './glass'
-import { captainEye, cessnaEye } from './section'
+import { cessnaEye } from './section'
 import { windshield } from './windshield'
 
 type Plane = ReturnType<typeof makePlane>
 export const aircraftLayer = 1
 
-// Keep the original interiors visible through the exterior model's windows.
-export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeometry) {
-  const deck = model === '707' ? boeing(nose) : model === '320' ? airbus() : undefined
-  const panel = deck?.panel ?? cessnaPanel()
-  const seal = plane.windows && seals(plane.windows.geometry)
-  if (plane.windows) plane.windows.material.uniforms.seal.value = seal
-  else plane.panel.value = panel.map
-  if (deck) {
-    plane.group.add(deck.root)
-    // Follow the nose section if the crash solver takes over.
-    deck.root.matrixAutoUpdate = false
-    deck.root.matrix = plane.nosePose
-  }
+// Jets use the shared forward windshield pass. Only the light aircraft
+// needs a dynamic instrument texture on its original cabin mesh.
+export function cockpit(model: Flight['model'], plane: Plane) {
+  const panel = model === '172' ? cessnaPanel() : undefined
+  if (panel) plane.panel.value = panel.map
   plane.group.traverse((o) => o.layers.set(aircraftLayer))
-
-  function update(f: Flight, inside: boolean) {
-    if (inside && deck) return
-    deck?.controls(f)
-    // The panel is visible through the windows. Refresh it less often
-    // outside, where each instrument only covers a few pixels.
-    panel.update(f, inside ? 24 : 4)
+  return {
+    update: (f: Flight, inside: boolean) => panel?.update(f, inside ? 24 : 4),
+    dispose: () => panel?.map.dispose(),
   }
-  function dispose() {
-    seal?.dispose()
-    panel.map.dispose()
-    deck?.root.traverse((o) => {
-      if (o instanceof T.Mesh) {
-        o.geometry.dispose()
-        if (o.material.map !== panel.map) o.material.map?.dispose()
-        o.material.dispose()
-      }
-    })
-  }
-  return { update, dispose }
 }
 
 // A close-range pass leaves the terrain camera's depth precision intact.
@@ -67,8 +40,7 @@ export function pilotView() {
   ) {
     jet = f.model !== '172'
     const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
-    if (f.model === '707') eye.copy(captainEye)
-    else if (jet) eye.set(-0.54, 0.905, -13.52)
+    if (jet) eye.set(-0.61, 1.1, -23.65)
     else eye.copy(cessnaEye)
     camera.position.set(jolt * Math.sin(56 * f.elapsed), jolt * Math.sin(79 * f.elapsed), 0)
     world.position.copy(f.at(eye.add(camera.position)))
@@ -87,7 +59,7 @@ export function pilotView() {
       camera.rotation.set(pitch - (15 + extra) * rad, yaw, -tiltRoll * rad, 'YXZ')
       camera.fov = (2 * Math.atan(Math.tan((34.25 + extra) * rad) * span * zoom)) / rad
     }
-    // In the jets the entire window is in aircraft coordinates. Only the
+    // The entire jet window is in aircraft coordinates. Only the
     // outside view needs the aircraft's world position and attitude.
     world.quaternion.copy(camera.quaternion).premultiply(f.q)
     if (!jet) {

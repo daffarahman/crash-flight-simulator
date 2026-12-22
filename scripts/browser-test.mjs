@@ -23,7 +23,7 @@ try {
     const path = new URL(request.url()).pathname
     const file = path.split('/').pop()
     if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'sky.jpg'].includes(file)) maps.push(file)
-    const match = path.match(/\/(172|320|707)\.(bin|json)$/)
+    const match = path.match(/\/(172|330)\.(bin|json)$/)
     if (match) assets.push(match[0])
   })
   page.on('console', (m) => {
@@ -184,7 +184,7 @@ try {
     await checkMap(label)
   }
   const waitForMotion = async () => {
-    // The A320 can hold both ground speed and vertical speed in a bank.
+    // The Ambus 330 can hold both ground speed and vertical speed in a bank.
     // Wait for the flight to launch, then include the changing ground clearance.
     await wait('.alt .tape-value span')
     const first = await page.locator('.tape .readout span').allTextContents()
@@ -220,7 +220,7 @@ try {
   assert.equal(await page.locator('.flight-modes button').count(), 3)
   await fly('Normal Flight')
   assert.equal(await page.locator('.scenery button').count(), 3)
-  assert.equal(await page.locator('.fleet button').count(), 3)
+  assert.equal(await page.locator('.fleet button').count(), 2)
   const checkDock = async () => {
     const fleet = await page.locator('.fleet').boundingBox()
     assert(Math.abs(fleet.y + fleet.height - page.viewportSize().height) < 1)
@@ -267,20 +267,20 @@ try {
   await route('Courchevel', '04', 'Chambéry', '18')
   await wait('.loading-pack:has-text("Loading Courchevel")')
   releaseFrance()
-  const releaseAirbus = await holdBinary('320')
-  await click('.fleet button:has-text("Airbus A320-200")')
+  const releaseAmbus = await holdBinary('330')
+  await click('.fleet button:has-text("Ambus 330")')
   await wait('.menu-action:disabled:has-text("Loading")')
-  await wait('.pack-status progress[aria-label="Airbus A320-200"]')
+  await wait('.pack-status progress[aria-label="Ambus 330"]')
   await wait('.fleet button[aria-pressed=true][aria-busy=true] .menu-spinner')
   assert.equal(await previewMoves(), true, 'the previous aircraft should keep flying during a model swap')
-  releaseAirbus()
+  releaseAmbus()
   await wait('.route-warning:has-text("Short runway")')
   await wait('.menu-action:has-text("Start flight")')
-  assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json', '/320.bin', '/320.json'])
+  assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json', '/330.bin', '/330.json'])
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'land.bin'])
   assert.deepEqual(await checkDock(), before)
   assert.equal(await page.locator('[aria-label="Aircraft"]').count(), 1)
-  await wait('.fleet [aria-pressed=true]:has-text("Airbus A320-200")')
+  await wait('.fleet [aria-pressed=true]:has-text("Ambus 330")')
   await click('.fleet button:has-text("Cessna 172")')
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
   assert.equal(await previewMoves(), true)
@@ -337,19 +337,14 @@ try {
     await pick('obstacle', name)
     await wait('.free-summary button:has-text("' + name + '")')
   }
-  const releaseBoeing = await holdBinary('707')
-  await obstacle('Boeing 707')
-  await wait('.free-summary .menu-action:disabled:has-text("Loading")')
-  await wait('.pack-status progress[aria-label="Boeing 707"]')
-  releaseBoeing()
+  // The obstacle reuses the verified jet downloaded from the fleet tile.
+  await obstacle('Ambus 330')
   await wait('.free-summary .menu-action:has-text("Start flight")')
   assert.deepEqual(assets.slice().sort(), [
     '/172.bin',
     '/172.json',
-    '/320.bin',
-    '/320.json',
-    '/707.bin',
-    '/707.json',
+    '/330.bin',
+    '/330.json',
   ])
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
   await pick('free-ready', 'Airport map')
@@ -362,9 +357,9 @@ try {
   await wait('.airport-chart')
   assert.equal(await page.locator('.chart-obstacle').count(), 0)
   await back('free-ready')
-  await obstacle('Boeing 707')
+  await obstacle('Ambus 330')
   await setTime('Sunset', '17:30')
-  await wait('.free-summary button:has-text("Boeing 707")')
+  await wait('.free-summary button:has-text("Ambus 330")')
   await click('.free-summary .menu-action:has-text("Start flight")')
   await checkFlightTime(17 * 60 + 30)
   await wait('.hdg:has-text("357°")')
@@ -623,7 +618,7 @@ try {
   assert.ok(Number(await page.locator('.alt .tape-value span').innerText()) > 0)
   await press('p')
   await click('.pause .option:has-text("Main menu")')
-  await click('.fleet button:has-text("Airbus A320-200")')
+  await click('.fleet button:has-text("Ambus 330")')
   await fly('Scenarios')
   await click('.menu-choices button:has-text("Alpine flight")')
   await setTime('Night', '19:30')
@@ -688,7 +683,7 @@ try {
   await press('i')
   await openPause()
   await click('.pause .option:has-text("Main menu")')
-  await click('.fleet button:has-text("Boeing 707")')
+  await click('.fleet button:has-text("Ambus 330")')
   await fly('Scenarios')
   assert.equal(await page.locator('.menu-choices button').count(), 3)
   await wait('.menu-choices [aria-pressed=true]:has-text("Alpine flight")')
@@ -699,7 +694,7 @@ try {
   await waitForGear('up')
   await page.waitForFunction(() => document.querySelector('.game canvas')?.width >= 1280)
   await openPause()
-  await wait('.pause header:has-text("Boeing 707")')
+  await wait('.pause header:has-text("Ambus 330")')
   await click('.pause .option:has-text("Resume flight")')
   await page.locator('.panel.pause').waitFor({ state: 'hidden' })
   await openPause()
@@ -1093,7 +1088,7 @@ try {
   await click('.pause .option:has-text("Main menu")')
   await fly('Normal Flight')
   await route('Chambéry', '36', 'Chambéry', '18')
-  await click('.fleet button:has-text("Airbus")')
+  await click('.fleet button:has-text("Ambus")')
   await wait('.route-summary .menu-action:has-text("Start flight")')
   player = null
   await click('.route-summary .menu-action')
@@ -1123,7 +1118,7 @@ try {
   await noGearButton()
   assert.equal(await page.locator('.systems').count(), 0)
   console.log('Expired session, guest circuit, restart and guest Free Flight passed')
-  assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
+  assert.equal(assets.length, 4, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
   assert.deepEqual(errors, [])
   console.log(

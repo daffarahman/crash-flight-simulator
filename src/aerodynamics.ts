@@ -2,9 +2,9 @@ import { Quaternion, Vector3 as V } from 'three'
 import type { Flight } from './flight.ts'
 import { clamp, rad, smooth } from './world.ts'
 
-function liftCoefficient(alpha: number, flap: number, stall: number, airbus: boolean) {
-  // The A320's leading-edge slats deploy along with its trailing-edge flaps.
-  const cl = airbus
+function liftCoefficient(alpha: number, flap: number, stall: number, jet: boolean) {
+  // The Ambus 330's leading-edge slats deploy along with its trailing-edge flaps.
+  const cl = jet
     ? clamp(0.23 + 0.09 * alpha + 1.02 * flap, -1.15, 1.62 + 0.98 * flap)
     : clamp(0.18 + 0.084 * alpha + 0.43 * flap, -1.05, 1.75)
   return cl * (1 - 0.64 * stall)
@@ -73,10 +73,10 @@ export function wingForces(
   const { mass, inertia } = f.spec
   const active = f.frame.active
   const flap = f.flaps / f.spec.maxFlaps
-  const airbus = !!f.fbw
-  const liftSlope = airbus ? 0.09 : 0.084
-  const baseStall = smooth(14 + (airbus ? 1 : -1) * flap, 24, Math.abs(f.aoa))
-  const cl = liftCoefficient(f.aoa, flap, baseStall, airbus)
+  const jet = !!f.fbw
+  const liftSlope = jet ? 0.09 : 0.084
+  const baseStall = smooth(14 + (jet ? 1 : -1) * flap, 24, Math.abs(f.aoa))
+  const cl = liftCoefficient(f.aoa, flap, baseStall, jet)
   let remaining = mass,
     cg = 0,
     iz = rollInertia
@@ -136,8 +136,8 @@ export function wingForces(
         effective = clamp(up) ** 2 * clamp(across) * (1 - s.damage)
         alpha += twist / rad
         const setting = flap * s.control
-        sectionStall = smooth(14 + (airbus ? 1 : -1) * setting, 24, Math.abs(alpha))
-        sectionCl = liftCoefficient(alpha, setting, sectionStall, airbus)
+        sectionStall = smooth(14 + (jet ? 1 : -1) * setting, 24, Math.abs(alpha))
+        sectionCl = liftCoefficient(alpha, setting, sectionStall, jet)
         const resistance = 0.5 * qS * weight * (0.32 * (1 - effective) + 0.08 * s.parent!.strain)
         drag += resistance
         yaw -= (arm - cg) * resistance
@@ -150,7 +150,7 @@ export function wingForces(
       // the original whole-aircraft coefficient on the intact wing.
       if (flap) {
         const deployed = (1 - aileron) / flapShare
-        const clean = liftCoefficient(alpha, 0, smooth(14, 24, Math.abs(alpha)), airbus)
+        const clean = liftCoefficient(alpha, 0, smooth(14, 24, Math.abs(alpha)), jet)
         sectionCl = clean + deployed * (sectionCl - clean)
         cd += 0.035 * (flap * s.control) ** 2 * deployed
       }

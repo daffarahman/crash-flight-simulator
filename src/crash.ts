@@ -133,9 +133,9 @@ export type Motion = { f: Flight; acc: V; angular: V; cg: number }
 export class Airframe {
   rig: ReturnType<typeof buildStructure>
   private collisionParts: { part: Section; probes: Probe[]; radius: number }[]
-  private tyres: Probe[]
+  private tyres: (Probe & { dz: number })[][]
   private radius: number
-  constructor(public model: Model = '707') {
+  constructor(public model: Model = '330') {
     this.rig = buildStructure(model)
     // Tyres can strike another aircraft. Keep these separate from terrain
     // probes because the suspension already handles normal wheel contact.
@@ -146,23 +146,31 @@ export class Airframe {
       radius: Math.max(...part.probes.map((p) => p.offset.length() + p.r)),
     }))
     this.tyres = this.rig.gear.map((mount, i) => {
-      const offset = spec.wheels[i].clone().sub(mount.center)
+      const distances = i && spec.axleOffset ? [-spec.axleOffset, spec.axleOffset] : [0]
       const r = spec.radii[i]
-      offset.y += r
       const section = this.collisionParts[mount.index]
-      section.radius = Math.max(section.radius, offset.length() + r)
-      return { offset, r }
+      return distances.map((dz) => {
+        const offset = spec.wheels[i].clone().sub(mount.center)
+        offset.y += r
+        section.radius = Math.max(section.radius, offset.length() + Math.abs(dz) + r)
+        return { offset, r, dz }
+      })
     })
     this.radius = Math.max(...this.collisionParts.map((s) => s.part.center.length() + s.radius))
   }
   private placeTyres(f: Flight) {
     for (const mount of this.rig.gear) this.collisionParts[mount.index].probes.length = mount.probes.length
     if (f.gear < 0.99) return
-    this.tyres.forEach((tyre, i) => {
-      if (f.wheels[i].busted) return
+    this.tyres.forEach((truck, i) => {
+      const wheel = f.wheels[i]
+      if (wheel.busted) return
       const mount = this.rig.gear[i]
-      tyre.offset.y = f.spec.wheels[i].y - mount.center.y + tyre.r + f.wheels[i].stroke
-      this.collisionParts[mount.index].probes.push(tyre)
+      for (const tyre of truck) {
+        tyre.offset.y =
+          f.spec.wheels[i].y - mount.center.y + tyre.r + wheel.stroke - tyre.dz * Math.sin(wheel.bogie)
+        tyre.offset.z = f.spec.wheels[i].z - mount.center.z + tyre.dz * Math.cos(wheel.bogie)
+        this.collisionParts[mount.index].probes.push(tyre)
+      }
     })
   }
   active = false
@@ -278,7 +286,9 @@ export class Airframe {
     const buoyancy = 9.81 * displacement * wet * Math.sqrt(wet) * (1.5 - 0.5 * wet)
     const planing = lift * speed ** 2 * wet * (1 - wet)
     const slam = Math.sqrt(wet) * sink * (3.7 + 1.35 * Math.abs(sink))
-    const resistance = wet * speed * (drag + 0.015 * s.damage)
+    // Wider hull and submerged nacelle frontal areas on the transport.
+    const dragScale = f.spec.fixedGear ? 1 : s.kind === 'engine' ? 0.52 : s.kind === 'hull' ? 2.15 : 1
+    const resistance = wet * speed * (drag * dragScale + 0.015 * s.damage)
     const scale = (s.mass * dt) / count
     dv.set(-v.x * resistance, buoyancy + planing + slam, -v.z * resistance)
     s.impulse(arm, dv.multiplyScalar(scale))
@@ -399,7 +409,7 @@ export class Airframe {
     const a = side === 'right' ? c.b! : c.a
     const arm = side === 'right' ? c.otherArm! : c.arm
     const n = side === 'right' ? c.n.clone().negate() : c.n
-    const massScale = aircraft[this.model].mass / aircraft['707'].mass
+    const massScale = aircraft[this.model].mass / 85000
     if (j < massScale) return
     if (!c.b || side) this.surfaces.add(material)
     a.contactTick = this.stepNo

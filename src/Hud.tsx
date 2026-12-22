@@ -377,7 +377,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <h3>Left joystick</h3>
             <p>
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
-              {allAircraft ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}.
+              {allAircraft ? '55 kt in the Cessna or 140 kt in the Ambus 330' : f.spec.rotate + ' kt'}.
             </p>
             <h3>Right sliders</h3>
             <p>
@@ -388,14 +388,14 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <p>
               Hold Brake to slow down on the ground. The button returns at touchdown.{' '}
               {allAircraft || !f.spec.fixedGear
-                ? 'Tap the wheel icon in flight on either jet to raise or lower the landing gear.'
+                ? 'Tap the wheel icon in flight on the Ambus 330 to raise or lower the landing gear.'
                 : 'The Cessna has fixed gear.'}
             </p>
             <h3>Camera</h3>
             <p>
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
               You start in Chase behind the aircraft. Drag to look around and pinch to zoom. Tap the camera
-              to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. Jet cockpits face forward.
+              to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. The jet cockpit faces forward.
               In the Cessna cockpit, double-tap the view to look forward again.
             </p>
           </div>
@@ -428,23 +428,23 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <p>
               Drag the right slider up or down for power and sideways to steer. The smaller slider sets flaps.
               Hold W for takeoff and gently pull back with ↓ at{' '}
-              {allAircraft ? '55 kt in the Cessna or 140 kt in either jet' : f.spec.rotate + ' kt'}. Hold B to
+              {allAircraft ? '55 kt in the Cessna or 140 kt in the Ambus 330' : f.spec.rotate + ' kt'}. Hold B to
               brake after touchdown.{' '}
               {allAircraft
-                ? 'Both jets have retractable gear, speed brakes and reverse thrust.'
+                ? 'The Ambus 330 has retractable gear, speed brakes and reverse thrust.'
                 : f.spec.fixedGear
                   ? 'The Cessna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
             <p>
-              The jet cockpits face forward. In the Cessna cockpit, drag to look around, scroll to zoom
+              The jet cockpit faces forward. In the Cessna cockpit, drag to look around, scroll to zoom
               and double-click to look forward again.
             </p>
           </>
         )}
         {panel === 'controls' && f.fbw && (
           <p>
-            In flight the A320 trims automatically. Center the sidestick to hold a bank up to 33°. Above 33°,
+            In flight the Ambus 330 trims automatically. Center the sidestick to hold a bank up to 33°. Above 33°,
             releasing the stick brings the bank back toward 33°.
           </p>
         )}
@@ -543,26 +543,16 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               </button>
             )}
             <p>
-              707 by{' '}
-              <a
-                href="https://sketchfab.com/3d-models/boeing-707-98277cafde184981a02c11388468b2aa"
-                target="_blank"
-              >
-                1883
-              </a>{' '}
-              · Cessna 172 by{' '}
+              Cessna 172 by{' '}
               <a
                 href="https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3"
                 target="_blank"
               >
                 Meee
               </a>{' '}
-              · A320-200 by{' '}
-              <a
-                href="https://sketchfab.com/3d-models/a320-200-with-cockpit-plain-09d408791ef444158166d017a46f1aa1"
-                target="_blank"
-              >
-                TonyWony
+              · Ambus 330 by{' '}
+              <a href="https://sketchfab.com/3d-models/32412796194a4b879ed3a8abbf71e43d" target="_blank">
+                Dave Love SketchFab
               </a>{' '}
               ·{' '}
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">

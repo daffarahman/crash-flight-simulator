@@ -1,8 +1,8 @@
 # Crash Flight Sim
 
-Fly an Airbus A320-200, Boeing 707 or Cessna 172 over the French or Swiss Alps. All three aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
+Fly an Ambus 330 or Cessna 172 over the French or Swiss Alps. Both aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
-![Normal Flight, Free Flight and Scenarios above the Boeing 707 with the aircraft strip along the bottom](flight-preview.jpg)
+![Normal Flight, Free Flight and Scenarios above the Ambus 330 with the aircraft strip along the bottom](flight-preview.jpg)
 
 ## Running it
 
@@ -10,7 +10,7 @@ From the project folder, run `npm ci` once and `npm run dev`. Open the local URL
 
 On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Local pilot** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Guest → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
 
-Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free Flight** start or fly the **Engadin valley** scenario. Sign in to use the jets, French airports, other scenarios and routes between airports.
+Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free Flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, French airports, other scenarios and routes between airports.
 
 Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
@@ -42,15 +42,14 @@ Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You ca
 
 Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Cessna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and jets still require an online sign-in.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Cessna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and the Ambus 330 still require an online sign-in.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
 | Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
 | French Alps (Chambéry and Courchevel) | 44.67 MB | 29.29 MB |
 | Cessna 172 | 0.90 MB | 0.22 MB |
-| Boeing 707 | 5.63 MB | 1.52 MB |
-| Airbus A320-200 | 2.06 MB | 0.50 MB |
+| Ambus 330 | 1.29 MB | 0.33 MB |
 
 Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
@@ -118,11 +117,9 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 Press **I** to move into the left seat or return to Chase. Resetting a flight keeps you in the cockpit. An airframe failure in the cockpit switches to Chase.
 
-The **Boeing 707** and **Airbus A320-200** share a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the sliders on the right for flaps and throttle and the wheel icon at the bottom for landing gear. Press **H** to hide or restore the instruments.
+The **Ambus 330** has a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the sliders on the right for flaps and throttle and the wheel icon at the bottom for landing gear. Press **H** to hide or restore the instruments.
 
-| Boeing 707 | Airbus A320-200 |
-| --- | --- |
-| ![Boeing 707 on approach to Chambéry](docs/cockpit-707.jpg) | ![A320 above the Alps with the green windshield display](docs/cockpit-320.jpg) |
+![Ambus 330 cockpit over the Alps](docs/cockpit-330.jpg)
 
 Read heading across the top, indicated airspeed (IAS) and ground speed (GS) in knots on the left, and estimated wheel height above ground (AGL) in feet and vertical speed (VS) in feet per minute on the right. The fixed chevron marks the nose direction. The winged circle shows where you’re flying. The pitch lines bank with the horizon.
 
@@ -136,13 +133,13 @@ The yokes follow keyboard, joystick and tilt input. They turn with roll, pull ba
 
 The blue-and-brown attitude indicator shows pitch and bank. Look to its left for indicated airspeed and to its right for altitude in feet. Heading and vertical speed are below. The bearing pointer tracks the nearest simulator airport. The radio frequencies and switches are decorative.
 
-### Airbus A320-200
+### Ambus 330
 
-The simulator approximates [Airbus Normal Law](https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=.PDF&FileName=Operations%2FHuman+Performance+2X+-+Attachment+23%3A+Airbus+FCOM+1+Flight+Control+Normal+Law-Master.PDF&ID=40313401) in `src/flyByWire.ts`. In flight, pulling commands more load and sideways movement commands roll rate. Centering the stick holds banks up to 33° and eases steeper banks back toward 33°. The controls trim automatically and limit pitch, bank, load, angle of attack and speed. A landing flare mode changes pitch response near the runway. Wing or tail damage can trigger a simplified direct mode.
+The jet uses a simplified fly-by-wire control system in `src/flyByWire.ts`. In flight, pulling commands more load and sideways movement commands roll rate. Centering the stick holds banks up to 33° and eases steeper banks back toward 33°. The controls trim automatically and limit pitch, bank, load, angle of attack and speed. A landing flare mode changes pitch response near the runway. Wing or tail damage can trigger a simplified direct mode.
 
-This model assumes a 64-tonne aircraft with [two 118 kN engines](https://learningzone.eurocontrol.int/Ilp/Customs/ATCPFDB/details.aspx?ICAO=A320). Dimensions and gear placement follow the [Airbus A320 planning guide](https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf#page=41). Aerodynamic coefficients, control response and protection thresholds are estimates for gameplay.
+The simulation assumes a mass of 185 tonnes, two engines rated at 320 kN each and a wing area of 361.6 m². The model has a 60.2 m span. Leading-edge slats, flaps, spoilers, ailerons, elevators and the rudder move on the supplied skin. Each main gear truck has two rotating axles. On retraction the nose wheels straighten, fold forward and tuck into the bay before the doors close. The coefficients, limits and control response are gameplay estimates.
 
-![Plain white A320-200 over the Alps](docs/a320-200.jpg)
+![Plain white Ambus 330 over the Alps](docs/ambus-330.jpg)
 
 ## Normal Flight
 
@@ -168,7 +165,7 @@ On flights between maps, fly through the dark green **END** gate near the edge o
 | --- | --- |
 | ![Cessna approaching the END gate for Samedan](docs/end-gate.jpg) | ![Loading screen showing Samedan runway 21](docs/map-transfer.jpg) |
 
-Courchevel's short runway and surrounding ridges make some combinations experimental, especially uphill departures on 22 and flights in either jet. Try departing downhill on 04 and landing uphill on 22.
+Courchevel's short runway and surrounding ridges make some combinations experimental, especially uphill departures on 22 and flights in the Ambus 330. Try departing downhill on 04 and landing uphill on 22.
 
 ## Free Flight
 
@@ -190,7 +187,7 @@ At Samedan the 1,840 m runway slopes gently down toward the northeast. Runway 21
 
 Runway starts have takeoff flaps set. Taxiway and parking starts have flaps retracted. Add a little power with **W** to release the parking brake, steer with **Q / E**, reduce power with **S** and brake with **B**. Follow the yellow lines and the north-up moving map. Set flaps with **F** before takeoff.
 
-For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Cessna on 04. The uphill 22 start and either jet at Courchevel are available for experiments.
+For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Cessna on 04. The uphill 22 start and the Ambus 330 at Courchevel are available for experiments.
 
 ## Scenarios
 
@@ -202,15 +199,15 @@ Open **Scenarios** to see the airborne starts. Swipe or use the arrows to browse
 | Water landing | Lac du Bourget, set up for a water landing |
 | Engadin valley | Above the Inn valley, heading southwest toward Samedan |
 
-Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the A320 and 707.
+Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on the Ambus 330.
 
-**Try a takeoff** in any aircraft from **Free Flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in either jet, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In either jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
+**Try a takeoff** in any aircraft from **Free Flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna or 140 kt in the Ambus 330, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In the Ambus 330, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
-**Try a landing in the 707** with **Chambéry → Final Approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The right-hand readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
+**Try a landing in the Ambus 330** with **Chambéry → Final Approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The right-hand readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
-Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Cessna’s fixed gear can catch on the water and collapse. In the 707, reset with R and try lowering the gear or banking before contact to see how the loads change.
+Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Cessna’s fixed gear can catch on the water and collapse. In the Ambus 330, reset with R and try lowering the gear or banking before contact to see how the loads change.
 
-![707 touching down on Lac du Bourget](docs/impacts/water.jpg)
+![Ambus 330 touching down on Lac du Bourget](docs/impacts/water.jpg)
 
 These are instructions for this simulation only. It uses estimated aerodynamic coefficients, mass, inertia and damage limits. It is unsuitable for real aircraft training or navigation.
 
@@ -220,13 +217,13 @@ On a phone or tablet, hold your device in landscape. If the game shows a rotatio
 
 On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
 
-On touch devices, the joystick and sliders fade out after three seconds without input. The bottom buttons also fade except in the jet cockpits, where the brake and landing gear controls stay visible. Tap the view to bring back the controls. They stay visible while you hold a control.
+On touch devices, the joystick and sliders fade out after three seconds without input. The bottom buttons also fade except in the jet cockpit, where the brake and landing gear controls stay visible. Tap the view to bring back the controls. They stay visible while you hold a control.
 
-- **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpits face forward. Map follows the aircraft automatically.
+- **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpit faces forward. Map follows the aircraft automatically.
 - **Left joystick** — The stick sits to the left of the speed scale. Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Flaps** — The smaller slider sits between the altitude scale and the throttle. Drag down to extend the flaps or up toward 0° to retract them.
-- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on either jet in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
+- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on the Ambus 330 in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
 
 ### Tilt
 
@@ -247,7 +244,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | Left / Right or A / D | Roll left / right |
 | Q / E | Rudder and nose-wheel steering |
 | W / S or drag the right slider up / down | Raise / lower throttle |
-| [ / ] | Trim nose down / up (automatic in A320 Normal Law) |
+| [ / ] | Trim nose down / up (automatic in the Ambus 330’s normal flight mode) |
 | G | Extend or retract gear, subject to weight-on-wheels interlock |
 | F / V | Extend / retract flaps one step |
 | X | Speed brakes |
@@ -275,9 +272,9 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 
 - `src/flight.ts` advances translation and quaternion attitude at 120 Hz. Local airflow, angle of attack, sideslip, density, flap geometry, thrust, stall and drag affect the forces and moments. The three gear assemblies use individual suspension, rolling inertia, friction-limited slip, brakes and overload limits. The main tyres on each truck share one contact patch.
 - `src/aerodynamics.ts` estimates lift and roll from six panels on each side. It uses the attached mass, lateral center of gravity, panel positions, angles and available control travel. The wing damage model reflects the relationship between asymmetric lift and roll control described in [NASA Langley's study of damaged transport aircraft](https://ntrs.nasa.gov/citations/20120014568). The coefficients, elastic travel and overload thresholds are simulation estimates for each aircraft.
-- `src/structure.ts` divides the A320 into 26 sections, the 707 into 28 and the Cessna into 22. Each seam has four attachment points that can yield independently. Compression, shear and stretching change the rest shape permanently. A seam tears through when all four attachments fail. The fracture locations are in `src/320-cuts.json`, `src/cuts.json` and `src/172-cuts.json`.
+- `src/structure.ts` divides the Ambus 330 into 26 sections and the Cessna into 22. Each seam has four attachment points that can yield independently. Compression, shear and stretching change the rest shape permanently. A seam tears through when all four attachments fail. The fracture locations are in `src/330-cuts.json` and `src/172-cuts.json`.
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
-- `src/airport.ts` parks Cessnas at Courchevel and Cessnas and 707s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
+- `src/airport.ts` parks Cessnas at Courchevel and Cessnas and Ambus 330s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
 - `src/plane.ts` blends the skin across intact seams, dents it at impact points and leaves torn sections open. It also animates the gear, propeller and control surfaces. Each damaged aircraft has its own deformation and scorch marks. `src/effects.ts` handles smoke, ignition, sparks, dust, spray, tyre puffs and Web Audio. Particle scatter is cosmetic.
 - `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near either boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section.
 - In the Engadin, Sentinel-2 satellite imagery covers the region. SWISSIMAGE aerial photos cover 16 × 16 km around LSZS, with 25 cm pixels on the airfield. The terrain combines Mapzen heights with a 5 m grid derived from swissALTI3D near the airport. The runway grade follows a fit to the surveyed centreline. Headings use Swiss grid north. `src/samedan.ts` renders 1,232 simplified swissBUILDINGS3D footprints as one box each. All windows, doors, signs and roof details are textures. Larger lakes use water contact physics and retain the photographed surface.
@@ -295,18 +292,18 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 | Runway slide | Banked hillside strike | Nose-first impact |
 | --- | --- | --- |
-| ![707 sliding on the runway with the wings still attached](docs/impacts/slide.jpg) | ![Right wing sheared partway along the span on a hillside](docs/impacts/hillside.jpg) | ![Detached nose and engines sliding ahead of the folded fuselage](docs/impacts/nose.jpg) |
-| 71 m/s forward, 2 m/s down, wings level | 88 m/s forward, 10 m/s down, 30° right bank | 86 m/s forward, 62 m/s down, 35° nose down |
+| ![Ambus 330 sliding on the runway with the wings still attached](docs/impacts/slide.jpg) | ![Right wingtip sheared off on a hillside](docs/impacts/hillside.jpg) | ![Detached nose and engines sliding ahead of the folded fuselage](docs/impacts/nose.jpg) |
+| 71 m/s forward, 2 m/s down, wings level | 88 m/s forward, 17 m/s down, 38° right bank | 86 m/s forward, 62 m/s down, 35° nose down |
 
 ## Tests and assets
 
-- `scripts/airbus-test.ts` checks both roll directions, bank hold and recovery, pitch and load limits, overspeed and angle-of-attack protection, flap detents, takeoff, flare and a full-stop landing.
-- `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all three aircraft.
-- `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `scripts/ambus-test.ts` checks both roll directions, bank hold and recovery, pitch and load limits, overspeed and angle-of-attack protection, flap detents, takeoff, flare and a full-stop landing.
+- `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on both aircraft.
+- `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for both aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, independent map and aircraft removal, graphics recovery and updates.
-- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays aircraft and runway obstacle downloads to check that the flight waits for both. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
-- Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from `a320_200_with_cockpit_plain.glb`, `boeing_707.glb` and `cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
+- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays the jet download and checks that runway obstacles reuse the saved aircraft. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
+- Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from `models/ambus330.glb` and `models/cessna_172_wip.glb`. It leaves the source files intact. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.
 

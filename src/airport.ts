@@ -299,7 +299,7 @@ export function frenchAirports(park: ReturnType<typeof airportTraffic>['park']) 
         const d = 480 + j * 78
         block(d, -220, 144, 0.025, 0.52, paint, 0.101)
         block(d, -258, 0.52, 0.025, 11, paint, 0.101)
-        if (j % 3 === 0) park('707', f, d, -258, -1.5)
+        if (j % 3 === 0) park('330', f, d, -258, -1.5)
         if (j % 3 === 1) park('172', f, d, -258, -1.07)
       }
       terminal(848, -326, 42, 227, 11)

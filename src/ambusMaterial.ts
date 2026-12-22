@@ -1,0 +1,103 @@
+// Baked surface IDs and swept hinge lines from scripts/ambus.py.
+// Rotate both the local chord and its normal before the section follows
+// the damage solver. Positive angles raise the trailing edge.
+export const ambusDeformation = `
+      if(surface==24. || surface==25.){
+        float signX=surface==24. ? -1. : 1.;
+        float angle=signX*bay*1.53;
+        mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+        vec2 mount=vec2(signX*.673,-2.335-.173*(a.z+20.194));
+        a.xy=mount+rotation*(a.xy-mount);
+        norm.xy=rotation*norm.xy;
+      }else if(surface==16.){
+        vec2 hub=vec2(side*9.335,-2.31);
+        float c=cos(propAngle),s=sin(propAngle);
+        mat2 fan=mat2(c,s,-s,c);
+        a.xy=hub+fan*(a.xy-hub);
+        norm.xy=fan*norm.xy;
+      }else if(surface==10.)hinge(a,norm,1.9,.108*side,-flap*drive);
+      else if(surface==11.)hinge(a,norm,-.64,.385*side,-flap*drive);
+      else if(surface==12.)hinge(a,norm,-1.922,.463*side,side*ailerons*.41*drive);
+      else if(surface==13.)hinge(a.yxz,norm.yxz,24.51,.568,rudder*.48*drive);
+      else if(surface==14.)hinge(a,norm,27.29,.423*side,pitch*.44*drive);
+      else if(surface==15.)hinge(a,norm,-.831,.392*side,min(.92,spoilers*.92+max(0.,side*ailerons)*.48)*drive);
+      else if(surface==17.)hinge(a,norm,-7.99,.635*side,flap*.57*drive);
+      if(x>3.37 && a.z<15.)a.y+=bend;
+`
+
+export const ambusFinish = `
+        bool painted = m==1 || m==3 || m==8 || (m>=10 && m<=15) || m==17 || m==24 || m==25;
+        bool glazing=false;
+        if(m==1 && x>1.72 && z> -22. && z<21.){
+          // Cabin windows and door reveals directly on the white skin.
+          float door=min(min(abs(z+21.),abs(z+7.66)),min(abs(z-8.7),abs(z-20.25)));
+          vec2 d=vec2(door-.34,abs(y-.61)-.855);
+          float reveal=abs(length(max(d,0.))+min(max(d.x,d.y),0.)-.116);
+          float aa=min(.095,max(.008,fwidth(z)*.56+fwidth(y)*.36));
+          c*=1.-.48*(1.-smoothstep(.008,.012+aa,reveal));
+          float u=abs(mod(z+.29,.58)-.29);
+          vec2 w=vec2(u-.055,abs(y-.77)-.102);
+          float windowDist=length(max(w,0.))-.099;
+          if(door>.83 && z> -19.9 && z<19.35){
+            float mask=1.-smoothstep(-aa,aa,windowDist);
+            c=mix(c,vec3(.045,.095,.148),mask);
+            glazing=windowDist<0.;
+          }
+          c*=1.-.041*line(z,1.74,.009);
+        }
+        if(m==2){
+          // Use the entire moulded glass edge, flush with the white hull.
+          c=vec3(.046,.093,.137);metal=.52;painted=false;
+        }
+        if(m==3 || m==16){
+          vec2 hub=vec2(x-9.335,y+2.31);
+          float r=length(hub);
+          if(m==16){
+            // Existing rotor blades, spinner and its painted spiral rotate
+            // together. Shade in rotor coordinates so the edges stay legible.
+            float angle=atan(hub.y,hub.x);
+            float phase=fract(angle*5.41127+.22*r);
+            float blade=.19+.34*smoothstep(.06,.95,phase);
+            c=vec3(.86,.94,1.)*blade;metal=.41;painted=false;
+            if(r<.43 && z< -6.94){
+              float turn=sin(angle-18.*r);
+              float stripe=smoothstep(.78,.94,turn)*smoothstep(.017,.045,r)*(1.-smoothstep(.24,.32,r));
+              c=mix(vec3(.16,.18,.21),vec3(.94,.96,.98),stripe);
+              metal=.19;
+            }
+          }else if(z< -8.395 && r>1.235){
+            c=vec3(.77,.81,.85);metal=.68;painted=false;
+          }else if(r<1.31 && z< -5.55){
+            float depth=smoothstep(-8.45,-6.93,z);
+            c=mix(vec3(.63,.68,.72),vec3(.185,.21,.245),depth);
+            c*=1.-.15*line(z,.36,.009);
+            metal=.34;painted=false;
+          }else if(r<1.06 && z> -3.95){
+            c=vec3(.245,.265,.29);metal=.36;painted=false;
+          }else if(z> -3.86 && y< -1.16){
+            c=vec3(.57,.61,.65);metal=.56;painted=false;
+          }
+        }
+        if(m==6){
+          bool nose=z< -10.;
+          float axle=nose ? -19.8 : z<2.17 ? 1.322 : 3.018;
+          vec2 tyre=vec2(y+(nose ? 4.618 : 4.383), z-axle)/(nose ? .522 : .757);
+          float r=length(tyre);
+          float slots=smoothstep(.42,.52,cos(atan(tyre.y,tyre.x)*12.));
+          if(r<.52){
+            c=vec3(.57,.61,.66);
+            if(r<.17 || (r<.42 && r>.28 && slots>.5))c*=.42;
+            metal=.43;
+          }else{
+            c=vec3(.068,.073,.079)*(1.-.23*line(x,.079,.009));metal=.01;
+          }
+        }
+        if(m==9){c=vec3(.55,.59,.64);metal=.44;}
+        if(m==8 || m==10 || m==11 || m==12 || m==15 || m==17){
+          c*=.977-.085*line(x,1.68,.011)-.07*line(z-.48*x,1.32,.012);
+          if(m!=8)c*=.94;
+          if(m==17){c=vec3(.73,.77,.81);metal=.42;painted=false;}
+          float hingeZ=x<9.16 ? 1.9+.108*x : x<19.5 ? -.64+.385*x : -1.922+.463*x;
+          if(x>3.38 && x<27.76)c*=1.-.36*(1.-smoothstep(.01,.04,abs(z-hingeZ)));
+        }
+`

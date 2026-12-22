@@ -1,7 +1,7 @@
 import { Airframe, type Motion } from './crash.ts'
 import { aircraft, type Model } from './aircraft.ts'
 import { wingForces } from './aerodynamics.ts'
-import { AirbusControls } from './flyByWire.ts'
+import { JetControls } from './flyByWire.ts'
 import { landingThreshold, quickStarts, type FlightStart } from './starts.ts'
 export { obstacles } from './structure.ts'
 import { Quaternion, Vector3 as V, Euler } from 'three'
@@ -41,9 +41,9 @@ const rotate = (q: Quaternion, w: V, t: number) => {
 export class Flight {
   frame: Airframe
   health: number[]
-  fbw: AirbusControls | undefined
-  constructor(public model: Model = '707') {
-    this.fbw = model === '320' ? new AirbusControls() : undefined
+  fbw: JetControls | undefined
+  constructor(public model: Model = '330') {
+    this.fbw = model === '330' ? new JetControls() : undefined
     this.frame = new Airframe(model)
     this.health = this.spec.engines.map(() => 1)
     if (this.spec.fixedGear) this.gear = this.gearTarget = 1
@@ -81,6 +81,7 @@ export class Flight {
   pitchInput = 0
   yawInput = 0
   wheels = Array.from({ length: 3 }, () => ({
+    bogie: 0,
     spin: 0,
     angle: 0,
     stroke: 0,
@@ -156,15 +157,15 @@ export class Flight {
       course = swiss ? 211 : 241
       roll = swiss ? -0.035 : -0.12
       pitch = light ? 3.58 : 3.65
-      speed = light ? 56 : this.fbw ? 122 * Math.exp(this.p.y / 19500) : 118
+      speed = light ? 56 : 122 * Math.exp(this.p.y / 19500)
       this.trim = light ? 1.33 : 1.42
       this.throttle = light ? 0.75 : 0.285
     } else if (scenario.kind === 'water') {
       this.p.copy(B.at(-7500))
-      this.p.y = height(this.p.x, this.p.z) + 21
+      this.p.y = height(this.p.x, this.p.z) + (light ? 21 : 25)
       course = B.course
       pitch = light ? 2.7 : 3.2
-      speed = light ? 31 : this.fbw ? 71.5 * Math.exp(this.p.y / 19500) : 69
+      speed = light ? 31 : 71.5 * Math.exp(this.p.y / 19500)
       descent = -2
       this.flaps = this.flapTarget = this.spec.maxFlaps
       this.trim = light ? 4.15 : 2.65
@@ -198,7 +199,7 @@ export class Flight {
         this.p.y = f.elevation(threshold) + dist * slope + 17
         this.flaps = this.flapTarget = this.spec.maxFlaps
         pitch = (light ? 2.7 : 0.65) - (Math.atan(slope) - Math.atan(0.0524)) / rad
-        speed = light ? (f === B ? 32 : 35) : this.fbw ? 71.5 * Math.exp(this.p.y / 19500) : f === B ? 73 : 80
+        speed = light ? (f === B ? 32 : 35) : 71.5 * Math.exp(this.p.y / 19500)
         descent = -speed * slope
         this.trim = light ? 3.45 : 1.52
         this.throttle = steep ? 0 : light ? (f === B ? 0.255 : 0.32) : f === B ? 0.215 : 0.255
@@ -281,7 +282,7 @@ export class Flight {
   private prepare(dt: number): Motion | undefined {
     const { mass, area, inertia, engines, wheels, scale, controlPressure } = this.spec
     const light = this.model === '172'
-    const massScale = mass / aircraft['707'].mass
+    const massScale = mass / 85000
     this.elapsed += dt
     this.read()
     if (this.frame.resting) {
@@ -360,7 +361,7 @@ export class Flight {
       const thrust =
         (this.reverse ? -0.44 : 1) *
         this.power *
-        (light ? Math.min(3100, 135000 / (speed + 16)) : this.fbw ? 118000 : 81000) *
+        (light ? Math.min(3100, 135000 / (speed + 16)) : 320000) *
         this.health[i] *
         (rho / 1.225) *
         (light ? 1 : clamp(1 - speed * 0.0013, 0.5, 1))
@@ -417,6 +418,16 @@ export class Flight {
         mount = this.frame.rig.gear[i],
         offset = wp.clone().sub(mount.center),
         pos = this.frame.active ? mount.point(offset) : this.at(wp)
+      if (i && this.spec.axleOffset && !wheel.busted) {
+        // Align the two axles with the runway tangent under load. In
+        // flight the rear pair hangs lower until the truck starts folding.
+        let tilt = 0.14 * smooth(0.7, 1, this.gear)
+        if (wheel.stroke > 0) {
+          const normal = groundNormal(pos.x, pos.z).applyQuaternion(inv)
+          tilt = clamp(Math.atan2(normal.z, normal.y), -0.24, 0.24)
+        }
+        wheel.bogie = approach(wheel.bogie, tilt, 1.8)
+      }
       wheel.stroke = 0
       wheel.angle += wheel.spin * dt
       wheel.spin *= 1 - 0.055 * dt
@@ -449,7 +460,7 @@ export class Flight {
         sink = -normal.dot(vel)
       const load = light
         ? clamp(depth * (i ? 86000 : 24000) + sink * (i ? 6200 : 2400), 0, i ? 29000 : 12000)
-        : clamp(depth * (i ? 2.05e6 : 6e5) + sink * (i ? 265000 : 92000), 0, i ? 2.2e6 : 8e5)
+        : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
       if (depth > (light ? 0.23 : 0.71) || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
         this.frame.engage(this)
         wheel.busted = true
@@ -485,7 +496,7 @@ export class Flight {
       const maxGrip = (paved ? 0.69 : 0.37) * load
       // Angular momentum of the twin nose tyres or four main tyres.
       // Limit the slip impulse to avoid changing its sign within one step.
-      const inertia = light ? (i ? 0.115 : 0.075) : i ? 64 : 11
+      const inertia = light ? (i ? 0.115 : 0.075) : i ? 134 : 22
       // Share the downhill load between the two locked mains while the
       // airframe is rigid. After impact each truck has its own moving mass.
       const locked = !this.frame.active && braking && i !== 0 && wheel.spin === 0 && speed < 1

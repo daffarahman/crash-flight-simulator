@@ -89,13 +89,7 @@ function lights(aircraft = false) {
 export const fixtures = {
   // Model-space wingtip, tail position light, upper beacon and nose lamp.
   '172': { tip: [5.5, 0.82, -0.17], tail: [0, 0.27, 5.45], beacon: [0, 1.51, 5.23], nose: [0, -0.32, -2.1] },
-  '320': {
-    tip: [17.09, 0.73, 4.89],
-    tail: [0, 1.03, 21.34],
-    beacon: [0, 2.31, 1.38],
-    nose: [0, -2.71, -11.38],
-  },
-  '707': { tip: [21, 1, 9.08], tail: [0, 1.15, 23.72], beacon: [0, 2.34, -3], nose: [0, -2.89, -16.1] },
+  '330': { tip: [29.99, 2.82, 10.21], tail: [0, 2.37, 31.12], beacon: [0, 3.09, -2.63], nose: [0, -3.69, -20.05] },
 }
 
 export function beaconPulse(seconds: number) {
@@ -121,8 +115,8 @@ export function aircraftLights() {
         y = tip[1] + f.wingFlex[i]
       position.setXYZ(i, x, y, tip[2])
       position.setXYZ(i + 4, x, y, tip[2] + 0.4 * scale)
-      size.setX(i, 1.4 * scale)
-      size.setX(i + 4, flash * 2.65 * scale)
+      size.setX(i, f.frame.rig.wings[i][5].attached ? 1.4 * scale : 0)
+      size.setX(i + 4, f.frame.rig.wings[i][5].attached ? flash * 2.65 * scale : 0)
     }
     position.setXYZ(2, tail[0], tail[1], tail[2])
     position.setXYZ(3, beacon[0], beacon[1], beacon[2])

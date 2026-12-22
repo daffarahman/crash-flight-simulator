@@ -1,9 +1,9 @@
 import type { Flight } from './flight.ts'
 import { clamp, rad, smooth } from './world.ts'
 
-// Simplified A320 Normal Law. Commands drive aerodynamic moments, never
+// Simplified Ambus 330 Normal Law. Commands drive aerodynamic moments, never
 // overwrite attitude or velocity. Gains and alpha schedules are sim estimates.
-export class AirbusControls {
+export class JetControls {
   phase: 'GROUND' | 'FLIGHT' | 'FLARE' | 'DIRECT' = 'GROUND'
   protection = ''
   elevator = 0

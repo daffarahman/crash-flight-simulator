@@ -61,6 +61,9 @@ try {
   })
   const page = await context.newPage()
   await page.addInitScript(() => {
+    const settingsKey = 'flight-settings-v1'
+    if (!localStorage.getItem(settingsKey))
+      localStorage.setItem(settingsKey, JSON.stringify({ model: 'retired', volume: 0.39 }))
     window.orientationRequests = []
     screen.orientation.lock = async (mode) => {
       window.orientationRequests.push(mode)
@@ -99,6 +102,9 @@ try {
   const url = server.resolvedUrls.local[0]
   await page.goto(url)
   await wait('.rotate-notice')
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('flight-settings-v1')))
+  assert.equal(saved.model, '172')
+  assert.equal(saved.volume, 0.39)
   await shot('rotate')
   assert.equal(await page.getByRole('button', { name: 'Free Flight' }).count(), 0)
   assert.deepEqual(await page.evaluate(() => window.orientationRequests), ['landscape'])
@@ -150,7 +156,7 @@ try {
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   // A built game on loopback must still start as a guest without a backend.
-  assert.equal(await page.locator('.fleet .locked').count(), 2)
+  assert.equal(await page.locator('.fleet .locked').count(), 1)
   assert.equal(await page.getByTitle('Account', { exact: true }).count(), 0)
   await shot('light-preview')
   for (const file of ['/preview-valley.bin', '/preview-valley.webp']) {
@@ -189,7 +195,7 @@ try {
   ])
   for (const ext of ['json', 'bin']) {
     assert.equal(seen.get('/172.' + ext), 1)
-    for (const jet of ['707', '320']) assert(!seen.has('/' + jet + '.' + ext))
+    assert(!seen.has('/330.' + ext))
   }
   assert.equal(seen.get('/engadin.bin'), 1)
   const compressed = await page.evaluate(
@@ -303,6 +309,7 @@ try {
   // A file can have the expected length and still contain invalid bytes.
   await page.evaluate(async () => {
     const cache = await caches.open('flight-assets')
+    await cache.put('/retired.bin', new Response('obsolete aircraft'))
     const file = (await cache.keys()).find((key) => key.url.includes('/172.json?'))
     const original = await (await cache.match(file)).arrayBuffer()
     new Uint8Array(original)[0] ^= 1
@@ -312,6 +319,7 @@ try {
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   assert.equal(seen.get('/172.json'), 2)
+  assert(!(await savedFiles()).includes('/retired.bin'), 'An update must remove retired packs')
   assert(!seen.has('/alps.bin') && !seen.has('/land.bin'))
   await menu.tap()
   await wait('[aria-label="Check for updates"]:enabled')
@@ -396,9 +404,10 @@ try {
   assert(
     await page
       .locator('.hangar-row img')
-      .evaluateAll((images) => images.length === 6 && images.every((image) => image.naturalWidth > 0)),
+      .evaluateAll((images) => images.length === 5 && images.every((image) => image.naturalWidth > 0)),
   )
-  assert.equal(await page.locator('.fleet button:disabled, .scenery button:disabled').count(), 4)
+  assert.equal(await page.locator('.fleet button:disabled').count(), 1)
+  assert.equal(await page.locator('.scenery button:disabled').count(), 2)
   assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
   await click('.menu-back')

@@ -85,9 +85,9 @@ export class MenuFlight {
 
     // Sweep past the wing, rising and falling slightly out of phase with
     // the orbit. Start closer to the nose on the 172 to show its prop.
-    const angle = 1.74 - 0.86 * Math.cos(t * 0.16 + (light ? 2.22 : 0.34))
+    const angle = 1.74 - 0.86 * Math.cos(t * 0.16 + (light ? 2.22 : 2.4))
     let yaw = angle - heading
-    let high = (light ? 0.15 : 0.205) + 0.075 * Math.sin(t * 0.27)
+    let high = (light ? 0.15 : 0.36) + 0.075 * Math.sin(t * 0.27)
     // Fit the aircraft into the space left by the actual menu bars and route controls.
     const offset = frame ? 0.5 - (frame.top + frame.height / 2) / height : 0
     const fill = menu === 'normal' ? 0.68 : 0.65

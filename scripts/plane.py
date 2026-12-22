@@ -1,6 +1,7 @@
 import json, struct, numpy as np
 from pathlib import Path
 
+
 def load_model(path):
     global b, size, g
     b = Path(path).read_bytes()
@@ -20,66 +21,49 @@ def attr(index):
     ).reshape(-1, k)
 
 
-def parts():
-    for i, m in enumerate(g["meshes"]):
-        p = m["primitives"][0]
-        pos = (
-            attr(p["attributes"]["POSITION"])[:, [0, 2, 1]] - [119.44, 160, 565]
-        ) * 0.02355
-        pos[:, 0] *= -1
-        norm = attr(p["attributes"]["NORMAL"])[:, [0, 2, 1]]
-        norm[:, 0] *= -1
-        idx = attr(p["indices"]).reshape(-1, 3)
-        yield i, pos, norm, idx, p["material"]
-
-
-# Parts in metres, right-handed, -Z forward. Original CAD export includes
-# coplanar interior faces and very dense compressor internals.
+def split(chunk, axis, boundary):
+    verts, faces = chunk
+    d = verts[faces, axis] - boundary
+    left = d.max(1) <= 0
+    right = (d.min(1) >= 0) & ~left
+    crossing = faces[~left & ~right]
+    results = []
+    for mask, sign in [(left, -1), (right, 1)]:
+        ids, idx = np.unique(faces[mask], return_inverse=True)
+        xyz = [verts[ids]]
+        indices = [idx.reshape(-1, 3)]
+        count = len(ids)
+        points = []
+        tris = []
+        for face in crossing:
+            poly = verts[face]
+            result = []
+            for a, b in zip(poly, np.roll(poly, -1, axis=0)):
+                da, db = (a[axis] - boundary) * sign, (b[axis] - boundary) * sign
+                if da >= 0:
+                    result.append(a)
+                if da * db < 0:
+                    result.append(a + (b - a) * da / (da - db))
+            if len(result) >= 3:
+                points.extend(result)
+                tris.extend(
+                    [
+                        [count, count + k, count + k + 1]
+                        for k in range(1, len(result) - 1)
+                    ]
+                )
+                count += len(result)
+        if points:
+            xyz.append(np.array(points))
+            indices.append(np.array(tris))
+        results.append((np.vstack(xyz), np.vstack(indices)))
+    return results
 
 
 def partition(groups, model):
     """Split the continuous skin at load-bearing frames, preserving the exact
     position, material and normal on both sides of every shared edge."""
-    prefix = "" if model == "707" else model + "-"
-    cuts = json.loads(Path(f"src/{prefix}cuts.json").read_text())
-
-    def split(chunk, axis, boundary):
-        verts, faces = chunk
-        d = verts[faces, axis] - boundary
-        left = d.max(1) <= 0
-        right = (d.min(1) >= 0) & ~left
-        crossing = faces[~left & ~right]
-        results = []
-        for mask, sign in [(left, -1), (right, 1)]:
-            ids, idx = np.unique(faces[mask], return_inverse=True)
-            xyz = [verts[ids]]
-            indices = [idx.reshape(-1, 3)]
-            count = len(ids)
-            points = []
-            tris = []
-            for face in crossing:
-                poly = verts[face]
-                result = []
-                for a, b in zip(poly, np.roll(poly, -1, axis=0)):
-                    da, db = (a[axis] - boundary) * sign, (b[axis] - boundary) * sign
-                    if da >= 0:
-                        result.append(a)
-                    if da * db < 0:
-                        result.append(a + (b - a) * da / (da - db))
-                if len(result) >= 3:
-                    points.extend(result)
-                    tris.extend(
-                        [
-                            [count, count + k, count + k + 1]
-                            for k in range(1, len(result) - 1)
-                        ]
-                    )
-                    count += len(result)
-            if points:
-                xyz.append(np.array(points))
-                indices.append(np.array(tris))
-            results.append((np.vstack(xyz), np.vstack(indices)))
-        return results
+    cuts = json.loads(Path(f"src/{model}-cuts.json").read_text())
 
     def take(name):
         v, f = groups.pop(name)
@@ -110,15 +94,13 @@ def partition(groups, model):
         for chunk in (lower, upper, tail):
             put("body", chunk)
         body = take("body")
-    elif model == "320":
+    else:
         # Keep the small aerials above the cabin with their fuselage stations.
         front, tail = split(body, 2, cuts["fuselage"][-3])
         tail, fin = split(tail, 1, cuts["fin"])
         put("body", front)
         put("body", tail)
         body = take("body")
-    else:
-        body, fin = split(body, 1, cuts["fin"])
     put("fin", fin)
     for i, z in enumerate(cuts["fuselage"][1:-1]):
         part, body = split(body, 2, z)
@@ -170,97 +152,44 @@ def cessna_surface(mesh, pts):
     return "body", 2 if abs(x) < 0.47 else 3
 
 
-def bake(cessna=False):
-    load_model("cessna_172_wip.glb" if cessna else "boeing_707.glb")
+def components(pos, idx, weld=True):
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
-    groups = {}
-
-    def save(name, vertices, faces, mat):
-        if len(faces) == 0:
-            return
-        used, ind = np.unique(faces.ravel(), return_inverse=True)
-        v, f = groups.setdefault(name, ([], []))
-        f.append(ind + sum(map(len, v)))
-        v.append(np.c_[vertices[used], np.full(len(used), mat)])
-
-    def nose_bay(vertices, closed):
-        # Surfaces 24 and 25 hinge independently about the sides of the bay.
-        right = vertices[closed, 0].mean(1) > 0.00416
-        save("body", vertices, closed[~right], 24)
-        save("body", vertices, closed[right], 25)
-
-        # Extrude only the perimeter up into the hull to line the wheel well.
-        edges = np.stack((closed, np.roll(closed, 1, axis=1)), axis=2).reshape(-1, 2)
-        edges, counts = np.unique(np.sort(edges), axis=0, return_counts=True)
-        a, b = edges[counts == 1].T
-        n = len(vertices)
-        walls = np.column_stack((a, b, b + n, a, b + n, a + n)).reshape(-1, 3)
-        roof = vertices.copy()
-        roof[:, 1] = -0.9
-        save("body", np.vstack((vertices, roof)), np.vstack((walls, closed + n)), 31)
-
-    for i, pos, norm, idx, mat in (cessna_parts() if cessna else parts()):
-        if not cessna and i in [0, *range(4, 13), 13]:
-            continue
-        x, y, z = pos.T
-        bay = (abs(x) < 0.6) & (y > -2.9) & (y < -2.2) & (z > -16.7) & (z < -15)
+    if weld:
         _, ids = np.unique(pos.round(3), return_inverse=True, axis=0)
-        links = ids[idx]
-        n = ids.max() + 1
-        count, lab = connected_components(
-            coo_matrix(
-                (
-                    np.ones(links.size),
-                    (links.ravel(), np.roll(links, 1, axis=1).ravel()),
-                ),
-                shape=(n, n),
-            ),
-            directed=False,
-        )
-        labels = lab[links[:, 0]]
+        links = ids.ravel()[idx]
+    else:
+        links = idx
+    n = int(links.max()) + 1
+    graph = coo_matrix(
+        (np.ones(links.size), (links.ravel(), np.roll(links, 1, axis=1).ravel())),
+        shape=(n, n),
+    )
+    _, labels = connected_components(graph, directed=False)
+    labels = labels[links[:, 0]]
+    order = labels.argsort(kind="stable")
+    yield from np.split(idx[order], np.flatnonzero(np.diff(labels[order])) + 1)
+
+
+def save(groups, name, vertices, faces, mat):
+    if len(faces) == 0:
+        return
+    used, ind = np.unique(faces.ravel(), return_inverse=True)
+    v, f = groups.setdefault(name, ([], []))
+    f.append(ind + sum(map(len, v)))
+    v.append(np.c_[vertices[used], np.full(len(used), mat)])
+
+
+def bake_cessna():
+    load_model("models/cessna_172_wip.glb")
+    groups = {}
+    for i, pos, norm, idx, _ in cessna_parts():
         vertices = np.c_[pos, norm]
-        for j in range(count):
-            faces = idx[labels == j]
-            if cessna:
-                if not len(faces):
-                    continue
-                name, surface = cessna_surface(i, pos[faces].reshape(-1, 3))
-                save(name, vertices, faces, surface)
-                continue
-            if i == 21:
-                # The open doors' outer faces are welded to the belly.
-                door = bay & (abs(norm[:, 0]) > 0.9)
-                faces = faces[~door[faces].all(1)]
-            elif bay[faces].all():
-                # Drop the separate open-door layers. Mesh 17 also contains
-                # the matching closed skin, including the belly curvature.
-                closed = faces[(norm[faces, 1] < -0.9).all(1)]
-                if i == 17 and len(closed):
-                    nose_bay(vertices, closed)
-                continue
-            pts = pos[faces].reshape(-1, 3)
-            lo, hi = pts.min(0), pts.max(0)
-            x, y, z = (hi + lo) / 2
-            side = "R" if x > 0 else "L"
-            name = "body"
-            if abs(x) > 6 and i in (2, 15, 16, 17, 24, 30, 31):
-                name = "engine" + side + ("2" if abs(x) > 11 else "1")
-            elif (
-                i == 14
-                or (i == 15 and abs(x) < 5)
-                or i in (27, 29)
-                or (y < -1.25 and hi[2] < -14 and lo[2] > -17 and abs(x) < 0.68)
-                or (1.8 < abs(x) < 4.2 and lo[2] > 0.1 and hi[2] < 3 and y < -1.1)
-            ):
-                name = "gear" + ("N" if z < -10 else side)
-                if i == 14 or (i == 15 and y < -2.96 and hi[2] - lo[2] < 0.85):
-                    name += "tyre" + ("A" if z < 1.6 else "B")
-            elif i in (1, 28, 3) and max(abs(lo[0]), hi[0]) > 8:
-                name = "wing"
-            save(name, vertices, faces, mat)
-    write_model(groups, "172" if cessna else "707")
+        for faces in components(pos, idx):
+            name, surface = cessna_surface(i, pos[faces].reshape(-1, 3))
+            save(groups, name, vertices, faces, surface)
+    write_model(groups, "172")
 
 
 def write_model(groups, model):
@@ -277,14 +206,9 @@ def write_model(groups, model):
     Path(f"public/{model}.json").write_text(json.dumps(meta))
 
 
-def bake_airbus():
-    from airbus import airbus_parts
-
-    load_model("a320_200_with_cockpit_plain.glb")
-    write_model(airbus_parts(g, attr), "320")
-
-
 if __name__ == "__main__":
-    bake()
-    bake(cessna=True)
-    bake_airbus()
+    from ambus import ambus_parts
+
+    bake_cessna()
+    load_model("models/ambus330.glb")
+    write_model(ambus_parts(attr, components, save, split), "330")

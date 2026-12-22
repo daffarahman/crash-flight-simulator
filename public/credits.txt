@@ -2,19 +2,13 @@ Crash Flight Sim
 Asset credits
 
 Aircraft
-“a320 200 with cockpit (plain)” by TonyWony, supplied GLB. CC BY 4.0.
-https://sketchfab.com/3d-models/a320-200-with-cockpit-plain-09d408791ef444158166d017a46f1aa1
+Ambus 330 by Dave Love SketchFab (https://sketchfab.com/Tyler_Dave), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/32412796194a4b879ed3a8abbf71e43d
 https://creativecommons.org/licenses/by/4.0/
-Changes include rescaling, glazing, white paint, cabin materials, live
-displays, replacing yokes with sidesticks, animation and damage sections.
+Changes include rescaling, a plain white finish, neutral ailerons, glazing, animated controls,
+fans and landing gear, and partitioning into deformable sections.
 
-“boeing 707” by 1883, supplied GLB. CC BY 4.0.
-https://sketchfab.com/3d-models/boeing-707-98277cafde184981a02c11388468b2aa
-https://creativecommons.org/licenses/by/4.0/
-Changes include optimization, rescaling, division into moving and deformable
-parts and plain white paint with separate component materials.
-
-“Cessna 172 (WIP)” by Meee, supplied GLB. CC BY 4.0.
+"Cessna 172 (WIP)" by Meee, supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3
 https://creativecommons.org/licenses/by/4.0/
 Changes include rescaling, separate component materials,

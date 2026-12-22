@@ -55,7 +55,7 @@ function glass(c: Context) {
   c.fillRect(-101, -101, 202, 202)
 }
 
-type Face = (c: Context, f: Flight, jet: boolean) => void
+type Face = (c: Context, f: Flight) => void
 
 // Dynamic and static artwork share the same dial coordinates, including
 // on the 172's actual recessed faces. There are no separate dial meshes.
@@ -110,13 +110,13 @@ function needle(p: Panel, x: number, y: number, r: number, angle: Reading) {
   })
 }
 
-function attitude(c: Context, f: Flight, jet: boolean) {
+function attitude(c: Context, f: Flight) {
   c.save()
   c.rotate(-f.bank * rad)
   c.translate(0, f.pitch * 3)
-  c.fillStyle = jet ? '#3b94d4' : '#419edd'
+  c.fillStyle = '#419edd'
   c.fillRect(-170, -500, 340, 500)
-  c.fillStyle = jet ? '#90542f' : '#9e602f'
+  c.fillStyle = '#9e602f'
   c.fillRect(-170, 0, 340, 500)
   rect(c, white, 0, 0, 220, 3)
   for (let i = -6; i <= 6; i++)
@@ -146,7 +146,7 @@ function attitude(c: Context, f: Flight, jet: boolean) {
   circle(c, 6, '#191711')
   circle(c, 3, amber)
 }
-function heading(c: Context, f: Flight, jet: boolean) {
+function heading(c: Context, f: Flight) {
   circle(c, 101, '#15191d')
   c.save()
   c.rotate(-f.hdg * rad)
@@ -154,13 +154,6 @@ function heading(c: Context, f: Flight, jet: boolean) {
     rect(c, white, 0, -90, i % 10 ? 1.6 : 2.6, i % 10 ? 7 : 14, 0)
     if (i % 30 === 0) label(c, i % 90 ? String(i / 10) : 'NESW'[i / 90], 0, -71, 16)
     c.rotate(5 * rad)
-  }
-  if (jet) {
-    const airport = nearest(f.p.x, f.p.z)
-    c.rotate(Math.atan2(airport.x - f.p.x, f.p.z - airport.z))
-    rect(c, '#62d6ac', 0, 0, 3, 120)
-    c.fillStyle = '#62d6ac'
-    c.fill(new Path2D('M0 -71 L-7 -52 L0 -57 L7 -52Z'))
   }
   c.restore()
   c.fillStyle = amber
@@ -207,10 +200,10 @@ function altimeter(c: Context, f: Flight) {
   circle(c, 6, '#080909')
 }
 
-export function flightInstruments(jet: boolean) {
+export function flightInstruments() {
   function live(p: Panel, x: number, y: number, r: number, draw: Face) {
     gauge(p, x, y, r)
-    moving(p, x, y, r, (c, f) => draw(c, f, jet))
+    moving(p, x, y, r, draw)
   }
   return {
     attitude: (p: Panel, x: number, y: number, r: number) => live(p, x, y, r, attitude),
@@ -218,37 +211,27 @@ export function flightInstruments(jet: boolean) {
     bearing: (p: Panel, x: number, y: number, r: number) => live(p, x, y, r, radioCompass),
     altimeter: (p: Panel, x: number, y: number, r: number) => live(p, x, y, r, altimeter),
     speed(p: Panel, x: number, y: number, r: number) {
-      const max = jet ? 500 : 200
+      const max = 200
       const angle = (n: number) => -12 + clamp(n / max) * 328
       gauge(p, x, y, r, (c) => {
-        if (!jet) {
-          band(c, 93, angle(48), angle(129), '#41b575')
-          band(c, 93, angle(129), angle(163), '#ebc83a')
-          band(c, 85, angle(40), angle(85), white, 4)
-        }
-        band(c, 90, angle(jet ? 365 : 163), angle(jet ? 365 : 163) + 4, '#ff3930', 19)
-        graduations(c, -12, 316, jet ? 50 : 40, jet ? 5 : 4, (i) => String(i * (jet ? 10 : 5)))
+        band(c, 93, angle(48), angle(129), '#41b575')
+        band(c, 93, angle(129), angle(163), '#ebc83a')
+        band(c, 85, angle(40), angle(85), white, 4)
+        band(c, 90, angle(163), angle(163) + 4, '#ff3930', 19)
+        graduations(c, -12, 316, 40, 4, (i) => String(i * 5))
         label(c, 'AIRSPEED', 0, -29, 12)
         label(c, 'KNOTS', 0, 28, 14)
-        label(c, jet ? 'IAS' : 'KTS', 0, 43, 9, '#adafa6')
+        label(c, 'KTS', 0, 43, 9, '#adafa6')
       })
       needle(p, x, y, r, (f) => angle(f.ias))
     },
     vertical(p: Panel, x: number, y: number, r: number) {
-      const max = jet ? 6000 : 2000
+      const max = 2000
       gauge(p, x, y, r, (c) => {
-        graduations(
-          c,
-          -240,
-          60,
-          jet ? 48 : 40,
-          jet ? 4 : 5,
-          (i) => String(Math.abs(i - (jet ? 24 : 20)) / (jet ? 4 : 1)),
-          17,
-        )
+        graduations(c, -240, 60, 40, 5, (i) => String(Math.abs(i - 20)), 17)
         label(c, 'VERTICAL', 0, -35, 11)
         label(c, 'SPEED', 0, -22, 11)
-        label(c, jet ? '1000 FT/MIN' : '100 FT/MIN', 0, 32, 10)
+        label(c, '100 FT/MIN', 0, 32, 10)
         label(c, 'UP', -35, -11, 10)
         label(c, 'DN', -35, 11, 10)
       })

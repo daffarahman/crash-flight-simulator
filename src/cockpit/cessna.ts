@@ -8,7 +8,7 @@ export const wells = { columns: [-302.9, -220.1, -139.3, -54.5], rows: [284.5, 1
 export function cessnaPanel() {
   const p = new Panel(940, 450, 2, '#b8ac95')
   const c = p.c
-  const d = flightInstruments(false)
+  const d = flightInstruments()
   const y = (height: number) => 380 - height
   const [left, centre, right, aux] = wells.columns
   const [first, second] = wells.rows.map(y)

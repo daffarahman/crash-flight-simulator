@@ -49,7 +49,7 @@ function bend(f: Flight, root: Section, angle: number) {
 export function testFlightDamage() {
   for (const model of models) {
     const turn = level(model)
-    // Keep the A320 below the high-speed protection's 40° bank limit.
+    // Keep the Ambus 330 below the high-speed protection's 40° bank limit.
     turn.v.multiplyScalar(turn.fbw ? 1.4 : 1.55)
     turn.keys.add('ArrowRight')
     turn.keys.add('ArrowDown')

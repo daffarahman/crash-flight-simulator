@@ -3,8 +3,8 @@ import { Euler } from 'three'
 import { Flight, stepTime } from '../src/flight.ts'
 import { B, rad } from '../src/world.ts'
 
-export function testAirbus() {
-  const f = new Flight('320')
+export function testAmbus() {
+  const f = new Flight('330')
   function level() {
     f.reset(0)
     f.q.setFromEuler(new Euler(f.pitch * rad, 0, 0))
@@ -104,7 +104,7 @@ export function testAirbus() {
   assert(flare && f.lastTouch > 0 && f.grounded && f.ias < 1 && stop > 0 && stop < B.length)
   assert.equal(f.integrity, 1)
   assert.equal(f.fbw!.phase, 'GROUND')
-  f.reset(0, '707')
+  f.reset(0, '172')
   assert.equal(f.fbw, undefined)
-  console.log('A320 roll rate, bank hold, protections, takeoff, flare and landing passed')
+  console.log('Ambus 330 roll rate, bank hold, protections, takeoff, flare and landing passed')
 }

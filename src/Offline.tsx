@@ -296,8 +296,8 @@ export function Downloads() {
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
             Save the Swiss Alps and Cessna 172 to fly offline at Samedan.{' '}
             {localPilot
-              ? 'Use the local pilot profile for French airports and jets.'
-              : 'French airports and jets require an online sign-in.'}{' '}
+              ? 'Use the local pilot profile for French airports and the Ambus 330.'
+              : 'French airports and the Ambus 330 require an online sign-in.'}{' '}
             Sizes are shown before compression.
           </p>
         </>

@@ -22,6 +22,10 @@ function read() {
       settings.volume = saved.volume
     for (const name of ['muted', 'shake', 'adaptive', 'battery'] as const)
       if (typeof saved[name] === 'boolean') settings[name] = saved[name]
+    if (saved.model !== undefined && !models.includes(saved.model)) {
+      // Forget retired airframes without resetting the pilot's other settings.
+      localStorage.setItem(key, JSON.stringify({ ...saved, model: starterModel }))
+    }
   } catch {
     // Storage can be disabled or contain invalid data.
   }
