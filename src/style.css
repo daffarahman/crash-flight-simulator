@@ -159,9 +159,12 @@ button.glass:hover {
 .flightTools {
   z-index: 1;
   top: var(--edge);
-  left: var(--edge);
+  inset-inline: var(--edge);
   display: flex;
   gap: 8px;
+}
+.soundButton {
+  margin-left: auto;
 }
 .flightTools button {
   --rim: 4px;
@@ -1041,9 +1044,6 @@ input {
   .pauseButton span {
     display: none;
   }
-  .compass {
-    left: 56%;
-  }
 }
 @media (max-height: 500px) and (min-width: 500px) {
   .panel.pause {
@@ -1267,7 +1267,6 @@ input {
       display: none;
     }
     .compass {
-      left: calc(50% + 40px);
       top: 0;
     }
     .hdg {
@@ -1390,11 +1389,6 @@ input {
   }
   .aircraft-hud .hdg {
     top: 0;
-  }
-  .cockpit .recenter {
-    position: fixed;
-    top: var(--edge);
-    right: var(--edge);
   }
 }
 @container (max-width: 470px) and (min-height: 501px) {

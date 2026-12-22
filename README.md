@@ -34,7 +34,7 @@ Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
 Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
-The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through **Orbit → Chase → Cockpit → Wing → Flyby → Map → Orbit**. Flights start in Chase, directly behind the aircraft. Drag to look around in Orbit, scroll to zoom and double-click to return to Chase. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+The upper-left buttons pause the flight and change the camera. Click the camera or press **C** to cycle through **Orbit → Chase → Cockpit → Wing → Flyby → Map → Orbit**. Flights start in Chase, directly behind the aircraft. Drag to look around in Orbit, scroll to zoom and double-click to return to Chase. Audio starts muted on first use. The sound button at the upper right toggles engine, airflow, touchdown and impact sounds.
 
 Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You can also press **M** to open Map and press **M** again to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
 
@@ -130,7 +130,7 @@ Read heading across the top, indicated airspeed (IAS) and ground speed (GS) in k
 
 ![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg)
 
-The Cessna retains its full cockpit and fixed gear. The green instruments sit on the front windshield above the analog panel. Drag to look around and scroll or pinch to zoom. The markings move out of sight when you look away from the windshield. Double-click the scene or tap the frame icon to look forward and reset zoom.
+The Cessna has fixed landing gear, so the gear button is hidden. The green instruments sit on the front windshield above the analog panel. Drag to look around and scroll or pinch to zoom. The markings move out of sight when you look away from the windshield. Double-click or double-tap the scene to look forward and reset zoom.
 
 The yokes follow keyboard, joystick and tilt input. They turn with roll, pull back when you raise the nose and move forward when you lower it. The black throttle knob moves as you adjust power.
 

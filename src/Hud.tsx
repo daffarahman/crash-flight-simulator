@@ -16,7 +16,6 @@ import {
   SlidersHorizontal,
   Eye,
   House,
-  Scan,
   PlaneLanding,
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
@@ -232,17 +231,15 @@ function FlapControl() {
 function LandingGear() {
   const f = sim.f
   const failed = f.wheels.some((wheel) => wheel.busted)
-  const fixed = f.spec.fixedGear
   const down = f.gearTarget === 1
   const moving = f.gear !== f.gearTarget
   const motion = down ? 'extending' : 'retracting'
   const position = down ? 'down' : 'up'
-  const state = failed ? 'failed' : fixed ? 'fixed' : moving ? motion : position
+  const state = failed ? 'failed' : moving ? motion : position
   return (
     <button
       className="circle-button landing-gear"
-      disabled={fixed}
-      title={fixed ? 'Fixed landing gear' : 'Landing gear · G'}
+      title="Landing gear · G"
       aria-label={'Landing gear ' + state}
       onClick={() => sim.action('KeyG')}
     >
@@ -252,11 +249,9 @@ function LandingGear() {
         className={failed || moving ? 'orange' : down ? 'green' : undefined}
         fill="currentColor"
       >
-        <g transform={fixed && !failed ? 'translate(-5 0)' : undefined}>
-          <path d="M21 2l8 3v8h-8zm2 12h4v6h-4zm6 0 9 5-2 3-7-4z" />
-          <circle cx="25" cy="28" r="8" fill="none" stroke="currentColor" strokeWidth="4.5" />
-          <circle cx="25" cy="28" r="3" />
-        </g>
+        <path d="M21 2l8 3v8h-8zm2 12h4v6h-4zm6 0 9 5-2 3-7-4z" />
+        <circle cx="25" cy="28" r="8" fill="none" stroke="currentColor" strokeWidth="4.5" />
+        <circle cx="25" cy="28" r="3" />
         {failed ? (
           <path
             d="M4 9l10 10M14 9 4 19"
@@ -265,7 +260,7 @@ function LandingGear() {
             strokeWidth="3.5"
             strokeLinecap="round"
           />
-        ) : !fixed && (
+        ) : (
           <path
             d={down
               ? 'M2 5h4q0 7 6 10l2-4 2 10-10-1 3-2Q2 14 2 5Z'
@@ -277,10 +272,13 @@ function LandingGear() {
   )
 }
 function Systems({ touch }: { touch: boolean }) {
+  const showBrake = touch && sim.f.grounded
+  const showGear = !sim.f.spec.fixedGear
+  if (!showBrake && !showGear) return null
   return (
     <div className="systems" role="group" aria-label="Aircraft systems">
-      {touch && sim.f.grounded && <WheelBrake />}
-      <LandingGear />
+      {showBrake && <WheelBrake />}
+      {showGear && <LandingGear />}
     </div>
   )
 }
@@ -398,7 +396,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
               You start in Chase behind the aircraft. Drag to look around and pinch to zoom. Tap the camera
               to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. Jet cockpits face forward.
-              In the Cessna cockpit, tap the frame icon to reset your view.
+              In the Cessna cockpit, double-tap the view to look forward again.
             </p>
           </div>
         )}
@@ -763,21 +761,12 @@ export function HUD() {
               <Camera />
             </button>
             <button
-              className="circle-button"
+              className="soundButton circle-button"
               title={sim.muted ? 'Enable sound' : 'Mute sound'}
               onClick={() => sim.toggleSound()}
             >
               {sim.muted ? <VolumeX /> : <Volume2 />}
             </button>
-            {cockpit && !jetWindow && (
-              <button
-                className="recenter circle-button"
-                title="Recenter cockpit view"
-                onClick={() => sim.camera('Cockpit')}
-              >
-                <Scan />
-              </button>
-            )}
           </div>
           {cockpit ? (
             <WindshieldDisplay />
@@ -805,7 +794,7 @@ export function HUD() {
                 </button>
               </div>
             )}
-            {(!cockpit || jetWindow || touch) && <Systems touch={touch} />}
+            <Systems touch={touch} />
           </div>
           {sim.flying && (
             <div className="flight-inputs">
