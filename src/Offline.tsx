@@ -26,7 +26,7 @@ import {
   useDownloads,
   type Pack,
 } from './downloads'
-import { applyUpdate, installGame, usePwa } from './pwa'
+import { applyUpdate, checkForUpdates, installGame, usePwa } from './pwa'
 import { localPilot } from './Account'
 import { sim } from './sim'
 import './offline.css'
@@ -38,6 +38,40 @@ export function InstallButton() {
     <button title="Install game" onClick={() => (prompt ? void installGame() : sim.open('install'))}>
       <MonitorDown />
       <span>Install game</span>
+    </button>
+  )
+}
+
+export function UpdateButton() {
+  const { online, shell, check, update, applying } = usePwa()
+  const checking = check === 'checking'
+  let status = ''
+  if (update) status = applying ? 'Updating…' : 'Reload to apply'
+  else if (!online) status = 'Reconnect to check'
+  else if (shell === 'pending') status = 'Preparing game…'
+  else if (shell === 'unavailable')
+    status = import.meta.env.DEV ? 'Use the production preview' : 'Updates unavailable here'
+  else if (checking) status = 'Checking…'
+  else if (check === 'current') status = 'Game is up to date'
+  else if (check === 'failed') status = 'Check failed. Try again.'
+
+  const label = update ? 'Update game' : 'Check for updates'
+  return (
+    <button
+      className={update ? 'update-ready' : undefined}
+      aria-label={label}
+      aria-describedby="update-status"
+      aria-disabled={(!update && checking) || undefined}
+      disabled={update ? applying : !online || shell !== 'ready'}
+      onClick={update ? applyUpdate : checkForUpdates}
+    >
+      <RefreshCw />
+      <span>
+        {label}
+        <small id="update-status" role="status">
+          {status}
+        </small>
+      </span>
     </button>
   )
 }
@@ -105,7 +139,7 @@ export function MenuStatus({ missing: p }: { missing?: Pack }) {
   }
   if (update && sim.menu === 'mode')
     return (
-      <button className="pack-status" disabled={applying} onClick={applyUpdate}>
+      <button className="pack-status update-ready" disabled={applying} onClick={applyUpdate}>
         <RefreshCw />
         {applying ? 'Updating…' : 'Update game'}
       </button>

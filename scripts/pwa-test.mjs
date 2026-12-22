@@ -5,7 +5,9 @@ import { preview } from 'vite'
 
 // Run against the production bundle. Serve a real update and failed responses
 // without changing dist or routing around the browser's service worker.
-let revision = false
+let revision = 0
+let failCheck = false
+let failInstall = false
 let fail = true
 const seen = new Map()
 const server = await preview({
@@ -23,9 +25,18 @@ const server = await preview({
             res.writeHead(307, { Location: '/' })
             return res.end()
           }
+          if ((failCheck && file === '/sw.js') || (failInstall && file === '/credits.txt')) {
+            res.writeHead(503)
+            return res.end('Unavailable')
+          }
           if (revision && file === '/sw.js') {
             res.setHeader('Content-Type', 'text/javascript')
-            return res.end(readFileSync('dist/sw.js', 'utf8').replace('flight-shell-', 'flight-shell-test-'))
+            return res.end(
+              readFileSync('dist/sw.js', 'utf8').replace(
+                'flight-shell-',
+                'flight-shell-test-' + revision + '-',
+              ),
+            )
           }
           if (fail && file === '/samedan.bin') {
             res.writeHead(404)
@@ -75,6 +86,12 @@ try {
   const wait = (selector) => page.locator(selector).first().waitFor()
   const click = (selector) => page.locator(selector).first().click()
   const close = () => click('.panel [aria-label="Close"]')
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  const openMenuItem = async (title) => {
+    await menu.click()
+    await page.getByTitle(title, { exact: true }).click()
+  }
+  const check = page.getByRole('button', { name: 'Check for updates', exact: true })
   const shot = async (name) => {
     if (process.env.PWA_SHOTS)
       await page.screenshot({ path: '.cache/pwa-' + name + '.jpg', type: 'jpeg', quality: 85 })
@@ -183,13 +200,13 @@ try {
   console.log('Manifest, missing file, retry, early setup, versioned downloads and Brotli passed')
   await click('.menu-back')
   await wait('.fleet [aria-pressed=true]:has-text("Cessna")')
-  await click('[title="Settings"]')
+  await openMenuItem('Settings')
   await page.selectOption('select', 'auto')
   await click('.setting:has-text("Battery saver")')
   await click('.setting:has-text("Impact camera shake")')
   await shot('settings')
   await close()
-  await click('[title="Downloads"]')
+  await openMenuItem('Downloads')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await wait('[aria-label="Remove Cessna 172"]')
   await wait('[aria-label="Download French Alps"]')
@@ -213,6 +230,9 @@ try {
   await wait('.game canvas')
   await wait('.pack-status:has-text("Offline")')
   await shot('offline')
+  await menu.tap()
+  await wait('#update-status:has-text("Reconnect")')
+  assert.ok(await check.isDisabled())
   await click('[title="Settings"]')
   await wait('.setting:has-text("Battery saver"):has-text("On")')
   await wait('.setting:has-text("Impact camera shake"):has-text("Off")')
@@ -255,7 +275,7 @@ try {
   await wait('[aria-label="Cycle camera"][title^="Chase view"]')
   assert.equal(seen.get('/engadin.bin'), 1)
   console.log('Cold offline launch, preferences, touch controls and Swiss flight passed')
-  revision = true
+  revision = 1
   await network(false)
   await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready
@@ -290,7 +310,37 @@ try {
   await wait('.game canvas')
   assert.equal(seen.get('/sky.jpg'), 2)
   assert(!seen.has('/alps.bin') && !seen.has('/land.bin'))
-  await click('[title="Downloads"]')
+  await menu.tap()
+  await wait('[aria-label="Check for updates"]:enabled')
+  const checks = seen.get('/sw.js')
+  failCheck = true
+  await check.tap()
+  await wait('#update-status:has-text("Check failed")')
+  failCheck = false
+  await check.tap()
+  await wait('#update-status:has-text("up to date")')
+  assert.ok(seen.get('/sw.js') >= checks + 2)
+  await shot('current')
+  revision = 2
+  // A new worker with an incomplete cache must never offer a reload.
+  failInstall = true
+  await check.tap()
+  await wait('#update-status:has-text("Check failed")')
+  assert.equal(await page.getByRole('button', { name: 'Update game' }).count(), 0)
+  failInstall = false
+  await check.tap()
+  await wait('#update-status:has-text("Reload to apply")')
+  assert.ok(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting))
+  await shot('update')
+  await Promise.all([page.waitForEvent('load'), click('#game-options [aria-label="Update game"]')])
+  await wait('.game canvas')
+  assert.ok(
+    await page.evaluate(async () =>
+      (await caches.keys()).some((key) => key.startsWith('flight-shell-test-2-')),
+    ),
+  )
+  console.log('Manual update failure, retry, current version and opt-in reload passed')
+  await openMenuItem('Downloads')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await click('[aria-label="Remove Cessna 172"]')
   await click('.pack-buttons button:text-is("Remove")')
@@ -304,7 +354,7 @@ try {
   assert.equal(seen.get('/172.bin'), 2)
   assert(!seen.has('/alps.bin'))
   assert.equal(seen.get('/engadin.bin'), 1)
-  await click('[title="Downloads"]')
+  await openMenuItem('Downloads')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await click('[aria-label="Remove Swiss Alps"]')
   await click('.pack-buttons button:text-is("Remove")')
@@ -361,7 +411,7 @@ try {
   assert.equal(seen.get('/engadin.bin'), 2)
   assert(!seen.has('/alps.bin'))
   const swissFiles = await savedFiles()
-  await click('[title="Downloads"]')
+  await openMenuItem('Downloads')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await click('[aria-label="Download French Alps"]')
   await wait('[aria-label="Remove French Alps"]')

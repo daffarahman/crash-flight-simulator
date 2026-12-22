@@ -8,11 +8,13 @@ Fly an Airbus A320-200, Boeing 707 or Cessna 172 over the French or Swiss Alps. 
 
 From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The simulator needs a browser with WebGL 2 and works best with hardware acceleration. For offline use, run `npm run build` and `npm run preview`, then open the preview URL. The development server does not install a service worker.
 
-On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open the **Account** icon and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
+On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Local pilot** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Guest → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
 
 Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free Flight** start or fly the **Engadin valley** scenario. Sign in to use the jets, French airports, other scenarios and routes between airports.
 
-Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Airports start gray with none selected. The bottom row selects the aircraft for all three modes. A lock marks options that require sign-in.
+Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
+
+Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. **Sound** at the lower right toggles audio without opening the menu.
 
 The Cessna 172 and shared sky download automatically. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
 
@@ -32,7 +34,7 @@ Press **M** to switch straight to **Map** and **M** again to return to your prev
 
 ## Install and fly offline
 
-Choose **Install game** from the main menu to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
+Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
 Open **Downloads** from the menu or **Manage downloads** in Settings. Save the shared sky, Swiss Alps and Cessna 172. Together these files take about 33.2 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and jets still require an online sign-in.
 
@@ -49,7 +51,9 @@ Progress measures file bytes after decompression. **Retry aircraft** and **Retry
 
 The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
 
-The simulator requests a screen wake lock during flight when supported. Switching apps pauses the flight. If the graphics context is lost, wait for the 3D view to return and choose **Resume flight**. Game updates appear in the main menu. Choose **Update game** to reload there.
+The simulator requests a screen wake lock during flight when supported. Switching apps pauses the flight. If the graphics context is lost, wait for the 3D view to return and choose **Resume flight**.
+
+Game updates appear on the flight mode screen. To check manually while online, choose **Menu → Check for updates** in the deployed game or production preview. Choose **Update game** when you're ready to reload.
 
 ### Production hosting
 
@@ -63,7 +67,7 @@ The service worker caches the menu, renderer, fonts, icons and previews. Map and
 
 The local pilot is available only on the Vite development server at `localhost`, `127.0.0.1` or `[::1]`. Builds, including `npm run preview`, use guest mode without a backend. To test real sign-in, set `VITE_GAME_API_ORIGIN=http://localhost:8080` in `.env.local` and restart Vite. This disables the local pilot even if the API is unreachable. Use `http://localhost:5173` for the game. The separate `madebydap-game-api` project documents Google credentials, Turso migrations and the allowed game origins. Keep all secrets in the backend.
 
-Choose a locked tile or the account icon, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
+Choose a locked tile or **Menu → Sign in**, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
 
 Run `npm run test:account` for the browser tests with simulated endpoints. They cover account changes, locked aircraft, per-aircraft saves, download retries and switching aircraft during a download. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
 

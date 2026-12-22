@@ -2,6 +2,11 @@ import { strict as assert } from 'node:assert'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 
+async function openMenuItem(page, title) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.getByTitle(title, { exact: true }).click()
+}
+
 // Exercise the real menu without access to Google, a player account or Turso.
 const api = 'http://localhost:9080'
 const server = await createServer({
@@ -84,10 +89,11 @@ try {
     return route.fulfill({ status: 302, headers: { location: game + '#account=connected' } })
   })
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.goto(game)])
-  const account = page.getByTitle('Account', { exact: true })
+  const account = () => openMenuItem(page, 'Account')
   const dialog = page.getByRole('dialog', { name: 'Player account' })
   const button = (name) => dialog.getByRole('button', { name, exact: true })
-  await account.waitFor()
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await menu.waitFor()
   assert.ok(calls.includes('/v1/me'))
   const guest = async () => {
     await page.locator('.flight-modes').waitFor()
@@ -139,11 +145,12 @@ try {
     [1110, 740],
     [844, 390],
     [640, 360],
+    [568, 320],
     [390, 844],
     [320, 650],
   ]) {
     await page.setViewportSize({ width, height })
-    const icons = await page.locator('.menu-files button, .menu-options button').evaluateAll((nodes) =>
+    const icons = await page.locator('.menu-shortcut').evaluateAll((nodes) =>
       nodes.map((b) => {
         const rect = b.getBoundingClientRect()
         return {
@@ -153,6 +160,8 @@ try {
         }
       }),
     )
+    assert.equal(icons.length, 2)
+    assert.equal(await page.locator('.menu-tools button:visible').count(), 5)
     assert.ok(
       icons.every((i) => i.hit && i.left >= -0.5 && i.right <= width + 0.5),
       'menu clipped at ' + width,
@@ -165,7 +174,36 @@ try {
       await page.screenshot({ path: '.cache/guest-route-' + width + '.png' })
       await back('landing', 'takeoff', 'normal', 'mode')
     }
+    await menu.click()
+    await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+    assert.equal(await page.locator('#game-options button:visible').count(), 6)
+    assert.ok(
+      await page.locator('#game-options').evaluate((list) => {
+        const box = list.getBoundingClientRect()
+        return (
+          list.scrollHeight <= list.clientHeight &&
+          list.scrollWidth <= list.clientWidth &&
+          box.top >= 0 &&
+          box.left >= 0 &&
+          box.right <= innerWidth &&
+          box.bottom <= innerHeight
+        )
+      }),
+      'open menu clipped at ' + width,
+    )
+    assert.ok(await page.getByRole('button', { name: 'Check for updates' }).isDisabled())
+    if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/options-' + width + '.png' })
+    await page.keyboard.press('Escape')
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+    assert.ok(await menu.evaluate((button) => button === document.activeElement))
   }
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await page.locator('.panel.settings').waitFor()
+  await page.keyboard.press('Escape')
+  assert.ok(await menu.evaluate((button) => button === document.activeElement))
   await page.locator('.fleet button:has-text("Boeing")').click()
   await button('Sign in with Google').waitFor()
   assert.deepEqual(jets, [], 'A locked tile or remembered jet must not fetch assets as a guest')
@@ -177,6 +215,17 @@ try {
   await guest()
   await mode('Normal Flight')
   assert.equal(await page.locator('.scenery .locked').count(), 2)
+  if (process.env.ACCOUNT_SHOTS)
+    await page.screenshot({ path: '.cache/guest-airports.png', animations: 'disabled' })
+  assert.ok(
+    await page
+      .locator('.airports button')
+      .evaluateAll((tiles) =>
+        tiles.every(
+          (tile) => getComputedStyle(tile).filter.includes('grayscale') === tile.classList.contains('locked'),
+        ),
+      ),
+  )
   await circuit()
   await page.keyboard.press('Escape')
   await page.locator('.menu-landing').waitFor()
@@ -203,7 +252,7 @@ try {
   if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/account-connected.png' })
   await button('Close').click()
   assert.equal((await sessionCookies()).length, 1)
-  const downloads = () => page.getByTitle('Downloads', { exact: true }).click()
+  const downloads = () => openMenuItem(page, 'Downloads')
   const closeDownloads = () => page.locator('.panel.downloads [aria-label="Close"]').click()
   const savedJet = (name) => page.getByRole('button', { name: 'Remove ' + name })
   const boeing = page.locator('.fleet button:has-text("Boeing")')
@@ -255,7 +304,7 @@ try {
   await page.locator('.pack-status:has-text("Shared sky")').waitFor()
   assert.equal(jets.length, 7, 'Selecting a manually saved jet should reuse the download')
   console.log('Aircraft selection, cache reuse, retry, rapid switching and individual saves passed')
-  await account.click()
+  await account()
   await dialog.getByText('Sasha').waitFor()
   await button('Close').click()
   assert.equal(await page.locator('.scenery [aria-pressed=true], .locked').count(), 0)
@@ -288,7 +337,7 @@ try {
   await page.locator('.menu-destination').waitFor()
   assert.equal(await page.locator('[aria-label="Destination"] button').count(), 3)
   await page.locator('.fleet button:has-text("Boeing")').click()
-  await account.click()
+  await account()
   await button('Sign out').click()
   await button('Sign in with Google').waitFor()
   assert.ok(calls.includes('/v1/auth/logout'))
@@ -297,13 +346,14 @@ try {
   await guest()
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
   await guest()
-  await account.click()
+  await account()
   await button('Sign in with Google').waitFor()
   await button('Close').click()
-  await page.locator('.menu-options button[title="Enable sound"]').click()
+  await page.locator('.menu-shortcut[title="Enable sound"]').click()
+  assert.equal(await page.getByRole('button', { name: 'Sound' }).getAttribute('aria-pressed'), 'true')
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('flight-settings-v1')).model), '707')
   fail = true
-  await account.click()
+  await account()
   await button('Retry').waitFor()
   fail = false
   await button('Retry').click()
@@ -343,18 +393,17 @@ async function testLocalPilot(browser) {
     const url = new URL(req.url())
     if (url.pathname.startsWith('/v1/') || url.hostname === 'accounts.google.com') errors.push(req.url())
   })
-  const account = page.getByTitle('Account', { exact: true })
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
   try {
     await local.listen()
     await page.goto(local.resolvedUrls.local[0])
-    await account.waitFor()
+    await page.locator('.menu-mode').waitFor()
     assert.equal(await page.locator('.fleet button:not(.locked)').count(), 3)
     await click('Free Flight')
     await page.locator('.airports').waitFor()
     assert.equal(await page.locator('.airports button:not(.locked)').count(), 3)
     await page.locator('.fleet button:has-text("Boeing")').click()
-    await account.click()
+    await openMenuItem(page, 'Account')
     await click('Switch to guest')
     await page.locator('.menu-mode .fleet .locked').first().waitFor()
     await page.reload()

@@ -31,6 +31,7 @@ let state = {
   prompt: undefined as InstallPrompt | undefined,
   online: navigator.onLine,
   shell: 'pending' as 'pending' | 'ready' | 'unavailable',
+  check: 'idle' as 'idle' | 'checking' | 'current' | 'failed',
   update: undefined as ServiceWorker | undefined,
   applying: false,
 }
@@ -60,6 +61,21 @@ export async function installGame() {
   }
 }
 
+export async function checkForUpdates() {
+  if (!state.online || state.shell !== 'ready' || state.check === 'checking' || state.update) return
+  change({ check: 'checking' })
+  try {
+    const registration = await navigator.serviceWorker.ready
+    await registration.update()
+    // update() can resolve before the new worker finishes caching the game.
+    // The statechange listener below reports the result of that installation.
+    if (registration.waiting) change({ update: registration.waiting, check: 'idle' })
+    else if (!registration.installing) change({ check: 'current' })
+  } catch {
+    change({ check: 'failed' })
+  }
+}
+
 export function applyUpdate() {
   if (!state.update || state.applying) return
   change({ applying: true })
@@ -70,7 +86,7 @@ export function applyUpdate() {
 export function startPwa() {
   lockLandscape()
   window.addEventListener('online', () => change({ online: true }))
-  window.addEventListener('offline', () => change({ online: false }))
+  window.addEventListener('offline', () => change({ online: false, check: 'idle' }))
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault()
     change({ prompt: event as InstallPrompt })
@@ -83,16 +99,20 @@ export function startPwa() {
   const sw = navigator.serviceWorker
   sw.addEventListener('controllerchange', () => {
     if (state.applying) location.reload()
-    else change({ update: undefined })
+    else change({ update: undefined, check: 'idle' })
   })
   sw.register('/sw.js', { updateViaCache: 'none' })
     .then((registration) => {
       function watch() {
         const worker = registration.installing
         if (!worker) return
+        if (registration.active) change({ check: 'checking' })
         worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && registration.active) change({ update: worker })
-          if (worker.state === 'redundant' && !registration.active) change({ shell: 'unavailable' })
+          if (worker.state === 'installed' && registration.active) change({ update: worker, check: 'idle' })
+          if (worker.state === 'redundant') {
+            if (!registration.active) change({ shell: 'unavailable' })
+            else if (!registration.waiting && !registration.installing) change({ check: 'failed' })
+          }
         })
       }
       if (registration.waiting) change({ update: registration.waiting })

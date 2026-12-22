@@ -272,7 +272,8 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
     const previous = document.activeElement
     dialog.current?.focus()
     return () => {
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+      // React removes inert from the flight menu after this cleanup runs.
+      if (previous instanceof HTMLElement) queueMicrotask(() => previous.focus({ preventScroll: true }))
     }
   }, [])
   const f = sim.f

@@ -1,5 +1,5 @@
 .menu {
-  --rail: min(58vw, 1020px);
+  --rail: min(68vw, 1080px);
   --top-row: clamp(96px, 13vh, 148px);
   --fleet-h: var(--top-row);
   --bar: #08192c;
@@ -18,10 +18,10 @@
   grid-template-columns: 1fr var(--rail) 1fr;
   padding-inline: var(--safe-x);
   background: var(--bar);
-  overflow: clip;
   box-shadow: 0 0 22px #03112266;
 }
 .departure-bar {
+  overflow: clip;
   grid-row: 1;
   padding-top: var(--safe-top);
   grid-template: var(--top-row) / minmax(0, 1fr);
@@ -31,14 +31,9 @@
 .menu-tools {
   grid-row: 3;
   grid-template-rows: var(--fleet-h);
+  overflow-x: clip;
   padding-bottom: var(--safe-bottom);
   border-top: 1px solid var(--line);
-}
-.menu-files,
-.menu-options {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .preview-space {
   grid-row: 2;
@@ -55,30 +50,100 @@
   margin: 10px 0 0 max(var(--safe-x), 12px);
   z-index: 1;
 }
-.menu-files button,
-.menu-options button {
-  min-width: 44px;
-  flex-direction: column;
-  gap: 8px;
-  height: 100%;
-  padding: 0 clamp(8px, 1vw, 20px);
-  color: #d7e3ef;
-  font-size: clamp(11px, 0.9vw, 15px);
+.menu:has(.menu-shortcut[aria-expanded='true']) .pack-status.update-ready {
+  display: none;
 }
-.menu-tools :is(.menu-files, .menu-options) button > svg {
-  width: clamp(20px, 1.7vw, 30px);
+.game-menu {
+  position: relative;
+  display: grid;
+  z-index: 2;
+}
+.menu-shortcut {
+  justify-self: center;
+  width: min(100%, 108px);
+  flex-direction: column;
+  gap: 6px;
+  color: #d7e3ef;
+  font-size: clamp(12px, 1vw, 15px);
+  font-weight: 600;
+}
+.menu-tools .menu-shortcut > svg {
+  width: clamp(21px, 1.7vw, 28px);
   height: auto;
 }
-.menu-tools :is(.menu-files, .menu-options) button:hover {
+.menu-shortcut[aria-expanded='true'],
+.menu-shortcut[aria-pressed='true'] > svg {
+  color: var(--accent);
+}
+.menu-shortcut:hover,
+.game-menu button:enabled:hover {
   color: white;
   background: #244465;
 }
-.menu-files:has([title='Account']) button {
-  padding-inline: min(0.55vw, 10px);
+#game-options {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: max(10px, 50% - 120px);
+  width: min(240px, 100vw - 20px - 2 * var(--safe-x));
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--fleet-h) - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px #03112266;
+  padding: 6px;
+  border-radius: 14px;
 }
-@media (max-width: 1280px) {
-  .menu-files:has([title='Account']) span {
+#game-options button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 14px;
+  padding: 5px 12px;
+  min-height: clamp(44px, 6vh, 50px);
+  border-radius: 8px;
+}
+#game-options hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 5px 12px;
+}
+#game-options svg {
+  color: #bed0e2;
+}
+#game-options .update-ready,
+#game-options .update-ready svg {
+  color: var(--accent);
+}
+#game-options small:not(:empty) {
+  display: block;
+  color: #c3d2e2;
+  font-size: 12px;
+  margin-top: 3px;
+}
+#game-options button:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+@media (max-height: 410px) {
+  #game-options {
+    width: min(372px, 100vw - 20px - 2 * var(--safe-x));
+  }
+  #game-options > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #game-options hr {
     display: none;
+  }
+  #game-options button[title='Account'],
+  #game-options button[title='Downloads']:last-child {
+    grid-column: 1 / -1;
+  }
+  #game-options > button {
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 8px 8px;
   }
 }
 .account-profile {
@@ -174,10 +239,11 @@
 .hangar-row button:enabled:hover img {
   scale: 1.03;
 }
-:is(.airports button, .hangar-row button[aria-pressed='false']) {
+.airports .locked,
+.hangar-row button[aria-pressed='false'] {
   filter: grayscale(1);
 }
-:is(.airports button, .hangar-row button[aria-pressed='false']):not(.locked):is(:hover, :focus-visible) {
+.hangar-row button[aria-pressed='false']:not(.locked):is(:hover, :focus-visible) {
   filter: grayscale(1) brightness(1.25);
 }
 .menu .hangar-row button > svg {
@@ -277,32 +343,11 @@
   object-fit: contain;
   filter: drop-shadow(0 4px 3px #00122688);
 }
-@media (max-width: 1100px) {
-  .menu {
-    --rail: 55vw;
-  }
-  .menu-options span,
-  .menu-files span {
-    display: none;
-  }
-  .menu-options button,
-  .menu-files button {
-    padding: 0 1.35vw;
-  }
-}
 @media (max-width: 920px), (max-height: 520px) {
   .menu {
-    --rail: min(56vw, 100% - 300px - 2 * var(--safe-x));
+    --rail: min(72vw, 100% - 156px);
     --top-row: clamp(88px, 15vh, 92px);
     --fleet-h: clamp(68px, 16vh, 102px);
-  }
-  .menu-options span,
-  .menu-files span {
-    display: none;
-  }
-  .menu-files button,
-  .menu-options button {
-    padding: 0;
   }
   .hangar-row :is(button, .flight-info) {
     padding: 11px 14px;
@@ -319,12 +364,6 @@
   }
 }
 @media (max-width: 720px) and (orientation: landscape) {
-  .menu-tools {
-    grid-template-columns: 100px 1fr 144px;
-  }
-  .menu-tools:has([title='Account']) {
-    grid-template-columns: 132px 1fr 132px;
-  }
   .hangar-row :is(button, .flight-info) {
     padding: 9px 8px;
   }
@@ -332,12 +371,17 @@
     font-size: 12px;
   }
 }
-@media (max-width: 720px) and (orientation: portrait), (max-width: 510px) {
+@media (max-width: 510px) {
   .menu-tools {
-    grid-template: 44px clamp(76px, 11vh, 108px) / 2fr 3fr;
+    --fleet-h: clamp(76px, 11vh, 108px);
+    grid-template: 44px var(--fleet-h) / 1fr 1fr;
   }
-  .menu-tools:has([title='Account']) {
-    grid-template-columns: 1fr 1fr;
+  .menu-shortcut {
+    flex-direction: row;
+    width: 100%;
+  }
+  #game-options {
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--fleet-h) - 64px);
   }
   .fleet {
     grid-area: 2 / 1 / 3 / -1;
@@ -345,10 +389,6 @@
   .hangar-row {
     --slant: -7deg;
     margin-inline: -7px;
-  }
-  .menu-files button,
-  .menu-options button {
-    flex: 1;
   }
   .hangar-row :is(button, .flight-info) {
     padding: 10px;

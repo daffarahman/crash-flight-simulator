@@ -203,11 +203,19 @@ try {
     await wait('.menu-route .route-summary')
   }
   const before = await checkDock()
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await menu.click()
+  await press('Escape')
+  await wait('.menu-normal .airports')
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+  await menu.click()
+  await page.locator('.preview-space').click()
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   assert.equal(await page.locator('.menu-action').count(), 0)
   assert(
     await page
       .locator('.airports button')
-      .evaluateAll((tiles) => tiles.every((tile) => getComputedStyle(tile).filter === 'grayscale(1)')),
+      .evaluateAll((tiles) => tiles.every((tile) => !getComputedStyle(tile).filter.includes('grayscale'))),
   )
   assert.deepEqual(maps, ['sky.jpg'], 'Browsing airports must not request a region')
   await pick('normal', 'Chambéry')
@@ -455,9 +463,11 @@ try {
   await wait('.menu-mode')
   assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
   await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await menu.click()
   await click('.menu-tools [title="Controls"]')
   await wait('.panel.controls')
   await press('Escape')
+  await menu.click()
   await click('.menu-tools [title="Settings"]')
   await wait('.panel.settings')
   assert.equal(await page.locator('.controlMode').count(), 0)
