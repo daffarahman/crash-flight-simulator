@@ -280,7 +280,7 @@ function LandingGear() {
 function Systems({ touch }: { touch: boolean }) {
   return (
     <div className="systems" role="group" aria-label="Aircraft systems">
-      {touch && <WheelBrake />}
+      {touch && sim.f.grounded && <WheelBrake />}
       <LandingGear />
     </div>
   )
@@ -389,7 +389,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </p>
             <h3>Bottom buttons</h3>
             <p>
-              Hold Brake to slow down.{' '}
+              Hold Brake to slow down on the ground. The button returns at touchdown.{' '}
               {allAircraft || !f.spec.fixedGear
                 ? 'Tap the wheel icon in flight on either jet to raise or lower the landing gear.'
                 : 'The Cessna has fixed gear.'}
@@ -397,9 +397,10 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <h3>Camera</h3>
             <p>
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
-              Orbit starts behind the aircraft. Drag to look around and pinch to zoom. Tap the camera for
-              Cockpit, Wing, Flyby and back to Orbit. The jets face forward. In the Cessna cockpit, tap the
-              frame icon to reset your view. Tap the map button to open or close the map.
+              You start in Chase behind the aircraft. Drag to look around and pinch to zoom. Tap the camera
+              to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. Jet cockpits face forward.
+              In the Cessna cockpit, tap the frame icon to reset your view. Tap the map button to open the
+              map or return to your previous view.
             </p>
           </div>
         )}
@@ -798,7 +799,7 @@ export function HUD() {
               <Tape alt />
             </>
           ) : (
-            <ExteriorDisplay touch={touch && !controlsIdle} />
+            <ExteriorDisplay touch={touch} />
           )}
           <div className="flight-bottom">
             {status && (

@@ -40,7 +40,7 @@ export function fitFrame(
   const halfWidth = width / 2 - Math.abs(x) - 8
   const halfHeight = height / 2 - Math.abs(y) - 6
   const end = (tapeHeight + readoutHeight) / 2
-  // Leave room for thumbs until the touch controls fade away.
+  // Keep the same space for touch controls even while they are hidden.
   const reach = touch
     ? halfWidth - tapeWidth - 4
     : Math.min(halfWidth - tapeWidth, Math.max(pose.reach, height * 0.33))

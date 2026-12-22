@@ -516,6 +516,7 @@ export class Flight {
     }
     for (const { i, arm, impulse } of suspension) this.frame.rig.gear[i].impulse(arm, impulse)
     this.grounded = contact
+    if (!contact) this.touch.braking = false
     this.airTime = contact ? 0 : this.airTime + dt
     if (this.airTime > 1 || speed < 2) this.reverse = false
     // The section solver adds gravity to both attached and detached parts.

@@ -450,7 +450,7 @@ button.glass:hover {
   position: relative;
   container-type: size;
   width: var(--slider-size);
-  height: calc(var(--lever) * 0.86);
+  height: calc(var(--lever) * 0.78);
   margin-left: auto;
   margin-right: var(--steering-space);
 }
@@ -458,7 +458,14 @@ button.glass:hover {
   writing-mode: vertical-lr;
   height: 100%;
 }
+.flap-slider .slider-fill {
+  background: rgb(255 255 255 / 60%);
+}
 .flap-slider input {
+  /* Keep a full finger target around the narrower track. */
+  width: max(44px, 100%);
+  left: 50%;
+  transform: translateX(-50%);
   cursor: ns-resize;
 }
 .flap-angles {
@@ -1068,13 +1075,15 @@ input {
   }
 }
 .instruments > * {
-  /* Keep the instrument columns clear, even when the joystick is hidden in Tilt. */
+  /* Leave the speed scale beside the joystick and the altitude scale inside the levers. */
   --control-inset: calc(var(--edge) + var(--tape-width) + clamp(10px, 2cqw, 24px));
   --stick: clamp(100px, min(35cqh, 16cqw), 164px);
   --rail: clamp(52px, 14cqmin, 60px);
-  --flap-width: 44px;
+  --flap-width: 38px;
   --steering-space: calc(var(--rail) * 0.7);
   --levers-width: calc(var(--rail) + 2 * var(--steering-space) + var(--flap-width));
+  --controls-right: var(--edge);
+  --lever-space: calc(var(--controls-right) + var(--levers-width));
   --lever: clamp(108px, 40cqh, 200px);
   --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
 }
@@ -1082,10 +1091,13 @@ input {
   position: absolute;
   display: flex;
   left: var(--control-inset);
-  right: var(--control-inset);
+  right: var(--controls-right);
   bottom: var(--controls-bottom);
   justify-content: space-between;
   align-items: flex-end;
+}
+.instruments > .alt {
+  right: calc(var(--lever-space) + 8px);
 }
 /* Cockpit scales sit on the windshield, leaving the edges for thumbs. */
 .instruments.cockpit > * {
@@ -1156,10 +1168,6 @@ input {
   /* Keep the lever stationary when switching cameras or opening the map. */
   .instruments > * {
     --control-inset: var(--edge);
-    --lever-space: calc(var(--edge) + var(--levers-width));
-  }
-  .instruments > .alt {
-    right: calc(var(--lever-space) + 8px);
   }
   .throttle {
     cursor: ns-resize;
@@ -1167,7 +1175,7 @@ input {
   @container (max-width: 780px) {
     .instruments > * {
       --rail: 44px;
-      --flap-width: 36px;
+      --flap-width: 34px;
       --steering-space: 24px;
       --tape-width: 80px;
     }
@@ -1186,6 +1194,10 @@ input {
   }
 }
 @media (pointer: coarse) {
+  .instruments > * {
+    /* The throttle already reserves room on both sides for full rudder travel. */
+    --controls-right: 4px;
+  }
   .panel header button {
     width: 44px;
     height: 44px;
@@ -1198,7 +1210,8 @@ input {
     height: var(--scale-height);
   }
   .status {
-    max-width: calc(100% - 2 * (var(--control-inset) + max(var(--stick), var(--levers-width)) + 8px));
+    --clearance: max(var(--lever-space) + var(--tape-width) + 12px, var(--control-inset) + var(--stick) + 8px);
+    max-width: calc(100% - 2 * var(--clearance));
   }
   /* Hide hit targets too, so a tap to wake the controls cannot change the aircraft. */
   .instruments[data-controls-idle]:not(:has(:focus-visible)) {
@@ -1227,12 +1240,14 @@ input {
     --button-face: linear-gradient(#ffda59, #ff960b);
     color: #101c29;
   }
-  @container (640px <= width < 780px) or (width < 520px) {
+  @container (width < 780px) {
     .status-avatar {
       display: none;
     }
     .status {
       grid-template-columns: 1fr 44px;
+      margin-right: var(--levers-width);
+      max-width: calc(100% - 2 * var(--control-inset) - var(--levers-width));
     }
   }
   @container (max-width: 709px) {
@@ -1240,17 +1255,27 @@ input {
       --tape-width: 84px;
       --control-inset: calc(var(--edge) + var(--tape-width) + 8px);
       --stick: 100px;
+      --flap-width: 36px;
     }
     .tape {
       font-size: 16px;
     }
   }
-  @container (width < 780px) {
+  @container (width < 620px) {
+    .instruments > * {
+      --rail: 46px;
+      --flap-width: 34px;
+    }
     .status {
-      max-width: calc(100% - 2 * var(--control-inset));
+      padding-inline: 8px 0;
+      gap: 0;
+      font-size: 12px;
     }
   }
   @container (max-width: 539px) and (max-height: 500px) {
+    .instruments > * {
+      --tape-width: 78px;
+    }
     .tape {
       --readout-height: 24px;
     }
@@ -1358,12 +1383,16 @@ input {
   font-size: 0.8em;
   gap: 0.3em;
 }
-@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
-  [data-controls-idle] .aircraft-hud .ias {
-    transition: right 180ms ease-out;
+@media (pointer: coarse) {
+  .aircraft-hud .alt {
+    left: calc(50% + var(--reach) - var(--lever-space));
   }
-  [data-controls-idle] .aircraft-hud .alt {
-    transition: left 180ms ease-out;
+  @container (width < 620px) {
+    /* Keep vertical speed above the gear button on the shortest phones. */
+    .instruments .tape {
+      height: 50cqh;
+      top: max(46cqh, var(--edge) + var(--button-size) + 25cqh + 4px);
+    }
   }
 }
 @container (max-width: 620px) {

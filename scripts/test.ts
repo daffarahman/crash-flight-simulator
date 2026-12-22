@@ -248,6 +248,20 @@ testGuestFlights()
 console.log('Guest Cessna, Samedan starts, circuit, transfer restrictions and session changes passed')
 sim.setPlayer({ id: 'test', displayName: 'Pilot' })
 sim.launch(airborne[1])
+assert.equal(sim.view, 'Chase')
+for (const view of ['Cockpit', 'Wing', 'Flyby', 'Map', 'Orbit', 'Chase']) {
+  sim.action('KeyC')
+  assert.equal(sim.view, view)
+}
+sim.camera('Flyby')
+sim.zoom = 1.25
+sim.action('KeyC')
+assert.equal(sim.view, 'Map')
+sim.action('KeyM')
+assert.equal(sim.view, 'Flyby')
+assert.equal(sim.zoom, 1.25)
+sim.camera('Chase')
+console.log('Camera cycle and map shortcut passed')
 sim.f.limit = true
 sim.open('pause')
 sim.open('settings')
@@ -485,6 +499,16 @@ f.touch.yaw = 0
 f.touch.braking = true
 run(4)
 assert(f.ias < 1 && !f.brake && f.steer === 0)
+// Bounce off the runway with Brake held. Touchdown must not reapply it.
+f.reset(groundStarts[0], '172')
+run(0.3)
+f.touch.braking = true
+f.v.y = 2.5
+run(0.12)
+assert(!f.grounded && !f.touch.braking)
+run(1)
+assert(f.grounded && !f.touch.braking)
+f.touch.braking = true
 f.reset(0, '707')
 assert(!f.touch.braking)
 Object.assign(f.touch, { roll: 0.35, pitch: -0.2, yaw: 0.4 })

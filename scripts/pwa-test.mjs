@@ -274,7 +274,7 @@ try {
   await wait('.joystick')
   await wait('[aria-label="Moving map of the Engadin"]')
   await page.keyboard.press('m')
-  await wait('[aria-label="Cycle camera"][title^="Orbit view"]')
+  await wait('[aria-label="Cycle camera"][title^="Chase view"]')
   assert.equal(seen.get('/engadin.bin'), 1)
   console.log('Cold offline launch, preferences, touch controls and Swiss flight passed')
   revision = 1

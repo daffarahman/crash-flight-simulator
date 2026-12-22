@@ -10,7 +10,7 @@ import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 import { defaultTime, FlightClock } from './time'
 
-const views = ['Orbit', 'Cockpit', 'Wing', 'Flyby'] as const
+const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
 export type Panel = 'controls' | 'settings' | 'pause' | 'downloads' | 'install' | 'account'
 export type MenuStep =
@@ -111,11 +111,11 @@ export const sim = {
   get panel() {
     return this.panels.at(-1)
   },
-  view: 'Orbit' as CameraView | 'Map',
+  view: 'Chase' as CameraView,
   get fixedCockpit() {
     return this.view === 'Cockpit' && this.f.model !== '172'
   },
-  mapReturnView: 'Orbit' as CameraView,
+  mapReturnView: 'Chase' as Exclude<CameraView, 'Map'>,
   angle: 0,
   elevation: 0.165,
   zoom: 1,
@@ -191,14 +191,21 @@ export const sim = {
     this.running = false
     this.panels.length = 0
     this.hidden = false
-    this.camera(this.view === 'Cockpit' ? 'Cockpit' : 'Orbit')
+    this.camera(this.view === 'Cockpit' ? 'Cockpit' : 'Chase')
     this.start()
   },
   camera(view: CameraView) {
+    // The map shortcut restores the previous 3D view, including its aim and zoom.
+    if (view === 'Map') {
+      if (this.view !== 'Map') this.mapReturnView = this.view
+      this.view = view
+      this.dirty()
+      return
+    }
     this.view = view
-    // Zero azimuth is the chase position of the same camera the player drags.
-    this.angle = 0
-    this.elevation = view === 'Cockpit' ? 0 : this.normalFlight ? 0.11 : 0.165
+    this.angle = view === 'Orbit' ? 0.93 : 0
+    const chase = this.normalFlight ? 0.11 : 0.165
+    this.elevation = view === 'Orbit' ? 0.132 : view === 'Cockpit' ? 0 : chase
     this.zoom = 1
     this.dirty()
   },
@@ -243,14 +250,12 @@ export const sim = {
     const f = this.f
     switch (code) {
       case 'KeyC': {
-        if (this.view === 'Map') return this.action('KeyM')
         const next = views[(views.indexOf(this.view) + 1) % views.length]
-        this.camera(f.crashed && next === 'Cockpit' ? 'Wing' : next)
-        break
+        return this.camera(f.crashed && next === 'Cockpit' ? 'Wing' : next)
       }
       case 'KeyI':
-        if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Orbit' : 'Cockpit')
-        break
+        if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Chase' : 'Cockpit')
+        return
       case 'KeyR':
         this.restart()
         break
@@ -264,12 +269,9 @@ export const sim = {
         this.hidden = !this.hidden
         break
       case 'KeyM':
-        // A map glance preserves the 3D camera's aim and zoom.
-        if (this.view !== 'Map') {
-          this.mapReturnView = this.view
-          this.view = 'Map'
-        } else if (f.crashed && this.mapReturnView === 'Cockpit') this.camera('Orbit')
-        else this.view = this.mapReturnView
+        if (this.view !== 'Map') return this.camera('Map')
+        if (f.crashed && this.mapReturnView === 'Cockpit') return this.camera('Chase')
+        this.view = this.mapReturnView
         break
       case 'KeyK':
         this.open('controls')
@@ -424,7 +426,8 @@ export function mouse(canvas: HTMLElement) {
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
   canvas.ondblclick = () => {
     if (sim.panel || sim.menu) return
-    if (sim.view === 'Orbit' || (sim.view === 'Cockpit' && !sim.fixedCockpit)) sim.camera(sim.view)
+    if (sim.view === 'Orbit' || sim.view === 'Chase') sim.camera('Chase')
+    else if (sim.view === 'Cockpit' && !sim.fixedCockpit) sim.camera('Cockpit')
   }
   canvas.onwheel = (e) => {
     if (sim.menu || sim.panel || sim.view === 'Map' || sim.fixedCockpit) return

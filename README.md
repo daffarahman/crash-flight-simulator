@@ -34,7 +34,7 @@ Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
 Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
-The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Orbit, Cockpit, Wing, Flyby and back to Orbit. Orbit starts in the chase position behind the aircraft. Drag to look around, scroll to zoom and double-click to return to the chase position. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through **Orbit → Chase → Cockpit → Wing → Flyby → Map → Orbit**. Flights start in Chase, directly behind the aircraft. Drag to look around in Orbit, scroll to zoom and double-click to return to Chase. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
 
 Tap the map button at the upper right or press **M** to open **Map**. Repeat to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
 
@@ -116,7 +116,7 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 ## Cockpit view
 
-Press **I** to move into the left seat or return to the chase position in Orbit. Resetting a flight keeps you in the cockpit. An airframe failure switches to Orbit.
+Press **I** to move into the left seat or return to Chase. Resetting a flight keeps you in the cockpit. An airframe failure in the cockpit switches to Chase.
 
 The **Boeing 707** and **Airbus A320-200** share a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the sliders on the right for flaps and throttle and the wheel icon at the bottom for landing gear. Press **H** to hide or restore the instruments.
 
@@ -225,15 +225,15 @@ On touch devices, the joystick and sliders fade out after three seconds without 
 - **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpits face forward. Map follows the aircraft automatically.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
-- **Flaps** — Drag the smaller slider beside the throttle down to extend the flaps or up toward 0° to retract them.
-- **Bottom buttons** — Hold **Brake** to apply the wheel brakes. Tap the wheel icon to raise or lower the landing gear on either jet in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
+- **Flaps** — The smaller slider sits between the altitude scale and the throttle. Drag down to extend the flaps or up toward 0° to retract them.
+- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on either jet in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
 
 ### Tilt
 
 Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
-- The four 3D cameras roll with your device, even on the runway. The green scales follow the aircraft while the touch controls stay fixed. The map stays north up.
+- The five 3D cameras roll with your device, even on the runway. The green scales follow the aircraft while the touch controls stay fixed. The map stays north up.
 - The sliders and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 

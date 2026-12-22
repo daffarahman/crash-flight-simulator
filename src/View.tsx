@@ -163,7 +163,7 @@ function build() {
       fx.update(camera)
       return
     }
-    if (f.crashed && sim.view === 'Cockpit') sim.camera('Orbit')
+    if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
     const plane = planes[f.model]!
     const cabin = cabins[f.model]!
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
@@ -230,7 +230,9 @@ function build() {
     // Hold the original viewing direction as the wreck rolls underneath.
     const yaw = -(f.frame.headingAtImpact ?? f.hdg) * rad + sim.angle
     // See over the hangars behind the stands and keep taxi turns in view.
-    const taxi = sim.view === 'Orbit' && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
+    const taxi =
+      (sim.view === 'Chase' || sim.view === 'Orbit') &&
+      (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
     const lift = taxi ? (1 - smooth(8, 28, f.ias)) * (1 - smooth(6, 16, f.agl)) : 0
     const high = sim.elevation + spread * 0.21 + 0.17 * lift
     const distance =

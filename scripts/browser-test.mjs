@@ -169,7 +169,7 @@ try {
     assert.equal(await page.locator('.systems, .compass, .tape').count(), 4)
   }
   const openMap = async (label) => {
-    await waitForView('Orbit')
+    await waitForView('Chase')
     await press('m')
     await checkMap(label)
   }
@@ -314,7 +314,7 @@ try {
   await press('r')
   await openMap('Courchevel taxi map')
   await press('m')
-  await waitForView('Orbit')
+  await waitForView('Chase')
   await openPause()
   await click('.pause .option:has-text("Main menu")')
   await freeFlight('Chambéry')
@@ -446,19 +446,27 @@ try {
   const cameraBox = await cycleCamera.boundingBox()
   assert.equal(cameraBox.width, cameraBox.height)
   const mapButton = page.getByRole('button', { name: 'Toggle map' })
-  // Orbit opens at the chase angle. Dragging changes aim, never the next camera.
+  // Drag out of Chase and make sure the map shortcut preserves the custom orbit.
+  await waitForView('Chase')
   await page.mouse.move(780, 390)
   await page.mouse.down()
   await page.mouse.move(690, 420, { steps: 3 })
   await page.mouse.up()
   await waitForView('Orbit')
-  if (server) assert.ok((await cameraState()).angle > 0.5)
-  for (const view of ['Cockpit', 'Wing', 'Flyby', 'Orbit', 'Map']) {
-    await (view === 'Map' ? mapButton : cycleCamera).click()
+  const orbit = server && (await cameraState())
+  if (server) assert.ok(orbit.angle > 0.5)
+  await mapButton.click()
+  await checkMap('Courchevel taxi map')
+  await mapButton.click()
+  await waitForView('Orbit')
+  if (server) assert.deepEqual(await cameraState(), orbit)
+  for (const view of ['Chase', 'Cockpit', 'Wing', 'Flyby', 'Map', 'Orbit']) {
+    await cycleCamera.click()
     await waitForView(view)
     assert.ok(await power.isVisible())
     assert.ok(await flapSlider.isVisible())
-    if (view === 'Orbit' && server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0.165, zoom: 1 })
+    if (view === 'Chase' && server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0.165, zoom: 1 })
+    if (view === 'Orbit' && server) assert.ok((await cameraState()).angle > 0.5)
     if (view === 'Map') {
       await checkMap('Courchevel taxi map')
       await page.mouse.move(750, 300)
@@ -471,8 +479,7 @@ try {
       await wait('.flight-map .map-aircraft')
       await wait('[title="Show instruments"]')
       await press('h')
-      await mapButton.click()
-      await waitForView('Orbit')
+      assert.equal(await mapButton.getAttribute('aria-pressed'), 'true')
     } else assert.equal(await page.locator('.flight-map, .minimap').count(), 0)
     if (view === 'Cockpit') {
       await wait('.cockpit')
@@ -677,7 +684,7 @@ try {
   await click('.menu-choices button:has-text("Alpine flight")')
   await click('.menu-action:has-text("Start flight")')
   await waitForMotion()
-  await waitForView('Orbit')
+  await waitForView('Chase')
   await waitForGear('up')
   await page.waitForFunction(() => document.querySelector('.game canvas')?.width >= 1280)
   await openPause()
@@ -686,7 +693,7 @@ try {
   await page.locator('.panel.pause').waitFor({ state: 'hidden' })
   await openPause()
   await launchRunway36()
-  await waitForView('Orbit')
+  await waitForView('Chase')
   await press('c')
   await waitForView('Cockpit')
   await wait('.cockpit.jet')
@@ -696,7 +703,7 @@ try {
   await press('r')
   await waitForView('Cockpit')
   await press('i')
-  await waitForView('Orbit')
+  await waitForView('Chase')
   await press('i')
   await waitForView('Cockpit')
   await press('c')
@@ -725,7 +732,7 @@ try {
   await press('m')
   await waitForView('Wing')
   await chooseScenario('Alpine flight')
-  await waitForView('Orbit')
+  await waitForView('Chase')
   await press('g')
   await press('f')
   await waitForGear('extending')
@@ -780,8 +787,9 @@ try {
   assert.ok(Math.abs(compactBar.x + compactBar.width / 2 - 160) < 1)
   assert.equal(await page.locator('.systems button').count(), 1)
   const checkSliders = async () => {
-    const flaps = await flapSlider.boundingBox()
+    const flaps = await page.locator('.flap-slider .slider').boundingBox()
     const throttle = await power.boundingBox()
+    assert.ok((await flapSlider.boundingBox()).width >= 44)
     assert.ok(flaps.height > flaps.width && flaps.height < throttle.height && flaps.width < throttle.width)
     assert.ok(flaps.x + flaps.width < throttle.x)
     assert.ok(Math.abs(flaps.y + flaps.height - throttle.y - throttle.height) < 1)
@@ -830,7 +838,7 @@ try {
   if (server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0, zoom: 1 })
   const pinch = (type, radius) =>
     touch(type, { ...look, x: look.x - radius }, { ...look, x: look.x + radius, id: 5 })
-  for (const view of ['Cockpit', 'Wing', 'Flyby', 'Orbit', 'Map']) {
+  for (const view of ['Cockpit', 'Wing', 'Flyby', 'Map', 'Orbit']) {
     await waitForView(view)
     const initial = server && (await cameraState())
     await pinch('touchStart', 60)
@@ -839,7 +847,7 @@ try {
       await touch('touchEnd')
       if (view === 'Map') await checkMap('Chambéry taxi map')
       if (server) assert.deepEqual(await cameraState(), initial)
-      await (view === 'Map' ? mapButton : cycleCamera).click()
+      await cycleCamera.click()
       continue
     }
     if (server) assert.deepEqual(await cameraState(), { ...initial, zoom: 0.6 })
@@ -847,9 +855,12 @@ try {
     await touch(view === 'Orbit' ? 'touchCancel' : 'touchEnd')
     if (server) assert.deepEqual(await cameraState(), { ...initial, zoom: 1.2 })
     await waitForView(view)
-    await (view === 'Orbit' ? mapButton : cycleCamera).click()
+    await cycleCamera.click()
   }
   await openMap('Chambéry taxi map')
+  assert.deepEqual(await center('.throttle .thumb', 2), knob)
+  const mapAltitude = await page.locator('.alt').boundingBox()
+  assert.ok(mapAltitude.x + mapAltitude.width < (await flapSlider.boundingBox()).x)
   await touch('touchStart', stick, knob, brake)
   await touch('touchMove', roll, steer, brake)
   await wait('.wheelBrake[aria-pressed=true]')
@@ -958,7 +969,7 @@ try {
       const speed = await box(scale + ' .tape-speed')
       // The scales extend beside the controls, starting below the flight tools.
       assert.ok(tape.y > tools.y + tools.height && tape.height >= (height - top - bottom) / 2)
-      assert.ok(scale === '.ias' ? tape.x + tape.width < left.x : tape.x > right.x + right.width)
+      assert.ok(scale === '.ias' ? tape.x + tape.width < left.x : tape.x + tape.width < flaps.x)
       assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height <= height - bottom)
       // Fractional translations can round opposite edges to different subpixels.
       assert.ok(Math.abs(speed.height - readout.height) < 0.01)
@@ -966,12 +977,14 @@ try {
     }
   }
   const wakeAt = await center('.throttle', 1)
+  const altitudeX = (await center('.alt')).x
   await page.locator('.throttle').waitFor({ state: 'hidden' })
   assert.ok(await page.locator('.joystick').isHidden())
   assert.ok(await flapSlider.isHidden())
   assert.ok(await page.locator('.systems').isHidden())
   assert.ok(await page.locator('.flightTools').isVisible())
   assert.ok(await page.locator('.alt').isVisible())
+  assert.ok(Math.abs((await center('.alt')).x - altitudeX) < 1)
   assert.ok(await notice.isVisible())
   await touch('touchStart', wakeAt)
   await touch('touchEnd')
@@ -1068,6 +1081,7 @@ try {
   await pick('landing', 'Runway 21')
   await click('.route-summary .menu-action:has-text("Start flight")')
   await openMap('Samedan taxi map')
+  await wait('.wheelBrake')
   await press('r')
   await openPause()
   await wait('.pause header:has-text("Cessna 172")')
@@ -1076,6 +1090,8 @@ try {
   await freeSpot('Final Approach', 'Runway 03')
   await startClear()
   await openMap('Moving map of the Engadin')
+  assert.equal(await page.locator('.wheelBrake').count(), 0)
+  assert.ok(await page.locator('.landing-gear').isVisible())
   console.log('Expired session, guest circuit, restart and guest Free Flight passed')
   assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
