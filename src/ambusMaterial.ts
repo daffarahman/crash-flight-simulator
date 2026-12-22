@@ -46,8 +46,13 @@ export const ambusFinish = `
           c*=1.-.041*line(z,1.74,.009);
         }
         if(m==2){
-          // Use the entire moulded glass edge, flush with the white hull.
-          c=vec3(.046,.093,.137);metal=.52;painted=false;
+          // White posts between panes only. Glass meets the hull at both edges.
+          float post=min(x-.055,min(abs(x-.824)-.035,abs(z+23.84)-.032));
+          float aa=clamp(.5*fwidth(post),.001,.035);
+          float frame=1.-smoothstep(-aa,aa,post);
+          c=mix(vec3(.046,.093,.137),white,frame);
+          metal=mix(.52,.085,frame);
+          painted=frame>.5;
         }
         if(m==3 || m==16){
           vec2 hub=vec2(x-9.335,y+2.31);

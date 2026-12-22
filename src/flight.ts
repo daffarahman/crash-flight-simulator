@@ -23,14 +23,15 @@ import {
 } from './world.ts'
 
 const gravity = 9.81
+const hangingBogieAngle = 16 * rad
 export const stepTime = 1 / 120
+type ParticleKind = 'burst' | 'smoke' | 'sparks' | 'rubber' | 'dust' | 'spray'
 export type Effect = {
   p: V
   v: V
-  kind: 'burst' | 'smoke' | 'sparks' | 'rubber' | 'dust' | 'spray'
   power: number
   scale: number
-}
+} & ({ kind: ParticleKind } | { kind: 'touchdown'; nose: boolean; slip: number })
 const axis = new V()
 const rotate = (q: Quaternion, w: V, t: number) => {
   const speed = w.length()
@@ -82,6 +83,7 @@ export class Flight {
   yawInput = 0
   wheels = Array.from({ length: 3 }, () => ({
     bogie: 0,
+    airborne: 0,
     spin: 0,
     angle: 0,
     stroke: 0,
@@ -215,6 +217,8 @@ export class Flight {
       this.trim = alpha - 2.25
       this.throttle = scenario.kind === 'cruise' ? 0.3 : descent < -10 ? 0 : 0.22
     }
+    if (!this.grounded && this.gear === 1 && this.spec.axleOffset)
+      this.wheels[1].bogie = this.wheels[2].bogie = hangingBogieAngle
     this.power = this.throttle
     this.q.setFromEuler(new Euler(pitch * rad, -course * rad, roll, 'YXZ'))
     this.v.set(speed * Math.sin(course * rad), descent, -speed * Math.cos(course * rad))
@@ -260,7 +264,7 @@ export class Flight {
   at(local: V) {
     return local.clone().applyQuaternion(this.q).add(this.p)
   }
-  fx(p: V, kind: Effect['kind'], power = 1, v = new V()) {
+  fx(p: V, kind: ParticleKind, power = 1, v = new V()) {
     if (this.effects.length < 180) this.effects.push({ p: p.clone(), v, kind, power, scale: this.spec.scale })
   }
   step(dt = stepTime, traffic: readonly Flight[] = []) {
@@ -418,15 +422,23 @@ export class Flight {
         mount = this.frame.rig.gear[i],
         offset = wp.clone().sub(mount.center),
         pos = this.frame.active ? mount.point(offset) : this.at(wp)
+      const deployed = this.gear >= 0.99 && mount.attached && !wheel.busted
+      const depth = deployed ? height(pos.x, pos.z, this.elapsed) - pos.y : 0
       if (i && this.spec.axleOffset && !wheel.busted) {
-        // Align the two axles with the runway tangent under load. In
-        // flight the rear pair hangs lower until the truck starts folding.
-        let tilt = 0.14 * smooth(0.7, 1, this.gear)
-        if (wheel.stroke > 0) {
-          const normal = groundNormal(pos.x, pos.z).applyQuaternion(inv)
-          tilt = clamp(Math.atan2(normal.z, normal.y), -0.24, 0.24)
+        // The rear axle hangs down in flight. As soon as it meets pavement,
+        // use the remaining clearance under the pivot to rock the truck flat.
+        const hanging = hangingBogieAngle * smooth(0.7, 1, this.gear)
+        let tilt = approach(wheel.bogie, hanging, 1.8)
+        if (deployed && depth > -this.spec.axleOffset && !waterAt(pos.x, pos.z)) {
+          const normal = groundNormal(pos.x, pos.z)
+          const clearance = Math.max(0, -depth * normal.y)
+          normal.applyQuaternion(inv)
+          const tangent = Math.atan2(normal.z, normal.y)
+          const arm = this.spec.axleOffset * Math.hypot(normal.y, normal.z)
+          const travel = Math.asin(clamp(clearance / Math.max(arm, 0.001)))
+          tilt = clamp(tilt, tangent - travel, tangent + travel)
         }
-        wheel.bogie = approach(wheel.bogie, tilt, 1.8)
+        wheel.bogie = clamp(tilt, -hangingBogieAngle, hangingBogieAngle)
       }
       wheel.stroke = 0
       wheel.angle += wheel.spin * dt
@@ -435,9 +447,14 @@ export class Flight {
         wheel.fold = Math.min(1, wheel.fold + dt * 6)
         continue
       }
-      if (this.gear < 0.99 || !mount.attached) continue
-      const depth = height(pos.x, pos.z, this.elapsed) - pos.y
-      if (depth <= 0) continue
+      if (!deployed || depth <= 0) {
+        wheel.airborne += dt
+        continue
+      }
+      // Track the nose and each main separately. A settled tyre or a
+      // brief skip over a runway seam must not trigger another landing.
+      const touchingDown = wheel.airborne > 0.7
+      wheel.airborne = 0
       if (waterAt(pos.x, pos.z)) {
         // A tyre entering water scoops it up. Transfer drag through the strut
         // until it folds, without engaging brakes or weight-on-wheels.
@@ -493,6 +510,17 @@ export class Flight {
       const braking = !!(this.brake || this.touch.braking || down('KeyB', 'Space'))
       const rolling = paved ? 0.015 : 0.083
       const slipSpeed = along - wheel.spin * radius
+      if (touchingDown && !this.crashed && load > 0 && !this.parked) {
+        this.effects.push({
+          kind: 'touchdown',
+          p: pos,
+          v: vel,
+          power: clamp(sink / 4),
+          scale: this.spec.scale,
+          nose: i === 0,
+          slip: paved ? Math.abs(slipSpeed) : 0,
+        })
+      }
       const maxGrip = (paved ? 0.69 : 0.37) * load
       // Angular momentum of the twin nose tyres or four main tyres.
       // Limit the slip impulse to avoid changing its sign within one step.

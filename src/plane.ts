@@ -87,7 +87,7 @@ const deformationFor = (count: number, model: Model, { root, tip }: Layout['wing
     uniform vec4 dent[${count * 2}],pressure[${count * 2}];
     float failure(int id){return dent[id*2].w;}
     uniform float flap,ailerons,pitch,rudder,propAngle,throttle,bay;
-    uniform vec2 flex;
+    uniform vec2 flex,bogie;
     uniform vec4 travel[${Math.ceil(count / 4)}];
     mat4 skinTransform(){
       float blend=frame.z*(1.-step(.999,failure(int(frame.w))));
@@ -128,7 +128,21 @@ const deformationFor = (count: number, model: Model, { root, tip }: Layout['wing
       n.yz=mat2(c,-s,s,c)*n.yz;
     }
     vec3 deform(vec3 a,mat4 skin,inout vec3 norm){
-      if(frame.x<0.)return a;
+      if(frame.x<0.){
+        #if !LIGHT_PLANE
+        // The brake housings and axle beam share the strut mesh. Rotate
+        // them around the truck pivot and taper into the fixed upper leg.
+        if(surface==9. && abs(a.x)>4. && a.y< -3.58){
+          vec2 pivot=vec2(${(aircraft[model].wheels[1].y + aircraft[model].radii[1]).toFixed(3)},${aircraft[model].wheels[1].z.toFixed(3)});
+          float angle=(a.x<0. ? bogie.x : bogie.y)*(1.-smoothstep(-4.02,-3.58,a.y));
+          float c=cos(angle),s=sin(angle);
+          mat2 tilt=mat2(c,s,-s,c);
+          a.yz=pivot+tilt*(a.yz-pivot);
+          norm.yz=tilt*norm.yz;
+        }
+        #endif
+        return a;
+      }
       int id=int(frame.x);
       float x=abs(a.x);
       float side=sign(a.x);
@@ -191,6 +205,7 @@ function finish(count: number, deformation: string, model: Model) {
       dent: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
       pressure: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
       flex: { value: new T.Vector2() },
+      bogie: { value: new T.Vector2() },
       travel: { value: new Float32Array(Math.ceil(count / 4) * 4) },
       flap: { value: 0 },
       ailerons: { value: 0 },
@@ -410,6 +425,7 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     u.pitch.value = f.fbw?.elevator ?? f.pitchInput
     u.rudder.value = f.yawInput
     u.flex.value.fromArray(f.wingFlex)
+    u.bogie.value.set(f.wheels[1].bogie, f.wheels[2].bogie)
     const inverse = f.q.clone().invert()
     f.frame.rig.parts.forEach((s) => {
       u.travel.value[s.index] = s.attached && !f.crashed ? s.control : 0

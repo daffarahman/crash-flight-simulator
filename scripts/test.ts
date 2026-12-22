@@ -611,7 +611,7 @@ checkGear(true)
 run(3)
 assert.equal(f.gear, 1)
 assert(
-  f.wheels.slice(1).every((w) => w.bogie > 0.13),
+  f.wheels.slice(1).every((w) => Math.abs(w.bogie / rad - 16) < 0.01),
   'Trailing axles should hang low before touchdown',
 )
 checkGear(true)
@@ -624,6 +624,7 @@ assert(
   'Loaded axles should settle on the runway',
 )
 assert(f.grounded && f.wheels.every((w) => w.stroke > 0))
+assert(!f.effects.some((e) => e.kind === 'touchdown'), 'Runway start must be silent')
 f.keys.add('KeyW')
 run(24)
 assert(f.grounded && f.ias > 120 && f.wheels.every((w) => w.spin > 30))
@@ -644,7 +645,11 @@ checkGear(false)
 console.log('Runway 36 takeoff, wheel spin, suspension, gear interlock and retraction passed')
 f.reset(2)
 let touch = -1
+let rolledOntoRunway = false
+assert(f.wheels[1].bogie > 15 * rad)
 run(68, () => {
+  if (!f.grounded && f.agl < 6 && f.wheels[1].bogie > 0 && f.wheels[1].bogie < 14 * rad)
+    rolledOntoRunway = true
   if (f.agl < 12) {
     f.throttle = 0
     if (!f.grounded && f.pitch < 3.3) f.keys.add('ArrowDown')
@@ -656,6 +661,11 @@ run(68, () => {
     f.keys.add('KeyB')
   }
 })
+const contacts = f.effects.filter((e) => e.kind === 'touchdown')
+assert.equal(contacts.filter((e) => !e.nose).length, 2)
+assert.equal(contacts.filter((e) => e.nose).length, 1)
+assert(contacts.every((e) => e.slip > 15 && e.power > 0))
+assert(rolledOntoRunway, 'Rear wheels should start levelling the truck before strut compression')
 assert(touch > 0 && touch < 850)
 assert(f.ias < 1 && f.grounded && !f.crashed && f.integrity === 1 && f.wheels.every((w) => !w.busted))
 const distance = B.along(f.p.x, f.p.z)
@@ -877,6 +887,7 @@ assert(f.propAngle !== 0)
 f.reset(1)
 run(2)
 assert(f.grounded && f.wheels.every((w) => w.stroke > 0))
+assert(!f.effects.some((e) => e.kind === 'touchdown'), 'Runway start must be silent')
 f.keys.add('KeyW')
 run(22, () => {
   if (f.ias >= 55 && f.agl < 5) f.keys.add('ArrowDown')
@@ -964,6 +975,23 @@ const fleet = { '172': cessna, '330': ambus }
     for (const id of [10, 11, 12, 14, 15, 16, 17]) assert(surfaces.has(id), side + ' surface ' + id)
   }
   assert(ambus.fin.attributes.surface.array.includes(13))
+
+  jet.wingFlex = [0.7, 1.32]
+  lights.update(jet, 0.18)
+  for (const [i, side] of ['L', 'R'].entries()) {
+    const { position } = ambus['wing' + side + '5'].attributes
+    for (const lamp of [i, i + 4]) {
+      const point = new Vector3().fromBufferAttribute(lights.points.geometry.attributes.position, lamp)
+      let gap = Infinity
+      for (let j = 0; j < position.count; j++) {
+        const vertex = new Vector3().fromBufferAttribute(position, j)
+        const { root, tip } = jet.frame.rig.wingGeometry
+        vertex.y += jet.wingFlex[i] * Math.min(1, (Math.abs(vertex.x) - root) / (tip - root)) ** 2
+        gap = Math.min(gap, vertex.distanceTo(point))
+      }
+      assert(gap < 0.065, 'Wingtip light must stay on the flexed winglet')
+    }
+  }
 
   // Both ailerons meet the raised tips at neutral. The exported pose
   // must not be added to the roll command a second time.

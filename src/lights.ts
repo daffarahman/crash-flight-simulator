@@ -89,7 +89,13 @@ function lights(aircraft = false) {
 export const fixtures = {
   // Model-space wingtip, tail position light, upper beacon and nose lamp.
   '172': { tip: [5.5, 0.82, -0.17], tail: [0, 0.27, 5.45], beacon: [0, 1.51, 5.23], nose: [0, -0.32, -2.1] },
-  '330': { tip: [29.99, 2.82, 10.21], tail: [0, 2.37, 31.12], beacon: [0, 3.09, -2.63], nose: [0, -3.69, -20.05] },
+  // Leading corner of the raised winglet, just above the lens surface.
+  '330': {
+    tip: [30.096, 2.952, 11.895],
+    tail: [0, 2.37, 31.12],
+    beacon: [0, 3.09, -2.63],
+    nose: [0, -3.69, -20.05],
+  },
 }
 
 export function beaconPulse(seconds: number) {
@@ -103,6 +109,8 @@ export function aircraftLights() {
   const points = batch.build()
   points.frustumCulled = false
   const { position, size } = points.geometry.attributes
+  const lamp = new T.Vector3(),
+    inverse = new T.Quaternion()
   function update(f: Flight, previewTime: number) {
     const { tip, tail, beacon, nose } = fixtures[f.model]
     const t = previewTime >= 0 ? previewTime : f.elapsed
@@ -110,13 +118,21 @@ export function aircraftLights() {
     const phase = t % 1.26
     const flash = 1 - smooth(0.025, 0.095, Math.min(Math.abs(phase - 0.18), Math.abs(phase - 0.36)))
     points.visible = !f.crashed
+    const span = f.frame.rig.wingGeometry
+    // Match the quadratic bend in the aircraft vertex shader. Both lights
+    // also follow the outer section if a strike has twisted the wing.
+    const bend = Math.min(1, (tip[0] - span.root) / (span.tip - span.root)) ** 2
+    if (f.frame.active) inverse.copy(f.q).invert()
     for (let i = 0; i < 2; i++) {
-      const x = (2 * i - 1) * tip[0],
-        y = tip[1] + f.wingFlex[i]
-      position.setXYZ(i, x, y, tip[2])
-      position.setXYZ(i + 4, x, y, tip[2] + 0.4 * scale)
-      size.setX(i, f.frame.rig.wings[i][5].attached ? 1.4 * scale : 0)
-      size.setX(i + 4, f.frame.rig.wings[i][5].attached ? flash * 2.65 * scale : 0)
+      const section = f.frame.rig.wings[i][5]
+      for (const index of [i, i + 4]) {
+        const strobe = index >= 4
+        lamp.set((2 * i - 1) * tip[0], tip[1] + bend * f.wingFlex[i], tip[2] + (strobe ? 0.4 * scale : 0))
+        if (f.frame.active)
+          lamp.sub(section.center).applyQuaternion(section.q).add(section.p).sub(f.p).applyQuaternion(inverse)
+        position.setXYZ(index, lamp.x, lamp.y, lamp.z)
+        size.setX(index, section.attached ? (strobe ? flash * 2.65 : 1.4) * scale : 0)
+      }
     }
     position.setXYZ(2, tail[0], tail[1], tail[2])
     position.setXYZ(3, beacon[0], beacon[1], beacon[2])

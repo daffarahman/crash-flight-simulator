@@ -196,6 +196,74 @@ export function particles() {
   return { mesh, flash, update }
 }
 
+// Wheel spin-up has a short rubber squeal over the lower sound of the
+// strut taking weight. Both use the same volume and mute path as the engine.
+export function wheelSound(
+  c: BaseAudioContext,
+  output: AudioNode,
+  noise: AudioBuffer,
+  contact: Extract<Effect, { kind: 'touchdown' }>,
+) {
+  const t = c.currentTime
+  const { power, nose, slip, scale } = contact
+  const light = scale < 1
+  const weight = (nose ? 0.46 : 1) * (light ? 0.72 : 1)
+  function envelope(peak: number, attack: number, duration: number, sustain = 0) {
+    const gain = c.createGain()
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(peak * weight, t + attack)
+    if (sustain) gain.gain.linearRampToValueAtTime(peak * weight * 0.56, t + sustain)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+    gain.connect(output)
+    return gain
+  }
+  const strut = c.createOscillator()
+  const pitch = (light ? 1.4 : 1) * (nose ? 1.23 : 1)
+  strut.frequency.setValueAtTime(132 * pitch, t)
+  strut.frequency.exponentialRampToValueAtTime(51 * pitch, t + 0.11)
+  strut.connect(envelope(0.1 + 0.29 * power, 0.03, 0.31))
+  strut.start(t)
+  strut.stop(t + 0.32)
+  const rumble = c.createBufferSource()
+  rumble.buffer = noise
+  const low = c.createBiquadFilter()
+  low.type = 'lowpass'
+  low.frequency.value = 290 * pitch
+  rumble.connect(low).connect(envelope(0.45 + 0.73 * power, 0.042, 0.42, 0.09))
+  rumble.start(t, Math.random())
+  rumble.stop(t + 0.43)
+
+  // Only a tyre with appreciable slip chirps on pavement. A spinning
+  // wheel touching down again makes a shorter, quieter sound.
+  const speed = clamp((slip - 3) / 57)
+  if (!speed) return
+  const duration = (nose ? 0.16 : 0.23) + 0.26 * speed
+  const tyre = c.createBufferSource()
+  tyre.buffer = noise
+  const squeal = c.createBiquadFilter()
+  squeal.type = 'bandpass'
+  squeal.Q.value = 12
+  const peak = (light ? 1590 : 1260) + 170 * speed
+  squeal.frequency.setValueAtTime(peak * 0.77, t)
+  squeal.frequency.linearRampToValueAtTime(peak, t + 0.018)
+  squeal.frequency.exponentialRampToValueAtTime(peak * 0.63, t + duration * 0.49)
+  const gain = envelope(1.52 * Math.sqrt(speed), 0.012, duration, duration * 0.28)
+  // A narrow, uneven tone under the noise gives the tyre its bite.
+  const chirp = c.createOscillator()
+  chirp.type = 'triangle'
+  chirp.frequency.setValueAtTime(peak * 0.71, t)
+  chirp.frequency.linearRampToValueAtTime(peak * 0.88, t + 0.024)
+  chirp.frequency.linearRampToValueAtTime(peak * 0.83, t + 0.04)
+  chirp.frequency.linearRampToValueAtTime(peak * 0.86, t + 0.056)
+  chirp.frequency.exponentialRampToValueAtTime(peak * 0.52, t + duration * 0.56)
+  chirp.connect(envelope(0.105 * speed, 0.015, duration * 0.75, duration * 0.22))
+  chirp.start(t)
+  chirp.stop(t + duration)
+  tyre.connect(squeal).connect(gain)
+  tyre.start(t, Math.random())
+  tyre.stop(t + duration)
+}
+
 class Sound {
   context?: AudioContext
   master!: GainNode
@@ -205,6 +273,7 @@ class Sound {
   voices: OscillatorNode[] = []
   buffer!: AudioBuffer
   last = -10
+  lastWheel = -10
   start() {
     if (sim.muted) return
     if (this.context) {
@@ -266,9 +335,18 @@ class Sound {
         t,
         0.1,
       )
+    if (t - this.lastWheel > 0.11) {
+      // Combine simultaneous mains, then let the nose gear land separately.
+      const wheel =
+        fx.find((e) => e.kind === 'touchdown' && !e.nose) ?? fx.find((e) => e.kind === 'touchdown')
+      if (wheel?.kind === 'touchdown') {
+        wheelSound(c, this.master, this.buffer, wheel)
+        this.lastWheel = t
+      }
+    }
     if (fx.length && t - this.last > 0.17) {
       const boom = fx.some((e) => e.kind === 'burst')
-      if (!boom && !fx.some((e) => e.kind === 'rubber' || e.kind === 'sparks')) return
+      if (!boom && !fx.some((e) => e.kind === 'sparks')) return
       this.last = t
       const n = c.createBufferSource(),
         g = c.createGain(),
@@ -288,6 +366,8 @@ class Sound {
 }
 export const sound = new Sound()
 sim.sound = () => sound.start()
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
-  if (document.hidden && sound.context) sound.master.gain.setTargetAtTime(0, sound.context.currentTime, 0.03)
-})
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && sound.context)
+      sound.master.gain.setTargetAtTime(0, sound.context.currentTime, 0.03)
+  })
