@@ -165,6 +165,7 @@ try {
     await waitForView('Map')
     await wait(`.flight-map [aria-label="${label}"]`)
     assert.deepEqual(await page.locator('.flight-map').boundingBox(), { x: 0, y: 0, ...page.viewportSize() })
+    assert.ok(await page.locator('.flight-map').evaluate((map) => map.scrollHeight === map.clientHeight))
     assert.equal(await page.locator('.panel, .instruments[inert], .flight-map > :not(svg)').count(), 0)
     assert.equal(await page.locator('.systems, .compass, .tape').count(), 4)
   }
@@ -445,7 +446,7 @@ try {
   assert.equal(await cycleCamera.innerText(), '')
   const cameraBox = await cycleCamera.boundingBox()
   assert.equal(cameraBox.width, cameraBox.height)
-  const mapButton = page.getByRole('button', { name: 'Toggle map' })
+  assert.equal(await page.getByRole('button', { name: 'Toggle map' }).count(), 0)
   // Drag out of Chase and make sure the map shortcut preserves the custom orbit.
   await waitForView('Chase')
   await page.mouse.move(780, 390)
@@ -455,9 +456,9 @@ try {
   await waitForView('Orbit')
   const orbit = server && (await cameraState())
   if (server) assert.ok(orbit.angle > 0.5)
-  await mapButton.click()
+  await press('m')
   await checkMap('Courchevel taxi map')
-  await mapButton.click()
+  await press('m')
   await waitForView('Orbit')
   if (server) assert.deepEqual(await cameraState(), orbit)
   for (const view of ['Chase', 'Cockpit', 'Wing', 'Flyby', 'Map', 'Orbit']) {
@@ -479,7 +480,7 @@ try {
       await wait('.flight-map .map-aircraft')
       await wait('[title="Show instruments"]')
       await press('h')
-      assert.equal(await mapButton.getAttribute('aria-pressed'), 'true')
+      await waitForView('Map')
     } else assert.equal(await page.locator('.flight-map, .minimap').count(), 0)
     if (view === 'Cockpit') {
       await wait('.cockpit')
@@ -823,7 +824,7 @@ try {
   const stick = await center('.joystick', 1)
   const knob = await center('.throttle .thumb', 2)
   const brake = await center('.wheelBrake', 3)
-  const steer = { ...knob, x: knob.x - 38, y: knob.y + 2 }
+  const steer = { ...knob, x: knob.x - 50, y: knob.y + 2 }
   const roll = { ...stick, x: stick.x + 26, y: stick.y - 20 }
   await cycleCamera.click()
   await waitForView('Cockpit')
@@ -859,6 +860,8 @@ try {
   }
   await openMap('Chambéry taxi map')
   assert.deepEqual(await center('.throttle .thumb', 2), knob)
+  const mapStick = await page.locator('.joystick').boundingBox()
+  assert.ok(mapStick.x + mapStick.width < (await page.locator('.ias').boundingBox()).x)
   const mapAltitude = await page.locator('.alt').boundingBox()
   assert.ok(mapAltitude.x + mapAltitude.width < (await flapSlider.boundingBox()).x)
   await touch('touchStart', stick, knob, brake)
@@ -871,11 +874,15 @@ try {
   await wait('.status:has-text("Parking brake")')
   const displaced = await center('.joystick .thumb')
   assert.ok(displaced.x > stick.x + 15 && displaced.y < stick.y - 10)
-  assert.ok((await center('.throttle .thumb')).x < knob.x - 25)
+  const fullLeft = await page.locator('.throttle .thumb').boundingBox()
+  assert.ok(fullLeft.x + fullLeft.width / 2 < knob.x - 15)
+  assert.ok(fullLeft.x > slider.x + slider.width)
   const half = await center('.throttle', 2)
-  await touch('touchMove', roll, { ...half, x: half.x + 38 }, brake)
+  await touch('touchMove', roll, { ...half, x: page.viewportSize().width - 1 }, brake)
   await wait('.throttle[aria-valuenow="50"]')
-  assert.ok((await center('.throttle .thumb')).x > knob.x + 25)
+  const fullRight = await page.locator('.throttle .thumb').boundingBox()
+  const gap = page.viewportSize().width - fullRight.x - fullRight.width
+  assert.ok(gap >= 0 && gap < 6, 'Full right rudder stays on screen')
   await touch('touchEnd')
   await wait('.wheelBrake[aria-pressed=false]')
   await wait('.joystick[data-centered=true]')
@@ -928,8 +935,9 @@ try {
     // Wait for the camera and HUD to receive the resized safe area.
     await page.waitForFunction(({ width, side }) => {
       const speed = document.querySelector('.ias').getBoundingClientRect()
-      const height = document.querySelector('.alt').getBoundingClientRect()
-      return speed.left >= side && speed.left < side + 20 && height.right <= width - side
+      const stick = document.querySelector('.joystick').getBoundingClientRect()
+      const safe = document.querySelector('.instruments').getBoundingClientRect()
+      return safe.left === side && safe.right === width - side && speed.left > stick.right
     }, { width, side })
     const box = (selector) => page.locator(selector).boundingBox()
     const left = await box('.joystick')
@@ -939,13 +947,17 @@ try {
     const card = await notice.boundingBox()
     const close = await dismiss.boundingBox()
     assert.ok(close.width >= 44 && close.height >= 44)
-    assert.ok(card.x >= side && card.x + card.width <= width - side && card.y + card.height <= bar.y)
+    assert.ok(card.x >= side && card.x + card.width <= width - side)
+    assert.ok(card.y + card.height <= bar.y || card.x + card.width < bar.x)
     assert.ok(left.y + left.height <= card.y || left.x + left.width < card.x)
     assert.ok(right.y + right.height <= card.y || right.x > card.x + card.width)
     assert.ok(flaps.y + flaps.height <= card.y || flaps.x > card.x + card.width)
     assert.ok(left.x + left.width < flaps.x)
     assert.ok(left.x >= side && left.x + left.width < width / 2)
     assert.ok(right.x > width / 2 && right.x + right.width <= width - side && right.height > right.width)
+    const leftGap = left.x - side
+    const rightGap = width - side - right.x - right.width
+    assert.ok(leftGap <= 20 && Math.abs(leftGap - rightGap) < 1)
     assert.ok(bar.x >= side && bar.x + bar.width <= width - side && bar.y + bar.height <= height - bottom)
     const tools = await box('.flightTools')
     assert.equal(await page.locator('.minimap, .flight-map').count(), 0)
@@ -969,7 +981,7 @@ try {
       const speed = await box(scale + ' .tape-speed')
       // The scales extend beside the controls, starting below the flight tools.
       assert.ok(tape.y > tools.y + tools.height && tape.height >= (height - top - bottom) / 2)
-      assert.ok(scale === '.ias' ? tape.x + tape.width < left.x : tape.x + tape.width < flaps.x)
+      assert.ok(scale === '.ias' ? left.x + left.width < tape.x : tape.x + tape.width < flaps.x)
       assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height <= height - bottom)
       // Fractional translations can round opposite edges to different subpixels.
       assert.ok(Math.abs(speed.height - readout.height) < 0.01)
@@ -977,6 +989,7 @@ try {
     }
   }
   const wakeAt = await center('.throttle', 1)
+  const speedX = (await center('.ias')).x
   const altitudeX = (await center('.alt')).x
   await page.locator('.throttle').waitFor({ state: 'hidden' })
   assert.ok(await page.locator('.joystick').isHidden())
@@ -984,6 +997,7 @@ try {
   assert.ok(await page.locator('.systems').isHidden())
   assert.ok(await page.locator('.flightTools').isVisible())
   assert.ok(await page.locator('.alt').isVisible())
+  assert.ok(Math.abs((await center('.ias')).x - speedX) < 1)
   assert.ok(Math.abs((await center('.alt')).x - altitudeX) < 1)
   assert.ok(await notice.isVisible())
   await touch('touchStart', wakeAt)

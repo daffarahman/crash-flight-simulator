@@ -297,6 +297,8 @@ export function Throttle() {
     const travel = height - width
     const idle = top + height - width / 2
     const { clientX: x, clientY: y } = start
+    // Full steering must be reachable even when grabbing the right side of the thumb.
+    const steeringTravel = Math.min(width * 0.8, window.innerWidth - x - 2)
     // A track tap sets power. Grabbing the thumb off-centre keeps its current setting.
     const offset = y - (idle - f.throttle * travel)
     if (Math.abs(offset) > width / 2) f.setThrottle((idle - y) / travel)
@@ -307,7 +309,7 @@ export function Throttle() {
         const dx = e.clientX - x
         const dy = y - e.clientY
         // Ignore small cross-axis movements while steering or changing power.
-        touch.yaw = Math.sign(dx) * clamp((Math.abs(dx) - 7) / (width * 0.8 - 7))
+        touch.yaw = Math.sign(dx) * clamp((Math.abs(dx) - 7) / (steeringTravel - 7))
         if (Math.abs(dy) > 5) sliding = true
         if (sliding) f.setThrottle(power + dy / travel)
       },
@@ -348,7 +350,7 @@ export function Throttle() {
       <div className="leverTravel">
         <div
           className="thumb"
-          style={{ top: (1 - f.throttle) * 100 + '%', left: 50 + touch.yaw * 80 + '%' }}
+          style={{ top: (1 - f.throttle) * 100 + '%', left: (1 + touch.yaw) * 50 + '%' }}
         >
           THR
         </div>

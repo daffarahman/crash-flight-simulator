@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  Map as MapIcon,
   Keyboard,
   Maximize,
   Pause,
@@ -399,8 +398,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
               You start in Chase behind the aircraft. Drag to look around and pinch to zoom. Tap the camera
               to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. Jet cockpits face forward.
-              In the Cessna cockpit, tap the frame icon to reset your view. Tap the map button to open the
-              map or return to your previous view.
+              In the Cessna cockpit, tap the frame icon to reset your view.
             </p>
           </div>
         )}
@@ -781,15 +779,6 @@ export function HUD() {
               </button>
             )}
           </div>
-          <button
-            className="map-toggle circle-button"
-            title="Toggle map · M"
-            aria-label="Toggle map"
-            aria-pressed={sim.view === 'Map'}
-            onClick={() => sim.action('KeyM')}
-          >
-            <MapIcon />
-          </button>
           {cockpit ? (
             <WindshieldDisplay />
           ) : sim.view === 'Map' ? (

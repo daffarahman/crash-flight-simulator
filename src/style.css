@@ -163,8 +163,7 @@ button.glass:hover {
   display: flex;
   gap: 8px;
 }
-.flightTools button,
-.map-toggle {
+.flightTools button {
   --rim: 4px;
   --icon-size: calc(var(--button-size) * 0.44);
   min-width: var(--button-size);
@@ -194,15 +193,6 @@ button.glass:hover {
   height: 46px;
   top: calc(var(--edge) + var(--safe-top));
   right: calc(var(--edge) + var(--safe-x));
-}
-.map-toggle {
-  position: absolute;
-  z-index: 1;
-  right: var(--edge);
-  top: var(--edge);
-}
-.map-toggle[aria-pressed='true'] {
-  color: #ffca45;
 }
 .compass,
 .tape {
@@ -501,6 +491,9 @@ button.glass:hover {
   background: #14263b;
   fill: white;
   font: 600 15px var(--mono);
+}
+.flight-map > svg {
+  display: block;
 }
 .flight-map image {
   opacity: 0.82;
@@ -989,8 +982,7 @@ input {
   .systems .circle-button {
     gap: 1px;
   }
-  .flightTools button,
-  .map-toggle {
+  .flightTools button {
     --rim: 3px;
   }
   .systems span {
@@ -1075,33 +1067,27 @@ input {
   }
 }
 .instruments > * {
-  /* Leave the speed scale beside the joystick and the altitude scale inside the levers. */
-  --control-inset: calc(var(--edge) + var(--tape-width) + clamp(10px, 2cqw, 24px));
+  /* Reserve the same space for the controls when idle or steering with Tilt. */
+  --control-inset: min(var(--edge), 20px);
   --stick: clamp(100px, min(35cqh, 16cqw), 164px);
+  --stick-space: calc(var(--control-inset) + var(--stick));
   --rail: clamp(52px, 14cqmin, 60px);
   --flap-width: 38px;
-  --steering-space: calc(var(--rail) * 0.7);
-  --levers-width: calc(var(--rail) + 2 * var(--steering-space) + var(--flap-width));
-  --controls-right: var(--edge);
-  --lever-space: calc(var(--controls-right) + var(--levers-width));
+  --steering-space: calc(var(--control-inset) + 3px);
+  --lever-space: calc(var(--control-inset) + var(--rail) + var(--steering-space) + var(--flap-width));
   --lever: clamp(108px, 40cqh, 200px);
   --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
 }
 .flight-inputs {
   position: absolute;
   display: flex;
-  left: var(--control-inset);
-  right: var(--controls-right);
+  inset-inline: var(--control-inset);
   bottom: var(--controls-bottom);
   justify-content: space-between;
   align-items: flex-end;
 }
 .instruments > .alt {
   right: calc(var(--lever-space) + 8px);
-}
-/* Cockpit scales sit on the windshield, leaving the edges for thumbs. */
-.instruments.cockpit > * {
-  --control-inset: var(--edge);
 }
 .joystick,
 .throttle,
@@ -1125,8 +1111,6 @@ input {
 .throttle {
   width: var(--rail);
   height: var(--lever);
-  /* Leave room for the white thumb to travel sideways when steering. */
-  margin-right: var(--steering-space);
 }
 .throttle:focus-visible {
   outline: 2px solid var(--accent);
@@ -1139,8 +1123,8 @@ input {
   pointer-events: none;
 }
 .leverTravel {
-  left: 0;
-  right: 0;
+  /* At full rudder the thumb stays between the flap track and the safe edge. */
+  inset-inline: calc(var(--rail) / 2 - var(--steering-space));
 }
 .thumb {
   position: absolute;
@@ -1165,10 +1149,6 @@ input {
   }
 }
 @media (pointer: fine) {
-  /* Keep the lever stationary when switching cameras or opening the map. */
-  .instruments > * {
-    --control-inset: var(--edge);
-  }
   .throttle {
     cursor: ns-resize;
   }
@@ -1176,7 +1156,6 @@ input {
     .instruments > * {
       --rail: 44px;
       --flap-width: 34px;
-      --steering-space: 24px;
       --tape-width: 80px;
     }
   }
@@ -1194,9 +1173,8 @@ input {
   }
 }
 @media (pointer: coarse) {
-  .instruments > * {
-    /* The throttle already reserves room on both sides for full rudder travel. */
-    --controls-right: 4px;
+  .instruments > .ias {
+    left: calc(var(--stick-space) + 8px);
   }
   .panel header button {
     width: 44px;
@@ -1210,7 +1188,7 @@ input {
     height: var(--scale-height);
   }
   .status {
-    --clearance: max(var(--lever-space) + var(--tape-width) + 12px, var(--control-inset) + var(--stick) + 8px);
+    --clearance: calc(max(var(--stick-space), var(--lever-space)) + var(--tape-width) + 12px);
     max-width: calc(100% - 2 * var(--clearance));
   }
   /* Hide hit targets too, so a tap to wake the controls cannot change the aircraft. */
@@ -1246,14 +1224,11 @@ input {
     }
     .status {
       grid-template-columns: 1fr 44px;
-      margin-right: var(--levers-width);
-      max-width: calc(100% - 2 * var(--control-inset) - var(--levers-width));
     }
   }
   @container (max-width: 709px) {
     .instruments > * {
       --tape-width: 84px;
-      --control-inset: calc(var(--edge) + var(--tape-width) + 8px);
       --stick: 100px;
       --flap-width: 36px;
     }
@@ -1266,7 +1241,15 @@ input {
       --rail: 46px;
       --flap-width: 34px;
     }
+    /* The center gap is too narrow for a notice. Use the space under the stick. */
+    .flight-inputs {
+      --controls-bottom: calc(var(--edge) + var(--system-size) + 24px);
+    }
     .status {
+      position: absolute;
+      bottom: 0;
+      left: var(--edge);
+      max-width: calc(50% - var(--edge) - var(--system-size) - 14px);
       padding-inline: 8px 0;
       gap: 0;
       font-size: 12px;
@@ -1341,7 +1324,7 @@ input {
       --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
     }
     .instruments .status {
-      max-width: calc(100% - 2 * var(--edge) - var(--levers-width) - 8px);
+      max-width: calc(100% - var(--edge) - var(--lever-space) - 8px);
       align-self: flex-start;
       margin-left: var(--edge);
       grid-template-columns: 1fr 44px;
@@ -1384,6 +1367,9 @@ input {
   gap: 0.3em;
 }
 @media (pointer: coarse) {
+  .aircraft-hud .ias {
+    right: calc(50% + var(--reach) - var(--stick-space));
+  }
   .aircraft-hud .alt {
     left: calc(50% + var(--reach) - var(--lever-space));
   }
@@ -1408,7 +1394,7 @@ input {
   .cockpit .recenter {
     position: fixed;
     top: var(--edge);
-    right: calc(var(--edge) + var(--button-size) + 8px);
+    right: var(--edge);
   }
 }
 @container (max-width: 470px) and (min-height: 501px) {

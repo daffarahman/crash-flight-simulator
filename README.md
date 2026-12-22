@@ -36,7 +36,7 @@ Click the pause button in the upper left or press **P** to resume or reset the c
 
 The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through **Orbit → Chase → Cockpit → Wing → Flyby → Map → Orbit**. Flights start in Chase, directly behind the aircraft. Drag to look around in Orbit, scroll to zoom and double-click to return to Chase. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
 
-Tap the map button at the upper right or press **M** to open **Map**. Repeat to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
+Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You can also press **M** to open Map and press **M** again to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
 
 ## Install and fly offline
 
@@ -223,7 +223,7 @@ On touch devices with motion support, your first flight waits for you to choose 
 On touch devices, the joystick and sliders fade out after three seconds without input. The bottom buttons also fade except in the jet cockpits, where the brake and landing gear controls stay visible. Tap the view to bring back the controls. They stay visible while you hold a control.
 
 - **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpits face forward. Map follows the aircraft automatically.
-- **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
+- **Left joystick** — The stick sits to the left of the speed scale. Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Flaps** — The smaller slider sits between the altitude scale and the throttle. Drag down to extend the flaps or up toward 0° to retract them.
 - **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on either jet in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
