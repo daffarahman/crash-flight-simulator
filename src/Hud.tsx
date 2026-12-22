@@ -32,33 +32,34 @@ import {
   useTouchMode,
 } from './TouchControls'
 import { FlightMap } from './FlightMap'
-import { aircraftFrame, fitFrame, flightPath } from './exteriorHud'
+import { exteriorInstruments } from './exteriorInstruments'
 import { drawHeadUp } from './cockpit/headUp'
 import { sim, type Panel } from './sim'
 import { inEngadin, formatHeading as hdg, waterAt } from './world'
 const round = Math.round
 const bearing = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(d / 45) % 8]
 const sequence = (n: number) => Array.from({ length: 2 * n + 1 }, (_, i) => i - n)
-function Compass() {
+function Compass({ map = false }) {
   const h = sim.f.hdg
   return (
     <div className="compass" role="group" aria-label="Aircraft heading">
       <div className="strip" aria-hidden="true">
-        {sequence(15).map((i) => {
-          const a = Math.floor(h / 5) * 5 + i * 5,
-            v = (a + 360) % 360
-          return (
-            <div
-              key={a}
-              className={'az ' + (v % 15 ? '' : 'major')}
-              style={{ left: 50 + (a - h) * 0.97 + '%' }}
-            >
-              {v % 15 === 0 && (
-                <span className={v % 45 ? '' : 'direction'}>{v % 45 ? hdg(v) : bearing(v)}</span>
-              )}
-            </div>
-          )
-        })}
+        {map &&
+          sequence(15).map((i) => {
+            const a = Math.floor(h / 5) * 5 + i * 5,
+              v = (a + 360) % 360
+            return (
+              <div
+                key={a}
+                className={'az ' + (v % 15 ? '' : 'major')}
+                style={{ left: 50 + (a - h) * 0.97 + '%' }}
+              >
+                {v % 15 === 0 && (
+                  <span className={v % 45 ? '' : 'direction'}>{v % 45 ? hdg(v) : bearing(v)}</span>
+                )}
+              </div>
+            )
+          })}
       </div>
       <div className="hdg">
         <svg viewBox="0 0 82 40" preserveAspectRatio="none" aria-hidden="true">
@@ -69,7 +70,7 @@ function Compass() {
     </div>
   )
 }
-function Tape({ alt = false }) {
+function Tape({ alt = false, map = false }) {
   const f = sim.f,
     n = alt ? f.wheelHeightFt : f.ias,
     unit = alt ? 50 : 5,
@@ -77,19 +78,20 @@ function Tape({ alt = false }) {
   return (
     <div className={'tape ' + (alt ? 'alt' : 'ias')}>
       <div className="ticks" aria-hidden="true">
-        {sequence(11).map((i) => {
-          const x = Math.floor(n / unit) + i
-          if (x < 0) return null
-          return (
-            <div
-              className={'tick ' + (x % 2 ? '' : 'major')}
-              key={x}
-              style={{ top: `calc(50% + ${n / unit - x} * var(--tick-step))` }}
-            >
-              {x % 2 === 0 && <span>{x * unit}</span>}
-            </div>
-          )
-        })}
+        {map &&
+          sequence(11).map((i) => {
+            const x = Math.floor(n / unit) + i
+            if (x < 0) return null
+            return (
+              <div
+                className={'tick ' + (x % 2 ? '' : 'major')}
+                key={x}
+                style={{ top: `calc(50% + ${n / unit - x} * var(--tick-step))` }}
+              >
+                {x % 2 === 0 && <span>{x * unit}</span>}
+              </div>
+            )
+          })}
       </div>
       <div
         className="readout tape-value"
@@ -126,49 +128,26 @@ function WindshieldDisplay() {
   return <canvas className="windshield-display" ref={canvas} aria-label="Windshield instruments" />
 }
 
-function ExteriorDisplay({ touch }: { touch: boolean }) {
+function ExteriorDisplay() {
   const frame = useRef<HTMLDivElement>(null)
-  const bird = useRef<SVGSVGElement>(null)
   useLayoutEffect(() => {
-    const panel = frame.current!
-    const marker = bird.current!
-    const tape = panel.querySelector<HTMLElement>('.tape')!
-    const value = panel.querySelector<HTMLElement>('.tape-value')!
-    // Measure only on layout changes. Camera motion never needs a layout read.
-    let bounds: [number, number, number, number, number]
-    const measure = () => {
-      bounds = [panel.clientWidth, panel.clientHeight, tape.offsetWidth, tape.offsetHeight, value.offsetHeight]
-      sim.redraw()
-    }
-    const observer = new ResizeObserver(measure)
-    for (const element of [panel, tape, value]) observer.observe(element)
-    measure()
-    sim.drawHud = (camera, width, height) => {
-      const pose = aircraftFrame(sim.f, camera, width, height)
-      const { x, y, roll, reach } = fitFrame(pose, ...bounds, touch)
-      panel.style.transform = `translate3d(${x}px,${y}px,0) rotate(${roll}rad)`
-      panel.style.setProperty('--reach', Math.round(reach) + 'px')
-      const point = flightPath(sim.f, camera)
-      marker.style.visibility = point ? 'visible' : 'hidden'
-      if (point)
-        marker.style.transform = `translate3d(${(point.x * width) / 2}px,${(-point.y * height) / 2}px,0) translate(-50%,-50%)`
-    }
+    const display = exteriorInstruments(frame.current!, () => sim.redraw())
+    sim.drawHud = (camera, width, height, gl) => display.draw(sim.f, camera, width, height, gl)
+    sim.redraw()
     return () => {
-      observer.disconnect()
       sim.drawHud = undefined
+      display.dispose()
     }
-  }, [touch])
+  }, [])
   return (
-    <>
-      <div className="aircraft-hud" ref={frame}>
-        <Compass />
-        <Tape />
-        <Tape alt />
-      </div>
-      <svg className="flight-path" ref={bird} viewBox="-28 -16 56 32" role="img" aria-label="Flight path">
+    <div className="aircraft-hud" ref={frame}>
+      <Compass />
+      <Tape />
+      <Tape alt />
+      <svg className="flight-path" viewBox="-28 -16 56 32" role="img" aria-label="Flight path">
         <path d="M8 0a8 8 0 1 1-16 0a8 8 0 1 1 16 0M-25 0h17M8 0h17M0-8v-6" />
       </svg>
-    </>
+    </div>
   )
 }
 
@@ -238,19 +217,22 @@ function LandingGear() {
   const state = failed ? 'failed' : moving ? motion : position
   return (
     <button
-      className="circle-button landing-gear"
+      className="landing-gear"
       title="Landing gear · G"
       aria-label={'Landing gear ' + state}
       onClick={() => sim.action('KeyG')}
     >
-      <svg
-        viewBox="0 0 40 40"
-        aria-hidden="true"
-        className={failed || moving ? 'orange' : down ? 'green' : undefined}
-        fill="currentColor"
-      >
+      <svg viewBox="0 0 40 40" aria-hidden="true" fill="currentColor">
         <path d="M21 2l8 3v8h-8zm2 12h4v6h-4zm6 0 9 5-2 3-7-4z" />
-        <circle cx="25" cy="28" r="8" fill="none" stroke="currentColor" strokeWidth="4.5" />
+        <circle
+          cx="25"
+          cy="28"
+          r="8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="4.5"
+          strokeDasharray={moving && !failed ? '7 3' : undefined}
+        />
         <circle cx="25" cy="28" r="3" />
         {failed ? (
           <path
@@ -262,9 +244,11 @@ function LandingGear() {
           />
         ) : (
           <path
-            d={down
-              ? 'M2 5h4q0 7 6 10l2-4 2 10-10-1 3-2Q2 14 2 5Z'
-              : 'M3 6l10 2-4 3q1 5 8 8l-2 4Q7 20 5 13l-4 2Z'}
+            d={
+              down
+                ? 'M2 5h4q0 7 6 10l2-4 2 10-10-1 3-2Q2 14 2 5Z'
+                : 'M3 6l10 2-4 3q1 5 8 8l-2 4Q7 20 5 13l-4 2Z'
+            }
           />
         )}
       </svg>
@@ -733,7 +717,7 @@ export function HUD() {
         >
           <div className="flightTools" role="group" aria-label="Flight tools">
             <button
-              className="pauseButton circle-button"
+              className="pauseButton"
               aria-label="Pause menu"
               aria-haspopup="dialog"
               title={sim.running ? 'Pause menu · P' : 'Pause menu · Start flight'}
@@ -743,7 +727,6 @@ export function HUD() {
               {!sim.running && <span>Paused</span>}
             </button>
             <button
-              className="circle-button"
               aria-label="Cycle camera"
               title={`${sim.view} view · Cycle camera (C) · Cockpit (I) · Map (M)`}
               onClick={() => sim.action('KeyC')}
@@ -751,7 +734,7 @@ export function HUD() {
               <Camera />
             </button>
             <button
-              className="soundButton circle-button"
+              className="soundButton"
               title={sim.muted ? 'Enable sound' : 'Mute sound'}
               onClick={() => sim.toggleSound()}
             >
@@ -762,12 +745,12 @@ export function HUD() {
             <WindshieldDisplay />
           ) : sim.view === 'Map' ? (
             <>
-              <Compass />
-              <Tape />
-              <Tape alt />
+              <Compass map />
+              <Tape map />
+              <Tape alt map />
             </>
           ) : (
-            <ExteriorDisplay touch={touch} />
+            <ExteriorDisplay />
           )}
           <div className="flight-bottom">
             {status && (

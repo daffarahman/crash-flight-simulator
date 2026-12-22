@@ -36,6 +36,8 @@ Click the pause button in the upper left or press **P** to resume or reset the c
 
 The upper-left buttons pause the flight and change the camera. Click the camera or press **C** to cycle through **Orbit → Chase → Cockpit → Wing → Flyby → Map → Orbit**. Flights start in Chase, directly behind the aircraft. Drag to look around in Orbit, scroll to zoom and double-click to return to Chase. Audio starts muted on first use. The sound button at the upper right toggles engine, airflow, touchdown and impact sounds.
 
+In exterior views the green airspeed, altitude and heading scales stay fixed on screen as you bank, orbit or zoom. The aircraft passes in front of the scales. The winged circle tracks your flight path.
+
 Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You can also press **M** to open Map and press **M** again to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
 
 ## Install and fly offline
@@ -223,14 +225,14 @@ On touch devices, the joystick and sliders fade out after three seconds without 
 - **Left joystick** — The stick sits to the left of the speed scale. Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Flaps** — The smaller slider sits between the altitude scale and the throttle. Drag down to extend the flaps or up toward 0° to retract them.
-- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on the Ambus 330 in flight. Green means down and white means up. An orange arrow shows which way the gear is moving. An orange cross indicates damage. The Cessna has fixed gear.
+- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on the Ambus 330 in flight. The arrow shows the selected position. The wheel outline is dashed while the gear moves. A cross indicates damage. The Cessna has fixed gear.
 
 ### Tilt
 
 Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
-- The five 3D cameras roll with your device, even on the runway. The green scales follow the aircraft while the touch controls stay fixed. The map stays north up.
+- The five 3D cameras roll with your device, even on the runway. The exterior scales and touch controls stay fixed on screen. The map stays north up.
 - The sliders and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 
@@ -258,7 +260,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 
 The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The right slider follows the throttle setting in every flight view, including when you use W and S. The smaller slider to its left follows the flap setting. Opening a dialog suspends simulation.
 
-In exterior views the green scales face the camera and bank with the aircraft. The winged circle (birdie) marks where the current flight path from wheel height meets the runway, terrain or water. It assumes constant velocity, so a flare or turn changes the indicated spot. With clear sky ahead it shows the direction of travel. It disappears on the ground and when you look away from the flight path.
+In exterior views the winged circle (birdie) marks where the current flight path from wheel height meets the runway, terrain or water. It assumes constant velocity, so a flare or turn changes the indicated spot. With clear sky ahead it shows the direction of travel. It disappears on the ground and when you look away from the flight path.
 
 Flight notifications show the aircraft name and the current message. Tap or click the **×** on a notification to dismiss it. Closing a parking brake notification leaves the brake engaged. The message can return when you engage the brake again or reset the flight.
 
@@ -282,7 +284,7 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `node scripts/menu-valley.mjs` rebuilds the lightweight Samedan preview from the bundled Engadin elevation grid and imagery. It uses Chrome via Playwright. Both preview files are cached with the menu for offline use.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
-- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The display in `headUp.ts` projects a separate high-resolution canvas onto the windshield. The exterior instruments in `exteriorHud.ts` use the world camera. Both stay sharp when the scenery resolution drops.
+- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The display in `headUp.ts` projects a separate high-resolution canvas onto the windshield. The exterior scales in `exteriorInstruments.ts` use the aircraft stencil to hide only the parts behind the aircraft. The flight-path marker in `exteriorHud.ts` uses the world camera.
 - `src/clouds.ts` renders drifting volumetric clouds between 3,000 and 5,000 m above sea level. Climb through the layer in **Alpine flight** to see the cloud tops. Cloud shadows move across the terrain as the sun moves. Render quality controls cloud resolution and sampling. Cloud drift is visual and has no effect on flight physics.
 - `src/daylight.ts` drives sky color, fog, reflections and lighting from the flight clock. Terrain tiles store normals and sample a reduced elevation grid to shade slopes behind ridges. `src/lights.ts` places aircraft and ground lights. Street lighting in France is procedural, while Samedan uses the building footprints. `src/lens.ts` adds a flare when the sun is visible.
 

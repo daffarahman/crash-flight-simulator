@@ -6,7 +6,7 @@ import { testAmbus } from './ambus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
-import { aircraftFrame, fitFrame, flightPath, flightPathTarget } from '../src/exteriorHud.ts'
+import { flightPath, flightPathTarget } from '../src/exteriorHud.ts'
 import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
@@ -47,6 +47,7 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   Raycaster,
+  ReplaceStencilOp,
   Vector3,
   Vector4,
 } from 'three'
@@ -183,9 +184,6 @@ console.log('Menu camera tracks all aircraft without advancing flight physics')
     camera.updateMatrixWorld()
     const marker = flightPath(plane, camera)
     assert(marker && marker.clone().unproject(camera).distanceTo(target) < 0.001)
-    const pose = aircraftFrame(plane, camera, 1280, 720)
-    assert(pose.roll < -0.1)
-    assert(Math.abs(fitFrame(pose, 1280, 720, 100, 400, 40, false).roll - pose.roll) < 1e-6)
   }
   camera.rotateY(Math.PI)
   camera.updateMatrixWorld()
@@ -197,7 +195,7 @@ console.log('Menu camera tracks all aircraft without advancing flight physics')
   plane.crashed = true
   assert.equal(flightPathTarget(plane, target), false)
 }
-console.log('Runway intercepts, camera-independent flight path and exterior instrument roll passed')
+console.log('Runway intercepts, camera-independent flight path passed')
 
 assert.deepEqual(
   airborne.map((start) => start.kind),
@@ -305,6 +303,12 @@ const ambus = parseParts(
   readFileSync('public/330.bin').buffer,
 )
 const jetPlane = makePlane(ambus, '330')
+jetPlane.group.traverse((part) => {
+  if (!(part instanceof Mesh)) return
+  assert(part.material.stencilWrite)
+  assert.equal(part.material.stencilRef, 1)
+  assert.equal(part.material.stencilZPass, ReplaceStencilOp)
+})
 function checkGear(extended: boolean) {
   jetPlane.update(f)
   const legs = jetPlane.group.children.filter((o) => o instanceof Group)

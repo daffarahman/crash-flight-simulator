@@ -170,6 +170,28 @@ try {
       const { sim } = await import('/src/sim.ts')
       return { angle: sim.angle, elevation: sim.elevation, zoom: Math.round(sim.zoom * 100) / 100 }
     })
+  const instrumentPositions = () =>
+    page
+      .locator('.aircraft-hud > :is(.compass, .tape)')
+      .evaluateAll((scales) => scales.map((scale) => scale.getBoundingClientRect().toJSON()))
+  const checkFlightButtons = async () => {
+    const buttons = page.locator('.flightTools button, .landing-gear')
+    assert.equal(await buttons.count(), 4)
+    assert.ok(
+      await buttons.evaluateAll((controls) =>
+        controls.every((button) => {
+          const style = getComputedStyle(button)
+          return (
+            style.backgroundImage === 'none' &&
+            style.boxShadow === 'none' &&
+            style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+            getComputedStyle(button.querySelector('svg')).color === 'rgb(255, 255, 255)' &&
+            getComputedStyle(button, '::after').content === 'none'
+          )
+        }),
+      ),
+    )
+  }
   const checkMap = async (label) => {
     await waitForView('Map')
     await wait(`.flight-map [aria-label="${label}"]`)
@@ -450,6 +472,8 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Toggle map' }).count(), 0)
   // Drag out of Chase and make sure the map shortcut preserves the custom orbit.
   await waitForView('Chase')
+  const fixedScales = await instrumentPositions()
+  assert.equal(fixedScales.length, 3)
   await page.mouse.move(780, 390)
   await page.mouse.down()
   await page.mouse.move(690, 420, { steps: 3 })
@@ -457,6 +481,7 @@ try {
   await waitForView('Orbit')
   const orbit = server && (await cameraState())
   if (server) assert.ok(orbit.angle > 0.5)
+  assert.deepEqual(await instrumentPositions(), fixedScales)
   await press('m')
   await checkMap('Courchevel taxi map')
   await press('m')
@@ -466,6 +491,7 @@ try {
     await cycleCamera.click()
     await waitForView(view)
     await noGearButton()
+    if (view !== 'Map' && view !== 'Cockpit') assert.deepEqual(await instrumentPositions(), fixedScales)
     await checkSoundPosition()
     assert.ok(await power.isVisible())
     assert.ok(await flapSlider.isVisible())
@@ -640,6 +666,7 @@ try {
   await waitForView('Cockpit')
   await wait('.cockpit.jet')
   await waitForGear('up')
+  await checkFlightButtons()
   assert.equal(await page.locator('.landing-gear svg').count(), 1)
   await click('.cockpit [title="Landing gear · G"]')
   await waitForGear('extending')
@@ -704,6 +731,7 @@ try {
   await waitForView('Cockpit')
   await wait('.cockpit.jet')
   await waitForGear('down')
+  await checkFlightButtons()
   await wait('.cockpit .flap-slider')
   assert.ok(await power.isVisible())
   await press('r')

@@ -360,6 +360,12 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
   const group = new T.Group(),
     mat = finish(count, deformation, model),
     parts: Record<string, T.Mesh> = {}
+  // Only visible fragments of the player's airframe mask the exterior instruments.
+  // The depth test includes scenery and parked aircraft drawn before this group.
+  group.renderOrder = 1
+  mat.stencilWrite = true
+  mat.stencilRef = 1
+  mat.stencilZPass = T.ReplaceStencilOp
   for (const [name, geo] of Object.entries(geos)) {
     // Instances share the rest mesh and skin weights, never damage uniforms.
     if (!geo.hasAttribute('frame')) skin(name, geo, layout)

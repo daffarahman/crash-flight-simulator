@@ -383,8 +383,8 @@ function Scene({ setLost }: ViewProps) {
     if (sim.view !== 'Map') {
       gl.render(world, camera)
       cabin?.render(gl, world)
-      // Use the final camera matrices, but keep instrument pixels independent of scenery DPR.
-      sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height)
+      // The exterior HUD uses the player silhouette left in the stencil buffer.
+      sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height, gl)
     }
     if (!sim.ready) {
       covered.current = false
@@ -413,7 +413,7 @@ export function View({ setLost }: ViewProps) {
       frameloop="demand"
       dpr={1}
       shadows="percentage"
-      gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+      gl={{ antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' }}
       flat
     >
       <fogExp2 attach="fog" args={['#becfdf', 0.000139]} />

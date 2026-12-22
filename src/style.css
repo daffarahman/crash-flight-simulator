@@ -166,8 +166,18 @@ button.glass:hover {
 .soundButton {
   margin-left: auto;
 }
+.flightTools button,
+.systems .landing-gear {
+  background: var(--control-bg);
+  color: white;
+}
+@media (hover: hover) {
+  .flightTools button:hover,
+  .systems .landing-gear:hover {
+    background: var(--ink);
+  }
+}
 .flightTools button {
-  --rim: 4px;
   --icon-size: calc(var(--button-size) * 0.44);
   min-width: var(--button-size);
   height: var(--button-size);
@@ -180,15 +190,6 @@ button.glass:hover {
   .pauseButton:has(span) {
     padding: 0 10px;
     gap: 6px;
-    background: var(--control-bg);
-    box-shadow: none;
-  }
-  .pauseButton:has(span)::before,
-  .pauseButton:has(span)::after {
-    display: none;
-  }
-  .pauseButton:has(span) svg {
-    color: var(--accent);
   }
 }
 .show {
@@ -373,8 +374,10 @@ button.glass:hover {
   gap: 12px;
   white-space: nowrap;
 }
-.systems button {
+.systems .circle-button {
   --rim: 4px;
+}
+.systems button {
   width: var(--system-size);
   height: var(--system-size);
   flex-direction: column;
@@ -821,9 +824,6 @@ input {
   color: #131d2b;
   font-weight: 650;
 }
-.orange {
-  color: #ff9961 !important;
-}
 .green {
   color: #7fe8ba !important;
 }
@@ -985,9 +985,6 @@ input {
   .systems .circle-button {
     gap: 1px;
   }
-  .flightTools button {
-    --rim: 3px;
-  }
   .systems span {
     font-size: 9px;
     letter-spacing: 0.3px;
@@ -1008,7 +1005,7 @@ input {
     --button-size: 48px;
     --system-size: 54px;
   }
-  .systems button {
+  .systems .circle-button {
     --rim: 3px;
   }
 }
@@ -1292,7 +1289,12 @@ input {
 .aircraft-hud {
   position: absolute;
   inset: 0;
-  --reach: 28cqw;
+  /* Layout and accessible readouts stay in HTML. WebGL paints the visible
+     instruments through the aircraft stencil at these same positions. */
+  opacity: 0;
+  /* Fixed to the screen, independent of wingspan, camera zoom and bank. */
+  --dial: clamp(80px, 14cqh, 108px);
+  --reach: min(48cqh, 420px, 50% - var(--dial) - 12px);
 }
 @media (pointer: fine) {
   .aircraft-hud {
@@ -1345,10 +1347,9 @@ input {
 .aircraft-hud .tape {
   height: min(56cqh, 528px);
   top: 50%;
-  width: clamp(80px, 14cqh, 108px);
+  width: var(--dial);
   font-size: clamp(16px, 3cqh, 23px);
   --readout-height: clamp(28px, 6.8cqh, 40px);
-  --tick-step: max(6.6%, 13px);
 }
 .aircraft-hud .ias {
   left: auto;
@@ -1358,19 +1359,18 @@ input {
   right: auto;
   left: calc(50% + var(--reach));
 }
-.aircraft-hud .tick span {
-  font-size: clamp(12px, 2cqh, 16px);
-}
 .aircraft-hud .tape-speed {
   font-size: 0.8em;
   gap: 0.3em;
 }
 @media (pointer: coarse) {
   .aircraft-hud .ias {
-    right: calc(50% + var(--reach) - var(--stick-space));
+    right: auto;
+    left: calc(var(--stick-space) + 12px);
   }
   .aircraft-hud .alt {
-    left: calc(50% + var(--reach) - var(--lever-space));
+    left: auto;
+    right: calc(var(--lever-space) + 12px);
   }
   @container (width < 620px) {
     /* Keep vertical speed above the gear button on the shortest phones. */

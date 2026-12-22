@@ -1,5 +1,5 @@
 import { Flight } from './flight'
-import type { PerspectiveCamera } from 'three'
+import type { PerspectiveCamera, WebGLRenderer } from 'three'
 import { S, clamp, type Field } from './world'
 import type { Images } from './terrain'
 import type { PlaneData } from './plane'
@@ -132,7 +132,8 @@ export const sim = {
     this.dirty()
   },
   redraw: () => {},
-  drawHud: undefined as ((camera: PerspectiveCamera, width: number, height: number) => void) | undefined,
+  drawHud: undefined as
+    ((camera: PerspectiveCamera, width: number, height: number, gl: WebGLRenderer) => void) | undefined,
   dirty: () => {},
   sound: () => {},
   notify: () => {},

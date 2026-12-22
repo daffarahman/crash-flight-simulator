@@ -1,54 +1,8 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import type { Flight } from './flight'
-import { boundary, clamp, height, rad } from './world'
+import { boundary, clamp, height } from './world'
 
-const center = new Vector3()
-const up = new Vector3()
 const path = new Vector3()
-
-// Project the fuselage and its up axis, leaving the instrument faces parallel
-// to the screen even when orbiting through a side view.
-export function aircraftFrame(f: Flight, camera: PerspectiveCamera, width: number, height: number) {
-  center.copy(f.p).applyMatrix4(camera.matrixWorldInverse)
-  const depth = -center.z
-  const focal = (height * camera.projectionMatrix.elements[5]) / 2
-  up.set(0, 1, 0).applyQuaternion(f.q).transformDirection(camera.matrixWorldInverse)
-  // The wing camera looks away from the fuselage. Keep the frame in view.
-  const visible = depth > camera.near && Math.abs(center.x * focal) < width * depth * 0.5
-  return {
-    x: visible ? (center.x * focal) / depth : 0,
-    y: visible ? (-center.y * focal) / depth : 0,
-    reach: visible ? (26.8 * f.spec.scale * focal) / depth : height * 0.53,
-    roll: f.crashed ? 0 : Math.atan2(up.x, Math.max(0.2, Math.abs(up.y))),
-  }
-}
-
-// Keep the readouts on screen during steep banks and close zooms. The tape
-// spacing follows apparent wingspan until it reaches the available margins.
-export function fitFrame(
-  pose: ReturnType<typeof aircraftFrame>,
-  width: number,
-  height: number,
-  tapeWidth: number,
-  tapeHeight: number,
-  readoutHeight: number,
-  touch: boolean,
-) {
-  const pan = touch ? 8 : width * 0.09
-  const x = clamp(pose.x, -pan, pan)
-  const y = clamp(pose.y, -height * 0.06, height * 0.06)
-  const halfWidth = width / 2 - Math.abs(x) - 8
-  const halfHeight = height / 2 - Math.abs(y) - 6
-  const end = (tapeHeight + readoutHeight) / 2
-  // Keep the same space for touch controls even while they are hidden.
-  const reach = touch
-    ? halfWidth - tapeWidth - 4
-    : Math.min(halfWidth - tapeWidth, Math.max(pose.reach, height * 0.33))
-  const limit = Math.min(24 * rad, Math.max(0, halfHeight - end) / (reach + tapeWidth))
-  const roll = clamp(pose.roll, -limit, limit)
-  const room = (halfWidth - Math.abs(Math.sin(roll)) * end) / Math.cos(roll) - tapeWidth
-  return { x, y, roll, reach: Math.min(reach, room) }
-}
 
 // Trace the current track from wheel height to the first surface it meets.
 // Use the same runway grades and terrain as the flight model. No camera
