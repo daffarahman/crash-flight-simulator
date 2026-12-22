@@ -132,6 +132,20 @@
   container-type: size;
   background: #07172b;
 }
+/* Keep the chart controls usable while their imagery downloads. */
+.map-view ~ .preview-space {
+  z-index: 1;
+  pointer-events: none;
+}
+.map-view ~ .preview-space .pack-status {
+  pointer-events: auto;
+  margin: 4px auto;
+  height: 44px;
+  border-radius: 6px;
+}
+.map-view:has(~ .preview-space .pack-status) {
+  border-top: 52px solid #07172b;
+}
 .map-view .route-chart {
   justify-self: center;
   width: min(100%, (100cqh - 42px) * 2.17);

@@ -153,11 +153,14 @@ try {
   assert.equal(await page.locator('.fleet .locked').count(), 2)
   assert.equal(await page.getByTitle('Account', { exact: true }).count(), 0)
   await shot('light-preview')
+  for (const file of ['/preview-valley.bin', '/preview-valley.webp']) {
+    assert(await page.evaluate(async (path) => !!(await caches.match(path)), file), file)
+  }
   const savedFiles = () =>
     page.evaluate(async () =>
       (await (await caches.open('flight-assets')).keys()).map((r) => new URL(r.url).pathname).sort(),
     )
-  assert.deepEqual(await savedFiles(), ['/172.bin', '/172.json', '/sky.jpg'])
+  assert.deepEqual(await savedFiles(), ['/172.bin', '/172.json'])
   await click('.fleet button:has-text("Cessna")')
   await click('.flight-modes button:has-text("Free Flight")')
   assert(!seen.has('/engadin.bin') && !seen.has('/alps.bin'))
@@ -182,7 +185,6 @@ try {
     '/lszs-south.jpg',
     '/lszs.jpg',
     '/samedan.bin',
-    '/sky.jpg',
     '/upperEngadin.jpg',
   ])
   for (const ext of ['json', 'bin']) {
@@ -210,7 +212,7 @@ try {
   await wait('.offline-summary:has-text("Ready for offline flight")')
   await wait('[aria-label="Remove Cessna 172"]')
   await wait('[aria-label="Download French Alps"]')
-  await wait('[aria-label="Remove Shared sky"]')
+  assert.equal(await page.locator('.pack:has-text("Shared sky")').count(), 0)
   await shot('downloads')
   await wait('[aria-label="Remove Swiss Alps"]')
   await close()
@@ -272,7 +274,7 @@ try {
   await wait('.joystick')
   await wait('[aria-label="Moving map of the Engadin"]')
   await page.keyboard.press('m')
-  await wait('[aria-label="Cycle camera"][title^="Chase view"]')
+  await wait('[aria-label="Cycle camera"][title^="Orbit view"]')
   assert.equal(seen.get('/engadin.bin'), 1)
   console.log('Cold offline launch, preferences, touch controls and Swiss flight passed')
   revision = 1
@@ -301,14 +303,15 @@ try {
   // A file can have the expected length and still contain invalid bytes.
   await page.evaluate(async () => {
     const cache = await caches.open('flight-assets')
-    const file = (await cache.keys()).find((key) => key.url.includes('/sky.jpg?'))
+    const file = (await cache.keys()).find((key) => key.url.includes('/172.json?'))
     const original = await (await cache.match(file)).arrayBuffer()
     new Uint8Array(original)[0] ^= 1
     await cache.put(file, new Response(original))
   })
   await Promise.all([page.waitForEvent('load'), click('.pack-status')])
   await wait('.game canvas')
-  assert.equal(seen.get('/sky.jpg'), 2)
+  await page.locator('.menu-poster').waitFor({ state: 'hidden' })
+  assert.equal(seen.get('/172.json'), 2)
   assert(!seen.has('/alps.bin') && !seen.has('/land.bin'))
   await menu.tap()
   await wait('[aria-label="Check for updates"]:enabled')

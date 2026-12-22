@@ -320,7 +320,7 @@
   transform: skewX(calc(-1 * var(--slant)));
   background:
     linear-gradient(170deg, #051f371a 5%, #02142766 43%, #021427f7 88%),
-    var(--landscape) var(--pan, 50%) 26% / 265% auto no-repeat;
+    url('/preview-LSZS.jpg') var(--pan, 50%) 26% / 265% auto no-repeat;
 }
 .fleet button:first-child {
   --pan: 0%;

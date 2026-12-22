@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import {
   Check,
-  CloudSun,
   CloudOff,
   Download,
   HardDriveDownload,
+  LoaderCircle,
   MonitorDown,
   MountainSnow,
   Plane,
@@ -21,7 +21,6 @@ import {
   offlinePacks,
   packs,
   removePack,
-  sky,
   starter,
   useDownloads,
   type Pack,
@@ -29,6 +28,7 @@ import {
 import { applyUpdate, checkForUpdates, installGame, usePwa } from './pwa'
 import { localPilot } from './Account'
 import { sim } from './sim'
+import type { Field } from './world'
 import './offline.css'
 
 export function InstallButton() {
@@ -102,12 +102,12 @@ export function InstallHelp() {
           </p>
         </>
       )}
-      <p>For offline flights, save the shared sky, Swiss Alps and Cessna 172 in Downloads.</p>
+      <p>For offline flights, save the Swiss Alps and Cessna 172 in Downloads.</p>
     </>
   )
 }
 
-export function MenuStatus({ missing: p }: { missing?: Pack }) {
+export function MenuStatus({ missing: p, field }: { missing?: Pack; field?: Field }) {
   const { online, update, applying } = usePwa()
   if (p) {
     if (!online && !p.busy && p.saved < p.total)
@@ -120,23 +120,48 @@ export function MenuStatus({ missing: p }: { missing?: Pack }) {
           </span>
         </button>
       )
-    const error = !p.busy && p.error
-    const message = error ? p.error : p.busy ? mb(p.bytes) + ' / ' + mb(p.total) : 'Download ' + mb(p.total)
+    if (p.busy) {
+      const preparing = p.bytes >= p.total
+      const title = (preparing ? 'Preparing ' : 'Loading ') + (field?.name ?? p.label)
+      const progress = Math.floor((100 * p.bytes) / p.total)
+      return (
+        <button
+          className="pack-status loading-pack"
+          title="Open downloads"
+          onClick={() => sim.open('downloads')}
+        >
+          <LoaderCircle className="menu-spinner" />
+          <span>
+            <b role="status">{title}</b>
+            <small>
+              {field ? p.label + ' · ' : ''}
+              {mb(p.bytes)} / {mb(p.total)}
+            </small>
+          </span>
+          {!preparing && <b aria-hidden="true">{progress}%</b>}
+          <progress aria-label={p.label} value={preparing ? undefined : p.bytes} max={p.total} />
+        </button>
+      )
+    }
+    const error = p.error
+    const message = error || 'Download ' + mb(p.total)
     return (
-      <button
-        className="pack-status"
-        title={p.label + ' · ' + message}
-        onClick={() => (p.busy ? sim.open('downloads') : void download(p))}
-      >
+      <button className="pack-status" title={p.label + ' · ' + message} onClick={() => void download(p)}>
         {error ? <TriangleAlert /> : <HardDriveDownload />}
         <span>
           {error ? (p.model ? 'Retry aircraft' : 'Retry scenery') : p.label}
           <small>{message}</small>
         </span>
-        {p.busy && <progress aria-label={p.label} value={p.bytes} max={p.total} />}
       </button>
     )
   }
+  if (!sim.ready || sim.loadingValley)
+    return (
+      <div className="pack-status loading-pack" role="status">
+        <LoaderCircle className="menu-spinner" />
+        Preparing preview
+      </div>
+    )
   if (update && sim.menu === 'mode')
     return (
       <button className="pack-status update-ready" disabled={applying} onClick={applyUpdate}>
@@ -158,18 +183,16 @@ function PackageRow({ pack: p }: { pack: Pack }) {
   const [confirm, setConfirm] = useState(false)
   const { online } = usePwa()
   const saved = p.saved === p.total
-  const Icon = p.model ? Plane : p === sky ? CloudSun : MountainSnow
+  const Icon = p.model ? Plane : MountainSnow
   const access = localPilot ? 'Local pilot' : 'Sign-in required'
   const description =
-    p === sky
-      ? 'Required for every flight'
-      : p === engadin
-        ? 'Samedan · Required offline'
-        : p === france
-          ? 'Chambéry and Courchevel · ' + access
-          : p === starter
-            ? 'Guest flights · Required offline'
-            : 'Optional · ' + access
+    p === engadin
+      ? 'Samedan · Required offline'
+      : p === france
+        ? 'Chambéry and Courchevel · ' + access
+        : p === starter
+          ? 'Guest flights · Required offline'
+          : 'Optional · ' + access
   const status = p.busy
     ? mb(p.bytes) + ' / ' + mb(p.total)
     : saved
@@ -193,7 +216,7 @@ function PackageRow({ pack: p }: { pack: Pack }) {
                 className="active"
                 disabled={!online}
                 aria-label={'Download ' + p.label}
-                onClick={() => download(p, (p === sky || p === starter) && !p.loaded)}
+                onClick={() => download(p, p === starter && !p.loaded)}
               >
                 <Download />
                 {p.saved ? 'Resume' : 'Save'}
@@ -267,7 +290,7 @@ export function Downloads() {
           )}
           <p>
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
-            Save the shared sky, Swiss Alps and Cessna 172 to fly offline at Samedan.{' '}
+            Save the Swiss Alps and Cessna 172 to fly offline at Samedan.{' '}
             {localPilot
               ? 'Use the local pilot profile for French airports and jets.'
               : 'French airports and jets require an online sign-in.'}{' '}

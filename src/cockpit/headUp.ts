@@ -1,75 +1,67 @@
-import { Quaternion, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import type { Flight } from '../flight'
 import { formatHeading, rad, smooth } from '../world'
+import { cessnaEye } from './section'
 
 type Context = CanvasRenderingContext2D
 const green = '#71ff97'
-const shade = 'rgba(0, 36, 20, .68)'
 
 // The markings are measured on a plane 1000 units in front of the pilot.
-// A dark keyline keeps the green legible against snow and sunlit clouds.
 function trace(c: Context, width = 2.5) {
-  c.lineWidth = width + 2.6
-  c.strokeStyle = shade
-  c.stroke()
   c.lineWidth = width
-  c.strokeStyle = green
   c.stroke()
 }
 function text(c: Context, value: string | number, x: number, y: number, size: number) {
   c.font = '600 ' + size + 'px Plex, monospace'
-  c.lineWidth = 3
-  c.strokeStyle = shade
-  c.strokeText(String(value), x, y)
-  c.fillStyle = green
   c.fillText(String(value), x, y)
 }
 
 function tape(c: Context, f: Flight, altitude: boolean, compact: boolean) {
+  const light = f.model === '172'
   const sign = altitude ? 1 : -1
   const value = altitude ? f.wheelHeightFt : f.ias
   const step = altitude ? 50 : 5
-  const x = sign * 348
-  const center = sign * 433
-  const end = sign * (altitude ? 512 : 484)
-  text(c, altitude ? 'AGL' : 'IAS', center, -217, compact ? 30 : 24)
+  const x = sign * (light ? 395 : 348)
+  const center = sign * (light ? 502 : 433)
+  const end = sign * (light ? 585 : altitude ? 512 : 484)
+  // The Cessna panel reaches higher than the jet combiner. Shorten the
+  // scales above the glare shield without moving the nose reference.
+  const extent = light ? 132 : 190
+  c.save()
+  if (light) c.translate(0, -60)
+  const label = compact ? (light ? 39 : 30) : 24
+  text(c, altitude ? 'AGL' : 'IAS', center, -extent - 30, label)
   c.beginPath()
-  c.moveTo(end, -190)
-  c.lineTo(x, -190)
-  c.lineTo(x, 190)
-  c.lineTo(end, 190)
+  c.moveTo(end, -extent)
+  c.lineTo(x, -extent)
+  c.lineTo(x, extent)
+  c.lineTo(end, extent)
   for (let i = Math.max(0, Math.floor(value / step) - 6); i <= value / step + 6; i++) {
     const y = (value / step - i) * 31
-    if (Math.abs(y) > 170 || Math.abs(y) < 32) continue
+    if (Math.abs(y) > extent - 20 || Math.abs(y) < 32) continue
     c.moveTo(x, y)
     c.lineTo(x + sign * (i % 2 ? 11 : 21), y)
-    if (!(i % 2) && Math.abs(y) > 46) text(c, i * step, center, y, compact ? 29 : 23)
+    if (!(i % 2) && Math.abs(y) > 46) text(c, i * step, center, y, label)
   }
-  trace(c, compact ? 3.5 : 2)
+  trace(c, compact ? 4 : 2.4)
   c.beginPath()
-  c.moveTo(x, 0)
-  c.lineTo(x + sign * 14, -13)
-  c.lineTo(x + sign * 14, -27)
-  c.lineTo(end, -27)
-  c.lineTo(end, 27)
-  c.lineTo(x + sign * 14, 27)
+  c.moveTo(x + sign * 14, -13)
+  c.lineTo(x, 0)
   c.lineTo(x + sign * 14, 13)
-  c.closePath()
-  c.fillStyle = '#04281e55'
-  c.fill()
   trace(c, compact ? 4 : 3)
-  text(c, Math.round(value), (x + sign * 14 + end) / 2, 0, compact ? 42 : 36)
+  text(c, Math.round(value), center, 0, compact ? (light ? 52 : 42) : 36)
   const vs = f.verticalSpeedFpm
   text(
     c,
     altitude ? 'VS ' + (vs > 0 ? '+' : '') + vs : 'GS ' + f.groundSpeedKt,
     center,
-    225,
-    compact ? 32 : 27,
+    extent + 35,
+    label + 3,
   )
+  c.restore()
 }
 
-function heading(c: Context, hdg: number, compact: boolean) {
+function heading(c: Context, hdg: number, compact: boolean, small: boolean) {
   c.beginPath()
   c.moveTo(-228, -211)
   c.lineTo(228, -211)
@@ -78,22 +70,16 @@ function heading(c: Context, hdg: number, compact: boolean) {
     if (Math.abs(x) > 228 || Math.abs(x) < 49) continue
     c.moveTo(x, -211)
     c.lineTo(x, i % 5 ? -219 : -228)
-    if (i % 5 === 0 && Math.abs(x) > 76) text(c, formatHeading((i + 360) % 360), x, -248, compact ? 28 : 22)
+    if (i % 5 === 0 && Math.abs(x) > (small ? 108 : 76))
+      text(c, formatHeading((i + 360) % 360), x, -248, small ? 38 : compact ? 28 : 22)
   }
-  trace(c, compact ? 3.5 : 2)
+  trace(c, compact ? 4 : 2.4)
   c.beginPath()
-  c.moveTo(0, -211)
-  c.lineTo(-12, -223)
-  c.lineTo(-47, -223)
-  c.lineTo(-47, -268)
-  c.lineTo(47, -268)
-  c.lineTo(47, -223)
+  c.moveTo(-12, -223)
+  c.lineTo(0, -211)
   c.lineTo(12, -223)
-  c.closePath()
-  c.fillStyle = '#04281e55'
-  c.fill()
   trace(c, compact ? 4 : 2.5)
-  text(c, formatHeading(hdg) + '°', 0, -245, compact ? 35 : 30)
+  text(c, formatHeading(hdg) + '°', 0, -245, small ? 46 : compact ? 35 : 30)
 }
 
 const velocity = new Vector3()
@@ -102,7 +88,7 @@ function attitude(c: Context, f: Flight, compact: boolean) {
   // Only the horizon and pitch ladder bank relative to the airframe.
   c.save()
   c.beginPath()
-  c.rect(-286, -185, 572, 390)
+  c.rect(-286, -185, 572, f.model === '172' ? 310 : 390)
   c.clip()
   const bank = -f.bank * rad
   c.rotate(bank)
@@ -138,12 +124,12 @@ function attitude(c: Context, f: Flight, compact: boolean) {
   c.lineTo(9, 9)
   c.lineTo(18, 0)
   c.lineTo(51, 0)
-  trace(c, 3.5)
+  trace(c, compact ? 5 : 3.5)
   velocity.copy(f.v).applyQuaternion(inverse.copy(f.q).invert())
   if (velocity.z >= -5) return
   const x = (-1000 * velocity.x) / velocity.z
   const y = (1000 * velocity.y) / velocity.z
-  if (Math.abs(x) > 235 || Math.abs(y) > 190) return
+  if (Math.abs(x) > 235 || Math.abs(y) > 190 || (f.model === '172' && y > 125)) return
   c.beginPath()
   c.arc(x, y, 14, 0, 2 * Math.PI)
   c.moveTo(x - 42, y)
@@ -152,16 +138,44 @@ function attitude(c: Context, f: Flight, compact: boolean) {
   c.lineTo(x + 42, y)
   c.moveTo(x, y - 14)
   c.lineTo(x, y - 28)
-  trace(c, 3)
+  trace(c, compact ? 4.5 : 3)
 }
 
-export function drawHeadUp(c: Context, f: Flight, compact: boolean) {
-  c.clearRect(-c.canvas.width / 2, -c.canvas.height / 2, c.canvas.width, c.canvas.height)
+const projection = new Matrix4()
+const seat = new Matrix4()
+const pane = new Matrix4().makeScale(1 / 2000, -1 / 2000, 1).setPosition(0, 0, -0.5)
+export function drawHeadUp(c: Context, f: Flight, camera: PerspectiveCamera, width: number, height: number) {
+  // CSS and Three use the same homogeneous matrix convention. Keep the
+  // marks on the glass through free look, without sampling the WebGL buffer.
+  const light = f.model === '172'
+  projection
+    .makeScale(width / 2, -height / 2, 1)
+    .multiply(camera.projectionMatrix)
+    .multiply(camera.matrixWorldInverse)
+  // The jet camera is already in seat coordinates. The Cessna is in world space.
+  if (light) projection.multiply(seat.makeRotationFromQuaternion(f.q).setPosition(f.at(cessnaEye)))
+  projection.multiply(pane)
+  c.canvas.style.transform = `matrix3d(${projection.elements.join(',')}) translate(-50%, -50%)`
+
+  const scale = (height * camera.projectionMatrix.elements[5]) / 2000
+  const density = Math.max(1, Math.ceil(scale * window.devicePixelRatio * 4) / 4)
+  const w = light ? 1320 : 1100
+  const h = 560
+  if (c.canvas.width !== w * density || c.canvas.height !== h * density) {
+    c.canvas.width = w * density
+    c.canvas.height = h * density
+    c.canvas.style.width = w + 'px'
+    c.canvas.style.height = h + 'px'
+  }
+  c.setTransform(density, 0, 0, density, c.canvas.width / 2, c.canvas.height / 2)
+  c.clearRect(-w / 2, -h / 2, w, h)
+  const compact = scale < 0.56
+  c.strokeStyle = c.fillStyle = green
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.lineCap = c.lineJoin = 'round'
   tape(c, f, false, compact)
   tape(c, f, true, compact)
-  heading(c, f.hdg, compact)
+  heading(c, f.hdg, compact, scale < 0.32)
   attitude(c, f, compact)
 }

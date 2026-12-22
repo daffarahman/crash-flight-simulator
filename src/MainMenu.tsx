@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  LoaderCircle,
   Map,
   MountainSnow,
   CircleParkingOff,
@@ -28,6 +29,7 @@ import { checkSession } from './Account'
 import {
   aircraftPacks,
   download,
+  mapPack,
   missingPack,
   sceneryPacks,
   starter,
@@ -144,7 +146,8 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
     else if (!online) label = 'Offline'
     else if (missing.error) label = missing.model ? 'Retry aircraft' : 'Retry scenery'
     else label = 'Download'
-  }
+  } else if (!sim.ready) label = 'Loading…'
+  const waiting = checking || (missing ? missing.busy : !sim.ready)
   return (
     <>
       <button
@@ -160,10 +163,11 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
       <button
         className="menu-action"
         onClick={missing ? () => download(missing) : launch}
-        disabled={applying || checking || (missing ? missing.busy || !online : !sim.ready)}
+        aria-busy={waiting || undefined}
+        disabled={applying || waiting || (!!missing && !online)}
       >
         <span className="mode-symbol">
-          <PlaneTakeoff />
+          {waiting ? <LoaderCircle className="menu-spinner" /> : <PlaneTakeoff />}
         </span>
         <strong>{label}</strong>
       </button>
@@ -360,10 +364,11 @@ export function MainMenu({ step }: { step: MenuStep }) {
   const plan = useMemo(() => (approach ? finalApproach(spot) : spot), [approach, spot])
   const { start, landing } = sim.route
   const leaving = step !== page
-  // Keep the departure preview and any ongoing downloads behind the time picker.
-  const setupPage = page === 'time' ? (leaving ? step : sim.menuHistory.at(-1) ?? 'mode') : page
-  function previewField() {
-    if (setupPage === 'scenarios' || setupPage === 'scenario-ready') return scenario.field
+  // Start loading on selection, while the previous row is still sliding out.
+  // Browsing scenarios doesn't commit an airport. Time keeps the existing plan.
+  const setupPage = step === 'time' ? (sim.menuHistory.at(-1) ?? 'mode') : step
+  function selectedField() {
+    if (setupPage === 'scenario-ready') return scenario.field
     if (setupPage === 'landing') return landing.field
     if (
       setupPage === 'takeoff' ||
@@ -374,25 +379,18 @@ export function MainMenu({ step }: { step: MenuStep }) {
       return start.field
     if (setupPage.startsWith('free-') || setupPage === 'obstacle') return spot.field
   }
-  const preview = previewField()
-  useLayoutEffect(() => {
-    sim.menuField = preview
-    sim.redraw()
-    return () => {
-      sim.menuField = undefined
-    }
-  }, [preview])
-
-  // Browsing the scenario carousel shouldn't fetch its initially highlighted region.
+  const field = selectedField()
   const other =
     setupPage === 'landing'
       ? start.field
       : setupPage === 'route' || setupPage === 'route-map'
         ? landing.field
         : undefined
-  const maps = sceneryPacks(page === 'scenarios' ? undefined : preview, other)
+  const maps = sceneryPacks(field, other)
   const runwayModel = setupPage === 'free-ready' || setupPage === 'free-map' ? obstacle : undefined
   const player = aircraftPacks[sim.f.model]
+  const missing = missingPack(maps, runwayModel)
+  const loadingField = [field, other].find((airport) => airport && mapPack(airport) === missing)
   useFlightPack(maps[0])
   useFlightPack(maps[1])
   // Startup handles the Cessna, including a player's choice to remove it.
@@ -535,7 +533,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   return (
     <main className={'menu menu-' + page} inert={!!sim.panel}>
-      <Hangar field={preview ?? sim.departure.field} missing={missingPack(maps, runwayModel)}>
+      <Hangar loadingField={loadingField} missing={missing}>
         <header className="departure-bar" inert={leaving}>
           <nav
             key={page}

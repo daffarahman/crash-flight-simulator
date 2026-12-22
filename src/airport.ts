@@ -125,7 +125,7 @@ type Spot = { stationary: T.Object3D; plane?: ReturnType<typeof makePlane> }
 type Parked = Partial<Record<Model, T.Mesh>>
 type Geometry = Partial<Record<Model, PlaneData>>
 
-export function airportTraffic(parked: Parked, geos: Geometry, sky: T.Texture) {
+export function airportTraffic(parked: Parked, geos: Geometry) {
   const group = new T.Group()
   const traffic: Flight[] = []
   const apron: (Spot & { yaw: number })[] = []
@@ -185,7 +185,7 @@ export function airportTraffic(parked: Parked, geos: Geometry, sky: T.Texture) {
       // Keep the one-draw static version until contact. Reuse this aircraft's
       // independent deformable renderer on subsequent flights.
       if (!spot.plane) {
-        spot.plane = makePlane(geos[f.model]!, sky, f.model)
+        spot.plane = makePlane(geos[f.model]!, f.model)
         group.add(spot.plane.group)
       }
       spot.stationary.visible = false

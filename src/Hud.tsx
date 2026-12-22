@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
+  Map as MapIcon,
   Keyboard,
   Maximize,
   Pause,
@@ -32,6 +33,8 @@ import {
   useTouchMode,
 } from './TouchControls'
 import { FlightMap } from './FlightMap'
+import { aircraftFrame, fitFrame, flightPath } from './exteriorHud'
+import { drawHeadUp } from './cockpit/headUp'
 import { sim, type Panel } from './sim'
 import { inEngadin, formatHeading as hdg, waterAt } from './world'
 const round = Math.round
@@ -111,6 +114,65 @@ function Tape({ alt = false }) {
     </div>
   )
 }
+function WindshieldDisplay() {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const context = canvas.current!.getContext('2d')!
+    sim.drawHud = (camera, width, height) => drawHeadUp(context, sim.f, camera, width, height)
+    sim.redraw()
+    return () => {
+      sim.drawHud = undefined
+    }
+  }, [])
+  return <canvas className="windshield-display" ref={canvas} aria-label="Windshield instruments" />
+}
+
+function ExteriorDisplay({ touch }: { touch: boolean }) {
+  const frame = useRef<HTMLDivElement>(null)
+  const bird = useRef<SVGSVGElement>(null)
+  useLayoutEffect(() => {
+    const panel = frame.current!
+    const marker = bird.current!
+    const tape = panel.querySelector<HTMLElement>('.tape')!
+    const value = panel.querySelector<HTMLElement>('.tape-value')!
+    // Measure only on layout changes. Camera motion never needs a layout read.
+    let bounds: [number, number, number, number, number]
+    const measure = () => {
+      bounds = [panel.clientWidth, panel.clientHeight, tape.offsetWidth, tape.offsetHeight, value.offsetHeight]
+      sim.redraw()
+    }
+    const observer = new ResizeObserver(measure)
+    for (const element of [panel, tape, value]) observer.observe(element)
+    measure()
+    sim.drawHud = (camera, width, height) => {
+      const pose = aircraftFrame(sim.f, camera, width, height)
+      const { x, y, roll, reach } = fitFrame(pose, ...bounds, touch)
+      panel.style.transform = `translate3d(${x}px,${y}px,0) rotate(${roll}rad)`
+      panel.style.setProperty('--reach', Math.round(reach) + 'px')
+      const point = flightPath(sim.f, camera)
+      marker.style.visibility = point ? 'visible' : 'hidden'
+      if (point)
+        marker.style.transform = `translate3d(${(point.x * width) / 2}px,${(-point.y * height) / 2}px,0) translate(-50%,-50%)`
+    }
+    return () => {
+      observer.disconnect()
+      sim.drawHud = undefined
+    }
+  }, [touch])
+  return (
+    <>
+      <div className="aircraft-hud" ref={frame}>
+        <Compass />
+        <Tape />
+        <Tape alt />
+      </div>
+      <svg className="flight-path" ref={bird} viewBox="-28 -16 56 32" role="img" aria-label="Flight path">
+        <path d="M8 0a8 8 0 1 1-16 0a8 8 0 1 1 16 0M-25 0h17M8 0h17M0-8v-6" />
+      </svg>
+    </>
+  )
+}
+
 function FlapControl() {
   const f = sim.f
   const stops = f.spec.flapDetents
@@ -336,9 +398,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <h3>Camera</h3>
             <p>
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
-              From Chase, tap the camera once for Cockpit. The jets face forward. In exterior views and
-              the Cessna cockpit, drag to look around and pinch to zoom. Tap the frame icon in the Cessna
-              to reset the view. Keep tapping the camera to reach Map after Flyby.
+              Orbit starts behind the aircraft. Drag to look around and pinch to zoom. Tap the camera for
+              Cockpit, Wing, Flyby and back to Orbit. The jets face forward. In the Cessna cockpit, tap the
+              frame icon to reset your view. Tap the map button to open or close the map.
             </p>
           </div>
         )}
@@ -509,7 +571,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                 CC BY 4.0
               </a>{' '}
               · Modified geometry and materials. Scenery © IGN France, Mapzen &amp; contributors, ©swisstopo.
-              Contains modified Copernicus Sentinel data 2025. Sky by Poly Haven.{' '}
+              Contains modified Copernicus Sentinel data 2025.{' '}
               <a href="/credits.txt" target="_blank">
                 Credits
               </a>
@@ -644,6 +706,17 @@ export function HUD() {
   const jetWindow = sim.fixedCockpit
   const status = useFlightStatus(f)
   const open = (p: Panel) => () => sim.open(p)
+  if (!sim.menu && !sim.ready) {
+    const { field } = f.scenario
+    return (
+      <div className="loading map-transfer flight-loading" role="status">
+        <img src={'/preview-' + field.id + '.jpg'} alt="" />
+        <span>Preparing flight · {field.id}</span>
+        <strong>{field.name}</strong>
+        <progress aria-label="Loading scenery" />
+      </div>
+    )
+  }
   if (sim.waitingForControls) {
     return (
       <div className="hud">
@@ -660,7 +733,7 @@ export function HUD() {
       }}
     >
       {!sim.menu && sim.view === 'Map' && <FlightMap touch={touch} />}
-      {!sim.menu && !sim.hidden && !cockpit && <div className="shade" />}
+      {!sim.menu && !sim.hidden && sim.view === 'Map' && <div className="shade" />}
       {!sim.ready && <div className="menu-poster" data-model={f.model} />}
       {sim.menu ? (
         <MainMenu key={sim.signedIn ? 'pilot' : 'guest'} step={sim.menu} />
@@ -692,17 +765,30 @@ export function HUD() {
               {sim.muted ? <VolumeX /> : <Volume2 />}
             </button>
             {cockpit && !jetWindow && (
-              <button title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
+              <button className="recenter" title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
                 <Scan />
               </button>
             )}
           </div>
-          {!cockpit && (
+          <button
+            className="map-toggle"
+            title="Toggle map · M"
+            aria-label="Toggle map"
+            aria-pressed={sim.view === 'Map'}
+            onClick={() => sim.action('KeyM')}
+          >
+            <MapIcon />
+          </button>
+          {cockpit ? (
+            <WindshieldDisplay />
+          ) : sim.view === 'Map' ? (
             <>
               <Compass />
               <Tape />
               <Tape alt />
             </>
+          ) : (
+            <ExteriorDisplay touch={touch && !controlsIdle} />
           )}
           <div className="flight-bottom">
             {status && (

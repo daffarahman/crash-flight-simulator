@@ -191,13 +191,12 @@ const deformationFor = (count: number, model: Model, { root, tip }: Layout['wing
     }
 `
 
-function finish(sky: T.Texture, count: number, deformation: string, model: Model) {
+function finish(count: number, deformation: string, model: Model) {
   return new T.ShaderMaterial({
     defines: { LIGHT_PLANE: +(model === '172'), AIRBUS: +(model === '320') },
     side: T.DoubleSide,
     uniforms: {
       ...daylight,
-      sky: { value: sky },
       propAngle: { value: 0 },
       previewTime: { value: -1 },
       throttle: { value: 0 },
@@ -436,7 +435,7 @@ export function splitWindshield(nose: T.BufferGeometry) {
   }
   return { panes: part(panes), body: part(body) }
 }
-export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707') {
+export function makePlane(geos: PlaneData, model: Model = '707') {
   const layout = buildStructure(model)
   const count = layout.parts.length
   const deformation = deformationFor(count, model, layout.wingGeometry)
@@ -444,7 +443,7 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
   const airbus = model === '320'
   let windows: T.Mesh<T.BufferGeometry, T.ShaderMaterial> | undefined
   const group = new T.Group(),
-    mat = finish(sky, count, deformation, model),
+    mat = finish(count, deformation, model),
     parts: Record<string, T.Mesh> = {}
   for (const [name, geo] of Object.entries(geos)) {
     // Instances share the rest mesh and skin weights, never damage uniforms.
@@ -576,7 +575,7 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
   // One draw per parked aircraft. Reuse the exact cut meshes and finish,
   // with independent uniforms so flying, retracting and crashing stay local.
   function parkedMesh() {
-    const material = finish(sky, count, deformation, model)
+    const material = finish(count, deformation, model)
     if (model === '707') {
       const parked = new Flight(model)
       parked.gear = 1

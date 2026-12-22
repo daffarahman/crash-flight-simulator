@@ -49,7 +49,7 @@ function sprite(size: number, opacity: (r: number, x: number, y: number) => numb
   return texture
 }
 
-export function sunFlare() {
+export function sunFlare(sunlight: (position: T.Vector3) => number) {
   const flare = new Lensflare()
   flare.frustumCulled = true
   const light = sprite(512, (r, x, y) => {
@@ -85,7 +85,7 @@ export function sunFlare() {
     const scale = Math.min(viewport.w, 1.4 * viewport.z)
     const edge = Math.min((1 - Math.abs(projected.x)) * viewport.z, (1 - Math.abs(projected.y)) * viewport.w)
     // Fade before Three's 16px occlusion sample crosses the edge of the framebuffer.
-    const visibility = T.MathUtils.smoothstep(edge, 16, 16 + 0.16 * scale)
+    const visibility = T.MathUtils.smoothstep(edge, 16, 16 + 0.16 * scale) * sunlight(camera.position)
     if (!visibility) return
     for (const { element, size, tint } of elements) {
       element.size = scale * size

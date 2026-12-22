@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
   Download,
   HardDriveDownload,
   Keyboard,
+  LoaderCircle,
   LockKeyhole,
   Menu,
   Settings,
@@ -66,26 +67,19 @@ export function Airports({
   )
 }
 
-function AircraftStrip({ field }: { field: Field }) {
+function AircraftStrip() {
   return (
-    <div
-      className="hangar-row fleet"
-      role="group"
-      aria-label="Aircraft"
-      style={
-        {
-          '--landscape': 'url(/preview-' + field.id + '.jpg)',
-        } as CSSProperties
-      }
-    >
+    <div className="hangar-row fleet" role="group" aria-label="Aircraft">
       {models.map((model) => {
         const pack = aircraftPacks[model]
         const selected = sim.f.model === model
+        const loading = sim.canUse(model) && pack.busy && !pack.loaded
         const needsDownload = !pack.loaded && pack.saved < pack.total
         return (
           <button
             key={model}
             aria-pressed={selected}
+            aria-busy={loading || undefined}
             title={needsDownload ? 'Download ' + pack.label + ' · ' + mb(pack.total) : undefined}
             onClick={() => {
               sim.preview(model)
@@ -95,7 +89,15 @@ function AircraftStrip({ field }: { field: Field }) {
           >
             <img src={'/preview-' + model + '.png'} alt="" draggable={false} />
             <strong>{pack.label}</strong>
-            {!sim.canUse(model) ? <LockKeyhole /> : needsDownload ? <Download /> : selected && <Check />}
+            {!sim.canUse(model) ? (
+              <LockKeyhole />
+            ) : loading ? (
+              <LoaderCircle className="menu-spinner" />
+            ) : needsDownload ? (
+              <Download />
+            ) : (
+              selected && <Check />
+            )}
           </button>
         )
       })}
@@ -172,9 +174,9 @@ function GameMenu() {
   )
 }
 
-type HangarProps = { children: ReactNode; field: Field; missing?: Pack }
+type HangarProps = { children: ReactNode; loadingField?: Field; missing?: Pack }
 
-export function Hangar({ children, field, missing }: HangarProps) {
+export function Hangar({ children, loadingField, missing }: HangarProps) {
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const space = preview.current!
@@ -194,11 +196,11 @@ export function Hangar({ children, field, missing }: HangarProps) {
     <>
       {children}
       <div className="preview-space" ref={preview}>
-        {sim.menu !== 'route-map' && sim.menu !== 'free-map' && <MenuStatus missing={missing} />}
+        <MenuStatus missing={missing} field={loadingField} />
       </div>
       <footer className="menu-tools">
         <GameMenu />
-        <AircraftStrip field={field} />
+        <AircraftStrip />
         <button
           className="menu-shortcut"
           title={sim.muted ? 'Enable sound' : 'Mute sound'}

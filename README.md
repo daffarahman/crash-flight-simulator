@@ -22,9 +22,9 @@ Daylight advances in real time from the start you choose. Time keeps moving in M
 
 The simulator uses a repeating equinox day at 46° N with a full moon. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
 
-The Cessna 172 and shared sky download automatically. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
+The Cessna 172 downloads automatically. The simulator generates the sky and clouds locally. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
 
-The menu shows the selected aircraft in 3D over an airport photo until the terrain is ready. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
+The menu always previews your aircraft over Samedan. Changing airports keeps the same 3D view while the flight scenery loads. The progress indicator shows what’s loading and opens **Downloads**. You can keep setting up the flight while you wait. When switching aircraft, the previous one stays in view until the new model is ready. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
 
 Choose an airport or confirm a scenario to load its map. **Samedan** (LSZS) uses the Swiss Alps. **Chambéry** (LFLB) and **Courchevel** (LFLJ) share the French Alps. A Normal Flight between countries loads both maps before takeoff and connects them through a marked gate. Browsing the airport and scenario lists requires neither map.
 
@@ -34,26 +34,25 @@ Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
 Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
-The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing, Flyby and Map. In an exterior 3D view, drag the scene to orbit manually and scroll to zoom. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Orbit, Cockpit, Wing, Flyby and back to Orbit. Orbit starts in the chase position behind the aircraft. Drag to look around, scroll to zoom and double-click to return to the chase position. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
 
-Press **M** to switch straight to **Map** and **M** again to return to your previous view. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
+Tap the map button at the upper right or press **M** to open **Map**. Repeat to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
 
 ## Install and fly offline
 
 Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save the shared sky, Swiss Alps and Cessna 172. Together these files take about 33.2 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and jets still require an online sign-in.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Cessna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and jets still require an online sign-in.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
-| Shared sky | 0.63 MB | 0.63 MB |
 | Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
 | French Alps (Chambéry and Courchevel) | 44.67 MB | 29.29 MB |
 | Cessna 172 | 0.90 MB | 0.22 MB |
 | Boeing 707 | 5.63 MB | 1.52 MB |
 | Airbus A320-200 | 2.06 MB | 0.50 MB |
 
-Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft or shared sky in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
+Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
 The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
 
@@ -117,7 +116,7 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 ## Cockpit view
 
-Press **I** to move into the left seat or return to Chase. Resetting a flight keeps you in the cockpit. An airframe failure switches to Chase.
+Press **I** to move into the left seat or return to the chase position in Orbit. Resetting a flight keeps you in the cockpit. An airframe failure switches to Orbit.
 
 The **Boeing 707** and **Airbus A320-200** share a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. The bottom controls include flaps and landing gear. Press **H** to hide or restore the instruments.
 
@@ -131,7 +130,7 @@ Read heading across the top, indicated airspeed (IAS) and ground speed (GS) in k
 
 ![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg)
 
-The Cessna retains its full cockpit and fixed gear. Drag to look around and scroll or pinch to zoom. Double-click the scene or tap the frame icon beside the sound button to look forward and reset zoom.
+The Cessna retains its full cockpit and fixed gear. The green instruments sit on the front windshield above the analog panel. Drag to look around and scroll or pinch to zoom. The markings move out of sight when you look away from the windshield. Double-click the scene or tap the frame icon to look forward and reset zoom.
 
 The yokes follow keyboard, joystick and tilt input. They turn with roll, pull back when you raise the nose and move forward when you lower it. The black throttle knob moves as you adjust power.
 
@@ -233,7 +232,7 @@ After three seconds without touch input, the joystick and throttle fade out. The
 Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
-- The five 3D cameras roll with your device, even on the runway. The map stays north up. The on-screen flight controls and HUD stay fixed.
+- The four 3D cameras roll with your device, even on the runway. The green scales follow the aircraft while the touch controls stay fixed. The map stays north up.
 - The right slider and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 
@@ -255,11 +254,13 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | L / T | Toggle parking brake / reverse thrust on the ground |
 | C / H | Change camera / hide or restore instruments |
 | I | Switch between cockpit and chase |
-| Drag / scroll / double-click | Look around / zoom / recenter in the Cessna cockpit |
+| Drag / scroll / double-click | Look around / zoom / recenter in Orbit or the Cessna cockpit |
 | M / K | Toggle Map and the previous view / show controls |
 | P / R | Pause or resume / reset the current start |
 
 The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom controls include flaps, landing gear and either the desktop throttle or the touch brake. Opening a dialog suspends simulation.
+
+In exterior views the green scales face the camera and bank with the aircraft. The winged circle (birdie) marks where the current flight path from wheel height meets the runway, terrain or water. It assumes constant velocity, so a flare or turn changes the indicated spot. With clear sky ahead it shows the direction of travel. It disappears on the ground and when you look away from the flight path.
 
 Flight notifications show the aircraft name and the current message. Tap or click the **×** on a notification to dismiss it. Closing a parking brake notification leaves the brake engaged. The message can return when you engage the brake again or reset the flight.
 
@@ -277,12 +278,14 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
 - `src/airport.ts` parks Cessnas at Courchevel and Cessnas and 707s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
 - `src/plane.ts` blends the skin across intact seams, dents it at impact points and leaves torn sections open. It also animates the gear, propeller and control surfaces. Each damaged aircraft has its own deformation and scorch marks. `src/effects.ts` handles smoke, ignition, sparks, dust, spray, tyre puffs and Web Audio. Particle scatter is cosmetic.
-- `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near either boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section. Weather is static.
+- `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near either boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section.
 - In the Engadin, Sentinel-2 satellite imagery covers the region. SWISSIMAGE aerial photos cover 16 × 16 km around LSZS, with 25 cm pixels on the airfield. The terrain combines Mapzen heights with a 5 m grid derived from swissALTI3D near the airport. The runway grade follows a fit to the surveyed centreline. Headings use Swiss grid north. `src/samedan.ts` renders 1,232 simplified swissBUILDINGS3D footprints as one box each. All windows, doors, signs and roof details are textures. Larger lakes use water contact physics and retain the photographed surface.
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
+- `node scripts/menu-valley.mjs` rebuilds the lightweight Samedan preview from the bundled Engadin elevation grid and imagery. It uses Chrome via Playwright. Both preview files are cached with the menu for offline use.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
-- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The jet display in `headUp.ts` sits on a transparent plane in aircraft coordinates. The exterior views retain the original aircraft interiors.
+- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The display in `headUp.ts` projects a separate high-resolution canvas onto the windshield. The exterior instruments in `exteriorHud.ts` use the world camera. Both stay sharp when the scenery resolution drops.
+- `src/clouds.ts` renders drifting volumetric clouds between 3,000 and 5,000 m above sea level. Climb through the layer in **Alpine flight** to see the cloud tops. Cloud shadows move across the terrain as the sun moves. Render quality controls cloud resolution and sampling. Cloud drift is visual and has no effect on flight physics.
 - `src/daylight.ts` drives sky color, fog, reflections and lighting from the flight clock. Terrain tiles store normals and sample a reduced elevation grid to shade slopes behind ridges. `src/lights.ts` places aircraft and ground lights. Street lighting in France is procedural, while Samedan uses the building footprints. `src/lens.ts` adds a flare when the sun is visible.
 
 ## Impact examples
@@ -306,4 +309,4 @@ These frames were captured in the running simulator with the gear retracted. Spe
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.
 
-See [asset credits and sources](public/credits.txt) for the aircraft, imagery, elevation data, airport chart references and sky panorama. Swiss scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
+See [asset credits and sources](public/credits.txt) for the aircraft, imagery, elevation data, airport chart references and the sky in older screenshots. Swiss scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.

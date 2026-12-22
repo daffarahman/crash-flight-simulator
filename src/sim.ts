@@ -1,4 +1,5 @@
 import { Flight } from './flight'
+import type { PerspectiveCamera } from 'three'
 import { S, clamp, type Field } from './world'
 import type { Images } from './terrain'
 import type { PlaneData } from './plane'
@@ -9,7 +10,7 @@ import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 import { defaultTime, FlightClock } from './time'
 
-const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby', 'Map'] as const
+const views = ['Orbit', 'Cockpit', 'Wing', 'Flyby'] as const
 type CameraView = (typeof views)[number]
 export type Panel = 'controls' | 'settings' | 'pause' | 'downloads' | 'install' | 'account'
 export type MenuStep =
@@ -61,7 +62,6 @@ export const sim = {
   buildings: undefined as Float32Array | undefined,
   geos: {} as Partial<Record<Model, PlaneData>>,
   menu: 'mode' as MenuStep | '',
-  menuField: undefined as Field | undefined,
   menuHistory: [] as MenuStep[],
   menuFrame: undefined as { top: number; height: number } | undefined,
   departure: guestRunway,
@@ -101,6 +101,7 @@ export const sim = {
   },
   normalFlight: undefined as NormalFlight | undefined,
   ready: false,
+  loadingValley: true,
   running: false,
   controlPrompt: null as 'pending' | 'ready' | null,
   get waitingForControls() {
@@ -110,17 +111,15 @@ export const sim = {
   get panel() {
     return this.panels.at(-1)
   },
-  view: 'Orbit' as CameraView,
+  view: 'Orbit' as CameraView | 'Map',
   get fixedCockpit() {
     return this.view === 'Cockpit' && this.f.model !== '172'
   },
-  mapReturnView: 'Chase' as Exclude<CameraView, 'Map'>,
-  angle: 0.93,
-  elevation: 0.132,
+  mapReturnView: 'Orbit' as CameraView,
+  angle: 0,
+  elevation: 0.165,
   zoom: 1,
   resetId: 0,
-  intro: true,
-  align: 0,
   hidden: false,
   muted: preferences.muted,
   quality: preferences.quality,
@@ -133,6 +132,7 @@ export const sim = {
     this.dirty()
   },
   redraw: () => {},
+  drawHud: undefined as ((camera: PerspectiveCamera, width: number, height: number) => void) | undefined,
   dirty: () => {},
   sound: () => {},
   notify: () => {},
@@ -179,6 +179,7 @@ export const sim = {
     model ??= this.f.model
     if (!this.signedIn && !guestFlight(plan, model, obstacle)) return
     if (!('gates' in plan) && plan.field !== this.departure.field) this.selectDeparture(plan.field)
+    if (this.menu) this.ready = false
     this.menu = ''
     this.normalFlight = 'gates' in plan ? new NormalFlight(plan) : undefined
     const start = 'gates' in plan ? plan.start : plan
@@ -190,27 +191,14 @@ export const sim = {
     this.running = false
     this.panels.length = 0
     this.hidden = false
-    const inside = this.view === 'Cockpit'
-    const valley = start.kind === 'cruise' && start.field === S
-    this.camera(inside ? 'Cockpit' : start.kind === 'cruise' && !valley ? 'Orbit' : 'Chase')
-    this.intro = !inside && start.kind === 'cruise' && !valley
-    if (valley && !inside) this.elevation = 0.46
+    this.camera(this.view === 'Cockpit' ? 'Cockpit' : 'Orbit')
     this.start()
   },
   camera(view: CameraView) {
-    // Leave the 3D camera's aim and zoom intact for a quick look at the map.
-    if (view === 'Map') {
-      if (this.view !== 'Map') this.mapReturnView = this.view
-      this.view = view
-      this.dirty()
-      return
-    }
-    this.intro = false
-    this.align = 0
     this.view = view
-    this.angle = view === 'Orbit' ? 0.93 : 0
-    const chase = this.normalFlight && view === 'Chase' ? 0.11 : 0.165
-    this.elevation = view === 'Orbit' ? 0.132 : view === 'Cockpit' ? 0 : chase
+    // Zero azimuth is the chase position of the same camera the player drags.
+    this.angle = 0
+    this.elevation = view === 'Cockpit' ? 0 : this.normalFlight ? 0.11 : 0.165
     this.zoom = 1
     this.dirty()
   },
@@ -219,11 +207,6 @@ export const sim = {
   },
   start() {
     if (this.menu || this.f.limit || this.waitingForControls) return
-    if (this.intro) {
-      this.align = 1
-      this.view = 'Chase'
-      this.intro = false
-    }
     this.running = true
     this.panels.length = 0
     this.clock.setRunning(this.flying)
@@ -256,16 +239,17 @@ export const sim = {
     if (!this.muted) this.sound()
     this.remember()
   },
-  action(code: string) {
+  action(code: string): void {
     const f = this.f
     switch (code) {
       case 'KeyC': {
+        if (this.view === 'Map') return this.action('KeyM')
         const next = views[(views.indexOf(this.view) + 1) % views.length]
-        this.camera(f.crashed && next === 'Cockpit' ? 'Orbit' : next)
+        this.camera(f.crashed && next === 'Cockpit' ? 'Wing' : next)
         break
       }
       case 'KeyI':
-        if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Chase' : 'Cockpit')
+        if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Orbit' : 'Cockpit')
         break
       case 'KeyR':
         this.restart()
@@ -280,8 +264,11 @@ export const sim = {
         this.hidden = !this.hidden
         break
       case 'KeyM':
-        if (this.view !== 'Map') this.camera('Map')
-        else if (f.crashed && this.mapReturnView === 'Cockpit') this.camera('Chase')
+        // A map glance preserves the 3D camera's aim and zoom.
+        if (this.view !== 'Map') {
+          this.mapReturnView = this.view
+          this.view = 'Map'
+        } else if (f.crashed && this.mapReturnView === 'Cockpit') this.camera('Orbit')
         else this.view = this.mapReturnView
         break
       case 'KeyK':
@@ -425,8 +412,6 @@ export function mouse(canvas: HTMLElement) {
       sim.redraw()
       return
     }
-    sim.intro = false
-    sim.align = 0
     sim.view = 'Orbit'
     sim.angle -= dx * 0.006
     sim.elevation = clamp(sim.elevation + dy * 0.005, -1.2, 1.46)
@@ -438,7 +423,8 @@ export function mouse(canvas: HTMLElement) {
   }
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
   canvas.ondblclick = () => {
-    if (sim.view === 'Cockpit' && !sim.fixedCockpit && !sim.panel) sim.camera('Cockpit')
+    if (sim.panel || sim.menu) return
+    if (sim.view === 'Orbit' || (sim.view === 'Cockpit' && !sim.fixedCockpit)) sim.camera(sim.view)
   }
   canvas.onwheel = (e) => {
     if (sim.menu || sim.panel || sim.view === 'Map' || sim.fixedCockpit) return

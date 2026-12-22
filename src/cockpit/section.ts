@@ -1,5 +1,7 @@
 import * as T from 'three'
 
+export const cessnaEye = new T.Vector3(-0.22, 0.528, -0.048)
+
 // Cut a filled section through the 707 nose, either across it (panel or
 // bulkhead) or along it (floor or glare shield). Keep the actual skin
 // intersections on both sides, including the off-centre windshield ridge.

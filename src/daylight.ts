@@ -90,25 +90,15 @@ export const lightShader = `
 
 export const skyShader = `
   ${lightShader}
-  uniform sampler2D sky;
 
   vec3 skyColor(vec3 d){
     float y=max(0.,d.y);
-    float a=atan(d.z,d.x)*.159155+.5;
-    vec2 uv=vec2(fract(a-.027),.5+asin(clamp(1.-pow(1.-y,1.84),0.,.999))*0.31831);
-    // Wrap the derivatives too, so the panorama has no visible mip seam.
-    vec2 dx=dFdx(uv),dy=dFdy(uv);
-    dx.x-=round(dx.x);
-    dy.x-=round(dy.x);
-    vec3 cloud=textureGrad(sky,uv,dx,dy).rgb;
-    float haze=1.-smoothstep(.0,.42,y);
-    vec3 blue=mix(cloud*vec3(.81,1.04,1.25),vec3(.22,.48,.74),.22);
-    blue=mix(blue,vec3(.82,.89,.98),.39*haze*haze);
+    // Clear air only. Clouds move independently of the celestial sphere.
+    vec3 blue=mix(vec3(.115,.35,.66),vec3(.58,.76,.94),exp(-2.75*y));
+    blue=mix(blue,horizon,.74*exp(-14.*y));
     float toward=clamp(dot(d,sun),0.,1.);
     float back=clamp(dot(d,-sun),0.,1.);
-    float cover=smoothstep(.32,.86,cloud.r);
     vec3 dark=mix(vec3(.009,.018,.052),vec3(.072,.096,.19),1.-night);
-    dark+=vec3(.039,.045,.064)*cover;
     vec3 c=mix(dark,blue,day);
     c=mix(c,horizon,(1.-day)*exp(-6.5*y));
     // The horizon stays illuminated after the valley falls into shadow.
@@ -116,7 +106,7 @@ export const skyShader = `
     float forward=pow(toward,3.);
     float scatter=(.26+.74*forward)*band;
     c=mix(c,glow,dusk*scatter*.91);
-    c+=glow*dusk*(.43*forward*exp(-2.6*y)+(.16+.45*forward)*cover);
+    c+=glow*dusk*.43*forward*exp(-2.6*y);
     c+=vec3(.23,.06,.032)*dusk*back*band;
     float radius=length(d-sun);
     vec3 solar=mix(vec3(1.,.94,.75),vec3(1.,.64,.27),dusk);

@@ -6,7 +6,7 @@ import { boeing } from './boeing'
 import { airbus } from './airbus'
 import { cessnaPanel } from './cessna'
 import { seals } from './glass'
-import { captainEye } from './section'
+import { captainEye, cessnaEye } from './section'
 import { windshield } from './windshield'
 
 type Plane = ReturnType<typeof makePlane>
@@ -64,19 +64,18 @@ export function pilotView() {
     tiltRoll: number,
     zoom: number,
     shake: boolean,
-    hidden: boolean,
   ) {
     jet = f.model !== '172'
     const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
     if (f.model === '707') eye.copy(captainEye)
     else if (jet) eye.set(-0.54, 0.905, -13.52)
-    else eye.set(-0.22, 0.528, -0.048)
+    else eye.copy(cessnaEye)
     camera.position.set(jolt * Math.sin(56 * f.elapsed), jolt * Math.sin(79 * f.elapsed), 0)
     world.position.copy(f.at(eye.add(camera.position)))
     camera.aspect = world.aspect
     if (jet) {
       windowView ??= windshield()
-      windowView.update(f, hidden, world.aspect)
+      windowView.update(f, world.aspect)
       camera.layers.set(0)
       camera.rotation.set(-1.6 * rad, 0, -tiltRoll * rad, 'YXZ')
       camera.fov = (2 * Math.atan(0.5 * Math.max(1, 1.58 / world.aspect))) / rad
@@ -113,5 +112,5 @@ export function pilotView() {
       gl.autoClear = clear
     }
   }
-  return { placeCamera, render, dispose: () => windowView?.dispose() }
+  return { camera, placeCamera, render, dispose: () => windowView?.dispose() }
 }

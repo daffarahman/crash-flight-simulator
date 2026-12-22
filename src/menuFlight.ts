@@ -10,7 +10,7 @@ import {
 } from 'three'
 import type { Flight } from './flight'
 import type { MenuStep } from './sim'
-import { B, J, S, rad } from './world'
+import { S, rad } from './world'
 
 // A short exposure of the two blades at the Cessna's propeller hub.
 // Sampling the solid blades at engine RPM makes them strobe at low frame rates.
@@ -41,9 +41,7 @@ export function propellerBlur() {
   return disc
 }
 
-const lake = B.at(-3200, -3300, 1680)
 const valley = S.at(3400, 280, 1870)
-const ridge = J.at(-5900, 1000, 1350)
 
 // A wide turn high above the valley. Move only the display model and
 // tracking camera, leaving the selected start and physics clock untouched.
@@ -54,7 +52,6 @@ export class MenuFlight {
   private framing = 1
   private yaw = 0
   private high = 0
-  private field = J
   private target = new Vector3()
 
   update(
@@ -64,19 +61,15 @@ export class MenuFlight {
     menu: MenuStep,
     dt: number,
     height: number,
-    field = J,
     frame?: { top: number; height: number },
     lightDirection?: Vector3,
   ) {
-    if (field !== this.field) {
-      this.field = field
-      this.turn = this.time = 0
-    }
     const light = f.model === '172'
-    const origin = field === B ? lake : field === S ? valley : ridge
-    const radius = 6500
+    // A negative radius banks left over Samedan and keeps the entire
+    // orbit inside the lightweight terrain, including long menu sessions.
+    const radius = -6500
     const speed = light ? 56 : 122
-    const initial = (field === B ? 10 : field === S ? 260 : 241) * rad
+    const initial = 260 * rad
     this.time += dt
     this.turn += (speed * dt) / radius
     const t = this.time
@@ -84,9 +77,9 @@ export class MenuFlight {
     const bank = Math.atan(speed ** 2 / (9.81 * radius)) + 0.035 * Math.sin(t * 0.51)
     const pitch = (light ? 3.58 : 3.65) * rad + 0.009 * Math.sin(t * 0.72)
     plane.position.set(
-      origin.x + radius * (Math.cos(initial) - Math.cos(heading)),
-      origin.y + 2.3 * Math.sin(t * 0.24),
-      origin.z + radius * (Math.sin(initial) - Math.sin(heading)),
+      valley.x + radius * (Math.cos(initial) - Math.cos(heading)),
+      valley.y + 2.3 * Math.sin(t * 0.24),
+      valley.z + radius * (Math.sin(initial) - Math.sin(heading)),
     )
     plane.rotation.set(pitch, -heading, -bank, 'YXZ')
 
@@ -94,7 +87,7 @@ export class MenuFlight {
     // the orbit. Start closer to the nose on the 172 to show its prop.
     const angle = 1.74 - 0.86 * Math.cos(t * 0.16 + (light ? 2.22 : 0.34))
     let yaw = angle - heading
-    let high = (light ? 0.085 : 0.14) + (field === J ? 0 : 0.065) + 0.075 * Math.sin(t * 0.27)
+    let high = (light ? 0.15 : 0.205) + 0.075 * Math.sin(t * 0.27)
     // Fit the aircraft into the space left by the actual menu bars and route controls.
     const offset = frame ? 0.5 - (frame.top + frame.height / 2) / height : 0
     const fill = menu === 'normal' ? 0.68 : 0.65

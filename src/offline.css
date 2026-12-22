@@ -31,6 +31,48 @@
 .pack-status span {
   min-width: 0;
 }
+.menu .loading-pack {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(340px, 100% - 24px);
+  height: 54px;
+  background: #08192ced;
+}
+.loading-pack b {
+  font-weight: 650;
+}
+.loading-pack > b {
+  font: 600 14px var(--mono);
+  color: var(--accent);
+  min-width: 4ch;
+  text-align: right;
+}
+.loading-pack small {
+  margin-top: 2px;
+}
+.menu .hangar-row button > .menu-spinner {
+  border-radius: 50%;
+}
+@container (max-height: 240px) {
+  .preview-space .loading-pack small {
+    display: none;
+  }
+  .menu .preview-space .loading-pack {
+    height: 44px;
+    gap: 8px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu-spinner {
+    animation: menu-spin 0.9s linear infinite;
+  }
+}
+@keyframes menu-spin {
+  to { transform: rotate(1turn); }
+}
 .pack-status small,
 .pack-status span {
   overflow: hidden;

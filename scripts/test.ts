@@ -6,12 +6,14 @@ import { testAirbus } from './airbus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
+import { aircraftFrame, fitFrame, flightPath, flightPathTarget } from '../src/exteriorHud.ts'
 import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
 import { sim } from '../src/sim.ts'
 import { clockText, FlightClock } from '../src/time.ts'
 import { daylight, setDaylight } from '../src/daylight.ts'
+import { clouds } from '../src/clouds.ts'
 import { aircraftLights } from '../src/lights.ts'
 import { makePlane, parseParts, splitWindshield, updateNoseDoors } from '../src/plane.ts'
 import { captainEye, flightDeck } from '../src/cockpit/section.ts'
@@ -30,7 +32,6 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   Raycaster,
-  Texture,
   Vector3,
   Vector4,
 } from 'three'
@@ -83,6 +84,25 @@ for (let minute = 0; minute < 1440; minute++) {
   if (minute === 720) assert(sun.value.y > 0.65 && !lamps.value)
   if (!minute) assert(sun.value.y < -0.65 && lamps.value === 1)
 }
+{
+  const layer = clouds()
+  setDaylight(870)
+  const sample = (seconds: number) => {
+    layer.update(seconds, false)
+    return Array.from({ length: 96 }, (_, i) => layer.sunlight(new Vector3(i * 250 - 12000, 3200, 0)))
+  }
+  const initial = sample(0)
+  assert.ok(initial.every((light) => light >= 0 && light <= 1))
+  assert.ok(Math.min(...initial) < 0.1 && Math.max(...initial) === 1)
+  assert.equal(layer.sunlight(new Vector3(0, 5100, 0)), 1)
+  const drifted = sample(180)
+  assert.notDeepEqual(drifted, initial)
+  assert.deepEqual(sample(180), drifted)
+  assert.deepEqual(sample(0), initial)
+  layer.dispose()
+  console.log('Cloud cover, sunlight above the layer, drift, pause and reset passed')
+}
+setDaylight(0)
 const lights = aircraftLights()
 for (const model of models) {
   const plane = new Flight(model)
@@ -105,16 +125,63 @@ for (const model of models) {
   const plane = new Group()
   const camera = new PerspectiveCamera(42, 16 / 9)
   preview.update(f, plane, camera, 'mode', 0, 720)
+  assert(plane.position.distanceTo(S.at(3400, 280, 1870)) < 1, 'menu preview starts over Samedan')
   const firstView = camera.position.clone().sub(plane.position)
   for (let i = 0; i < 120; i++) preview.update(f, plane, camera, 'mode', 1 / 30, 720)
   assert(plane.position.distanceTo(origin) > 100)
   assert(camera.position.clone().sub(plane.position).distanceTo(firstView) > 1)
   const frozen = camera.position.clone()
-  preview.update(f, plane, camera, 'mode', 0, 720)
+  preview.update(f, plane, camera, 'landing', 0, 720)
   assert(camera.position.equals(frozen))
+  // Leave the menu open for a complete orbit, including on the slower Cessna.
+  for (let second = 0; second < 750; second++) {
+    preview.update(f, plane, camera, 'route', 1, 720)
+    const { x, y, z } = plane.position
+    assert(Math.max(Math.abs(x - engadinX), Math.abs(z - 4500)) < 10000, 'keep 8 km of terrain in view')
+    assert(y - height(x, z) > 200, 'menu orbit must clear the ridgelines')
+  }
   assert(f.p.equals(origin) && f.q.equals(attitude) && f.elapsed === 0)
 }
 console.log('Menu camera tracks all aircraft without advancing flight physics')
+
+{
+  const target = new Vector3()
+  const plane = new Flight('707')
+  for (const runway of groundStarts.filter((start) => start.kind === 'Runway')) {
+    plane.reset(runway)
+    assert.equal(flightPathTarget(plane, target), false)
+    plane.reset(finalApproach(runway))
+    assert(flightPathTarget(plane, target))
+    const { field } = runway
+    const d = field.along(target.x, target.z)
+    assert(d > 0 && d < field.length)
+    assert(Math.abs(field.across(target.x, target.z)) < 0.01)
+    assert(Math.abs(target.y - height(target.x, target.z)) < 0.02)
+  }
+  // Changing cameras must keep the birdie on the same part of the runway.
+  const camera = new PerspectiveCamera(42, 16 / 9, 0.34, 49000)
+  for (const angle of [-0.28, 0, 0.28]) {
+    camera.position.copy(plane.at(new Vector3(Math.sin(angle) * 68, 10, Math.cos(angle) * 68)))
+    camera.lookAt(plane.p)
+    camera.rotateZ(-0.12)
+    camera.updateMatrixWorld()
+    const marker = flightPath(plane, camera)
+    assert(marker && marker.clone().unproject(camera).distanceTo(target) < 0.001)
+    const pose = aircraftFrame(plane, camera, 1280, 720)
+    assert(pose.roll < -0.1)
+    assert(Math.abs(fitFrame(pose, 1280, 720, 100, 400, 40, false).roll - pose.roll) < 1e-6)
+  }
+  camera.rotateY(Math.PI)
+  camera.updateMatrixWorld()
+  assert.equal(flightPath(plane, camera), undefined)
+  plane.v.y *= 2
+  const steep = new Vector3()
+  assert(flightPathTarget(plane, steep))
+  assert(steep.distanceTo(plane.p) < target.distanceTo(plane.p))
+  plane.crashed = true
+  assert.equal(flightPathTarget(plane, target), false)
+}
+console.log('Runway intercepts, camera-independent flight path and exterior instrument roll passed')
 
 assert.deepEqual(airborne.map((start) => start.kind), ['cruise', 'water', 'cruise'])
 assert.equal(nearest(engadinX, 0), S)
@@ -863,7 +930,7 @@ const fleet = { '707': boeing, '172': cessna, '320': airbus }
   for (const id of [40, 41, 42, 43, 44, 45, 49, 51, 52, 53]) assert(surfaces.has(id))
 }
 for (const model of models) {
-  const plane = makePlane(fleet[model], new Texture(), model)
+  const plane = makePlane(fleet[model], model)
   const parked = plane.parkedMesh()
   f.reset(0, model)
   f.frame.rig.core.scorched = true
@@ -881,7 +948,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 
 {
   const parked: Partial<Record<Model, Mesh>> = { '172': new Mesh() }
-  const fields = airportTraffic(parked, fleet, new Texture())
+  const fields = airportTraffic(parked, fleet)
   fields.park('707', B, 480, -258, 0)
   fields.park('172', B, 558, -258, 0)
   fields.reset(Flight.parkedAcross(B, '172'))
@@ -896,7 +963,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 
 {
   const meshes = { '707': new Mesh(), '172': new Mesh(), '320': new Mesh() }
-  const fields = airportTraffic(meshes, fleet, new Texture())
+  const fields = airportTraffic(meshes, fleet)
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
   for (const field of [B, J, S]) {

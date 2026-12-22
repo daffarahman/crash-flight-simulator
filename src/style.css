@@ -121,6 +121,7 @@ button.glass:hover {
   position: absolute;
 }
 .flightTools {
+  z-index: 1;
   top: var(--edge);
   left: var(--edge);
   display: flex;
@@ -134,11 +135,13 @@ button.glass:hover {
   color: var(--accent);
 }
 .flightTools button,
+.map-toggle,
 .show {
   min-width: var(--button-size);
   height: var(--button-size);
 }
 .flightTools button,
+.map-toggle,
 .systems button,
 .thr {
   background: var(--control-bg);
@@ -146,6 +149,7 @@ button.glass:hover {
 }
 @media (hover: hover) {
   .flightTools button:hover,
+  .map-toggle:hover,
   .systems button:enabled:hover,
   .thr:hover {
     background: var(--ink);
@@ -154,6 +158,15 @@ button.glass:hover {
 .show {
   top: calc(var(--edge) + var(--safe-top));
   right: calc(var(--edge) + var(--safe-x));
+}
+.map-toggle {
+  position: absolute;
+  z-index: 1;
+  right: var(--edge);
+  top: var(--edge);
+}
+.map-toggle[aria-pressed='true'] {
+  color: var(--accent);
 }
 .compass,
 .tape {
@@ -176,14 +189,14 @@ button.glass:hover {
 }
 .strip {
   height: var(--ruler-height);
-  border-bottom: 1.5px solid white;
+  border-bottom: 1.5px solid;
 }
 .az {
   position: absolute;
   bottom: 0;
   width: 1px;
   transform: translateX(-50%);
-  background: white;
+  background: currentColor;
   height: 7px;
 }
 .az.major {
@@ -848,6 +861,18 @@ input {
 .map-transfer progress {
   margin-top: 14px;
 }
+.flight-loading {
+  isolation: isolate;
+}
+.flight-loading img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.26;
+  z-index: -1;
+}
 .map-transfer[data-phase='ready'] {
   animation: cover-map 0.45s ease-in 0.48s reverse forwards;
 }
@@ -1040,8 +1065,8 @@ input {
     justify-content: space-between;
     align-items: center;
   }
-  /* On the jets the flight scales are on the windshield, leaving the edges for thumbs. */
-  .instruments.jet > * {
+  /* Cockpit scales sit on the windshield, leaving the edges for thumbs. */
+  .instruments.cockpit > * {
     --control-inset: var(--edge);
   }
   @container (max-height: 500px) {
@@ -1164,4 +1189,89 @@ input {
   .tape {
     font-size: 16px;
   }
+}
+
+/* Projection is in viewport pixels, even when the controls respect a notch. */
+.windshield-display {
+  position: absolute;
+  top: calc(50dvh - var(--safe-top));
+  left: 50%;
+  transform-origin: 0 0;
+}
+.aircraft-hud {
+  position: absolute;
+  inset: 0;
+  --reach: 28cqw;
+}
+.aircraft-hud :is(.tape, .compass),
+.flight-path {
+  color: #71ff97;
+}
+.aircraft-hud .compass {
+  width: min(64cqw, 58cqh, 460px);
+  left: 50%;
+  top: max(14px, 10cqh - 32px);
+}
+.aircraft-hud .tape {
+  height: min(56cqh, 528px);
+  top: 50%;
+  width: clamp(80px, 14cqh, 108px);
+  font-size: clamp(16px, 3cqh, 23px);
+  --readout-height: clamp(28px, 6.8cqh, 40px);
+  --tick-step: max(6.6%, 13px);
+}
+.aircraft-hud .ias {
+  left: auto;
+  right: calc(50% + var(--reach));
+}
+.aircraft-hud .alt {
+  right: auto;
+  left: calc(50% + var(--reach));
+}
+.aircraft-hud .tick span {
+  font-size: clamp(12px, 2cqh, 16px);
+}
+.aircraft-hud .tape-speed {
+  font-size: 0.8em;
+  gap: 0.3em;
+}
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  [data-controls-idle] .aircraft-hud .ias {
+    transition: right 180ms ease-out;
+  }
+  [data-controls-idle] .aircraft-hud .alt {
+    transition: left 180ms ease-out;
+  }
+}
+@container (max-width: 620px) {
+  .aircraft-hud .compass {
+    width: min(42cqw, 260px);
+  }
+  .aircraft-hud .strip {
+    display: none;
+  }
+  .aircraft-hud .hdg {
+    top: 0;
+  }
+  .cockpit .recenter {
+    position: fixed;
+    top: var(--edge);
+    right: calc(var(--edge) + var(--button-size) + 8px);
+  }
+}
+@container (max-width: 470px) and (min-height: 501px) {
+  .aircraft-hud .compass {
+    top: calc(var(--edge) + var(--button-size) + 14px);
+  }
+}
+.flight-path {
+  visibility: hidden;
+  position: absolute;
+  top: calc(50dvh - var(--safe-top));
+  left: 50%;
+  width: clamp(38px, 6.8cqh, 64px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
 }

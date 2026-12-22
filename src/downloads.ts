@@ -27,7 +27,6 @@ function pack(label: string, names: string[], model?: Model) {
   }
 }
 
-export const sky = pack('Shared sky', ['sky.jpg'])
 export const france = pack('French Alps', [
   'alps.bin',
   'land.bin',
@@ -39,9 +38,8 @@ export const aircraftPacks = Object.fromEntries(
   models.map((id) => [id, pack(aircraft[id].name, [id + '.json', id + '.bin'], id)]),
 ) as Record<Model, Pack>
 export const starter = aircraftPacks[starterModel]
-export const offlinePacks = [sky, engadin, starter]
+export const offlinePacks = [engadin, starter]
 export const packs = [
-  sky,
   engadin,
   france,
   starter,
@@ -57,7 +55,7 @@ export function sceneryPacks(field?: Field, other?: Field) {
 }
 
 export function missingPack(maps: Pack[], obstacle?: Model) {
-  const required = [aircraftPacks[sim.f.model], sky, ...maps]
+  const required = [aircraftPacks[sim.f.model], ...maps]
   if (obstacle) required.push(aircraftPacks[obstacle])
   return required.find((p) => !p.loaded && p.error) ?? required.find((p) => !p.loaded)
 }
@@ -93,14 +91,11 @@ async function scan() {
   notify()
 }
 
-const automatic = new Map([
-  [sky, 'flight-manual-sky'],
-  [starter, 'flight-manual-172'],
-])
+const manualStarter = 'flight-manual-172'
 
 export async function startDownloads() {
   // Don't offer a second download while the saved file list is being read.
-  for (const p of automatic.keys()) p.busy = true
+  starter.busy = true
   notify()
   if (window.isSecureContext) {
     try {
@@ -111,13 +106,12 @@ export async function startDownloads() {
     }
   }
   scanning = false
-  for (const [p, key] of automatic) {
-    p.busy = false
-    try {
-      if (storage && localStorage.getItem(key) && p.saved < p.total) continue
-    } catch {}
-    void download(p)
-  }
+  starter.busy = false
+  let manual = false
+  try {
+    manual = !!storage && !!localStorage.getItem(manualStarter) && starter.saved < starter.total
+  } catch {}
+  if (!manual) void download(starter)
   notify()
 }
 
@@ -254,10 +248,9 @@ export async function download(p: Pack, forPlay = true) {
   try {
     await Promise.all([next(), next(), next()])
     if (!p.error && forPlay) prepare(p, buffers)
-    const key = automatic.get(p)
-    if (key && !p.error) {
+    if (p === starter && !p.error) {
       try {
-        localStorage.removeItem(key)
+        localStorage.removeItem(manualStarter)
       } catch {}
     }
   } catch {
@@ -280,10 +273,9 @@ export async function removePack(p: Pack) {
   notify()
   try {
     await Promise.all(p.names.map((file) => storage!.delete(url(file))))
-    const key = automatic.get(p)
-    if (key) {
+    if (p === starter) {
       try {
-        localStorage.setItem(key, '1')
+        localStorage.setItem(manualStarter, '1')
       } catch {}
     } else if (p.model === preferences.model) {
       // Restoring a removed jet on sign-in would immediately download it again.

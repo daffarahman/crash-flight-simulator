@@ -186,7 +186,7 @@ function OnlineAccount() {
         <h3>
           <CloudOff size={16} /> Offline
         </h3>
-        <p>Save the shared sky, Swiss Alps and Cessna 172 to fly offline at Samedan. Reconnect to sign in.</p>
+        <p>Save the Swiss Alps and Cessna 172 to fly offline at Samedan. Reconnect to sign in.</p>
       </>
     )
   if (checking) return <p role="status">Checking your account…</p>

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { daylight, lightShader, skyShader, beamShader } from './daylight'
+import { cloudShadow, type CloudUniforms } from './clouds'
 import {
   B,
   J,
@@ -33,13 +34,13 @@ export function bounds(key: string) {
   return new T.Vector4(x * m - 2123.5 * tile, y * m - 1467 * tile, w * m, h * m)
 }
 
-export function environment(textures: Images) {
+export function environment() {
   const sky = new T.Mesh(
     new T.SphereGeometry(45500, 48, 32),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { sky: { value: textures.sky }, ...daylight },
+      uniforms: daylight,
       vertexShader: `
       varying vec3 v;
       void main(){
@@ -58,6 +59,65 @@ export function environment(textures: Images) {
   sky.renderOrder = -100
   return sky
 }
+// One fixed mesh for the entire menu orbit. Its height data never replaces
+// the simulation's collision grids. See scripts/menu-valley.mjs.
+export async function menuValley(clouds: CloudUniforms) {
+  const [buffer, image] = await Promise.all([
+    fetch('/preview-valley.bin').then((response) => response.arrayBuffer()),
+    new T.ImageLoader().loadAsync('/preview-valley.webp'),
+  ])
+  const heights = new Int16Array(buffer)
+  const segments = Math.sqrt(heights.length) - 1
+  if (segments !== 240) throw new Error('Invalid menu terrain')
+  const geometry = new T.PlaneGeometry(36000, 36000, segments, segments)
+  geometry.rotateX(-Math.PI / 2)
+  geometry.translate(engadinX + 15, 0, 4515)
+  const positions = geometry.attributes.position
+  for (let i = 0; i < heights.length; i++) positions.setY(i, heights[i])
+  geometry.computeVertexNormals()
+  const photo = new T.Texture(image)
+  photo.anisotropy = 4
+  photo.needsUpdate = true
+  const material = new T.ShaderMaterial({
+    uniforms: { ...daylight, ...clouds, photo: { value: photo } },
+    vertexShader: `
+      varying vec3 p;
+      varying vec2 st;
+      varying float light;
+      uniform vec3 keyDir;
+      ${cloudShadow}
+      void main(){
+        p=position;
+        st=uv;
+        light=max(0.,dot(normal,keyDir))*cloudLight(position);
+        gl_Position=projectionMatrix*(viewMatrix*vec4(position,1.));
+      }`,
+    fragmentShader: `
+      ${lightShader}
+      uniform sampler2D photo;
+      varying vec3 p;
+      varying vec2 st;
+      varying float light;
+      void main(){
+        vec3 c=texture2D(photo,st).rgb;
+        c=mix(vec3(dot(c,vec3(.3,.58,.12))),c,1.32);
+        c*=vec3(.57,.69,.83)*fillTint+vec3(.88,.67,.32)*keyTint*light;
+        float dist=distance(cameraPosition,p);
+        float haze=1.-exp(-pow(.000079*dist,1.34));
+        vec3 fog=distantColor(normalize(p-cameraPosition),dist);
+        gl_FragColor=vec4(mix(c,fog,haze),1.);
+      }`,
+  })
+  return {
+    mesh: new T.Mesh(geometry, material),
+    dispose() {
+      geometry.dispose()
+      material.dispose()
+      photo.dispose()
+    },
+  }
+}
+
 // A coarse copy of the loaded elevation grid lets the vertex shader test
 // for intervening ridgelines. No per-frame rebuild of the terrain tiles.
 function ridgeMap(swiss: boolean) {
@@ -76,10 +136,11 @@ function ridgeMap(swiss: boolean) {
   return { ridges: { value: map }, regionBounds: { value: rect } }
 }
 
-function groundMaterial(textures: Images, swiss: boolean) {
+function groundMaterial(textures: Images, swiss: boolean, clouds: CloudUniforms) {
   const uniforms: Record<string, T.IUniform> = {
     ...T.UniformsUtils.clone(T.UniformsLib.lights),
     ...daylight,
+    ...clouds,
     ...ridgeMap(swiss),
   }
   const layers = swiss ? ['engadin', 'upperEngadin', 'lszs'] : Object.keys(photos)
@@ -103,6 +164,7 @@ function groundMaterial(textures: Images, swiss: boolean) {
       uniform vec3 keyDir;
       uniform sampler2D ridges;
       uniform vec4 regionBounds;
+      ${cloudShadow}
       // Use longer steps on the far side of the valley and soften the penumbra.
       float exposure(vec3 p){
         if(keyDir.y>.64) return 1.;
@@ -122,7 +184,7 @@ function groundMaterial(textures: Images, swiss: boolean) {
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
         vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*vec4(position,1.);
         #endif
-        light=max(0.,dot(normal,keyDir))*exposure(position);
+        light=max(0.,dot(normal,keyDir))*exposure(position)*cloudLight(position);
         p=position;
         // Transform into camera space before projection. At Chambéry the
         // world offset is ~60 km, large enough to lose runway depth precision.
@@ -269,7 +331,7 @@ function grid(x: number, z: number, w: number, res: number) {
   g.setIndex(new T.BufferAttribute(idx, 1))
   return g
 }
-export function landscape(textures: Images) {
+export function landscape(textures: Images, clouds: CloudUniforms) {
   const group = new T.Group()
   let french: T.ShaderMaterial | undefined
   let engadin: T.ShaderMaterial | undefined
@@ -280,8 +342,8 @@ export function landscape(textures: Images) {
     last.copy(p)
     const swiss = inEngadin(p.x)
     const mat = swiss
-      ? (engadin ??= groundMaterial(textures, true))
-      : (french ??= groundMaterial(textures, false))
+      ? (engadin ??= groundMaterial(textures, true, clouds))
+      : (french ??= groundMaterial(textures, false, clouds))
     const size = swiss ? engadinSize / 8 : tile
     const cols = swiss ? 8 : 16
     const rows = swiss ? 8 : 12

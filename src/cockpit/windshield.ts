@@ -1,7 +1,6 @@
 import * as T from 'three'
 import type { Flight } from '../flight'
 import { daylight } from '../daylight'
-import { drawHeadUp } from './headUp'
 
 // Trace the whole windshield in a single loop. The first coordinate is
 // azimuth around the left seat, the second is height at a one-metre radius.
@@ -152,44 +151,32 @@ export function windshield() {
   const scene = new T.Scene()
   const frame = surround()
   scene.add(frame)
-  function plane(width: number, height: number, order: number) {
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const c = canvas.getContext('2d')!
-    c.translate(width / 2, height / 2)
-    const map = new T.CanvasTexture(canvas)
-    map.colorSpace = T.SRGBColorSpace
-    const material = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
-    // Both layers occupy the same physical surface, half a metre ahead.
-    const mesh = new T.Mesh(new T.PlaneGeometry(width / 2000, height / 2000), material)
-    mesh.position.z = -0.5
-    mesh.renderOrder = order
-    scene.add(mesh)
-    return { c, map, mesh }
-  }
-  const glass = plane(1440, 1536, 1)
-  combiner(glass.c)
-  const hud = plane(1100, 560, 2)
-  let last = -1
+  const canvas = document.createElement('canvas')
+  canvas.width = 1440
+  canvas.height = 1536
+  const c = canvas.getContext('2d')!
+  c.translate(canvas.width / 2, canvas.height / 2)
+  combiner(c)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const glass = new T.Mesh(
+    new T.PlaneGeometry(canvas.width / 2000, canvas.height / 2000),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+  )
+  glass.position.z = -0.5
+  scene.add(glass)
   const inverse = new T.Quaternion()
-  function update(f: Flight, hidden: boolean, aspect: number) {
+  function update(f: Flight, aspect: number) {
     const light = daylight.day.value
     frame.scale.x = T.MathUtils.clamp(aspect / 1.91, 0.88, 1.4)
     frame.material.uniforms.cabinSun.value
       .copy(daylight.keyDir.value)
       .applyQuaternion(inverse.copy(f.q).invert())
-    glass.mesh.material.color.setScalar(0.1 + 0.9 * light)
-    hud.mesh.visible = !hidden
-    if (hidden || (f.elapsed >= last && f.elapsed - last < 1 / 30)) return
-    last = f.elapsed
-    drawHeadUp(hud.c, f, window.innerHeight < 560)
-    hud.map.needsUpdate = true
+    glass.material.color.setScalar(0.1 + 0.9 * light)
   }
   function dispose() {
-    glass.map.dispose()
-    hud.map.dispose()
-    for (const mesh of [frame, glass.mesh, hud.mesh]) {
+    map.dispose()
+    for (const mesh of [frame, glass]) {
       mesh.material.dispose()
       mesh.geometry.dispose()
     }

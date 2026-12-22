@@ -197,11 +197,10 @@ const fragmentShader = `
     gl_FragColor=vec4(mix(color,fog,haze),1.);
   }`
 
-export function water(sky: T.Texture) {
+export function water() {
   const group = new T.Group()
   const trail = wake()
   const shared = {
-    sky: { value: sky },
     ...daylight,
     ripple: { value: ripples() },
     wave: { value: waves.map((w) => new T.Vector4(w.kx, w.kz, w.amplitude, w.omega)) },
@@ -222,7 +221,7 @@ export function water(sky: T.Texture) {
     fragmentShader,
   }
   // Share one planar reflection target between all lakes. In performance
-  // mode and at distance the sky panorama still reflects off the ripples.
+  // mode and at distance the clear sky still reflects off the ripples.
   const mirror = new Reflector(dense, { textureWidth: 768, textureHeight: 432, multisample: 0, shader })
   const mat = mirror.material as T.ShaderMaterial
   function setup(m: T.ShaderMaterial) {

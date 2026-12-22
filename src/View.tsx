@@ -1,18 +1,18 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
 import { sim, mouse, pauseForInterruption } from './sim'
 import { touchPortrait } from './pwa'
 import { FrameBudget } from './frameBudget'
 import { smoothCameraRoll } from './tilt'
-import { landscape, environment, woods } from './terrain'
+import { landscape, environment, menuValley, woods } from './terrain'
 import { daylight, setDaylight, starField } from './daylight'
+import { clouds } from './clouds'
 import { aircraftLights, groundLights } from './lights'
 import { aircraftLayer, cockpit, pilotView } from './cockpit'
 import { models, type Model } from './aircraft'
 import { makePlane } from './plane'
 import { airportTraffic, frenchAirports } from './airport'
-import { mapPack } from './downloads'
 import { samedan } from './samedan'
 import { particles } from './effects'
 import { sunFlare, vignette } from './lens'
@@ -20,7 +20,7 @@ import { water } from './water'
 import { guidance } from './guidance'
 import { MenuFlight, propellerBlur } from './menuFlight'
 import { obstacles, stepTime } from './flight'
-import { J, S, inEngadin, height, rad, clamp, smooth, type Field } from './world'
+import { inEngadin, height, rad, clamp, smooth } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -30,16 +30,17 @@ function build() {
   const cabins: Partial<Record<Model, ReturnType<typeof cockpit>>> = {}
   const pilot = pilotView()
   const parked: Partial<Record<Model, T.Mesh>> = {}
+  const weather = clouds()
   const markers = guidance(),
-    terrain = landscape(sim.images)
-  const sky = environment(sim.images),
+    terrain = landscape(sim.images, weather.uniforms)
+  const sky = environment(),
     stars = starField(),
     lights = aircraftLights(),
     shade = vignette(),
-    flare = sunFlare(),
+    flare = sunFlare(weather.sunlight),
     sun = new T.DirectionalLight(0xffecd1, 2.05)
   const ambient = new T.HemisphereLight(0xd5e6ff, 0x968674, 1.7)
-  sky.add(stars.stars)
+  sky.add(stars.stars, weather.mesh)
   lights.points.layers.set(aircraftLayer)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -64, right: 64, top: 64, bottom: -64, near: 1, far: 360 })
@@ -51,7 +52,7 @@ function build() {
   ambient.layers.enable(aircraftLayer)
   // Both regions register collision boxes. Clear them once, before either is built.
   obstacles.length = 0
-  const fields = airportTraffic(parked, sim.geos, sim.images.sky)
+  const fields = airportTraffic(parked, sim.geos)
   scene.add(sky, shade, flare, terrain.group, markers.group, fields.group, ambient, sun, sun.target)
   const ground = new Set<ReturnType<typeof groundLights>>()
   function addLights(group: T.Group, buildings?: Float32Array) {
@@ -61,7 +62,7 @@ function build() {
   }
   function buildFrance() {
     const group = new T.Group()
-    const lakes = water(sim.images.sky)
+    const lakes = water()
     const forest = woods(sim.images)
     // The apron must be populated before the optional runway aircraft.
     fields.reset()
@@ -73,23 +74,8 @@ function build() {
   let france: ReturnType<typeof buildFrance> | undefined
   let village: T.Group | undefined
 
-  // Use the small photos already in the offline shell while choosing a map.
-  const backdrops = new Map<Field, T.Texture>()
-  function backdrop(field: Field, aspect: number) {
-    let texture = backdrops.get(field)
-    if (!texture) {
-      texture = new T.TextureLoader().load('/preview-' + field.id + '.jpg', () => sim.redraw())
-      texture.colorSpace = T.SRGBColorSpace
-      backdrops.set(field, texture)
-    }
-    const image = texture.image as HTMLImageElement | null
-    if (image) {
-      const ratio = (aspect * image.height) / image.width
-      texture.repeat.set(Math.min(1, ratio), Math.min(1, 1 / ratio))
-      texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2)
-    }
-    return texture
-  }
+  const valley = new T.Group()
+  scene.add(valley)
   const preview = new MenuFlight()
   const propeller = propellerBlur()
   function preparePlanes(selected: Model) {
@@ -97,12 +83,16 @@ function build() {
       const data = sim.geos[model]
       if (!data) continue
       let plane = planes[model]
+      if (sim.menu && model !== selected) {
+        if (plane) plane.group.visible = false
+        continue
+      }
       if (!plane) {
-        planes[model] = plane = makePlane(data, sim.images.sky, model)
-        parked[model] = plane.parkedMesh()
+        planes[model] = plane = makePlane(data, model)
         if (model === '172') plane.group.add(propeller)
         scene.add(plane.group)
       }
+      if (!sim.menu) parked[model] ??= plane.parkedMesh()
       plane.group.visible = model === selected
       if (model === selected) cabins[model] ??= cockpit(model, plane, data.hull0)
     }
@@ -113,35 +103,37 @@ function build() {
   let accumulator = 0,
     tiltRoll = 0,
     lastId = -1,
-    lastTime = 0,
-    first = true
-  function tick(world: T.Scene, camera: T.PerspectiveCamera, delta: number, quality: number) {
-    const f = sim.f
-    const field = sim.menu ? (sim.menuField ?? sim.departure.field) : inEngadin(f.p.x) ? S : J
-    const loaded = mapPack(field).loaded
-    const swiss = field === S
-    world.background = loaded ? null : backdrop(field, camera.aspect)
-    terrain.group.visible = fields.group.visible = sky.visible = flare.visible = loaded
-    if (loaded && !swiss) france ??= buildFrance()
-    if (loaded && swiss && !village) {
+    lastTime = 0
+  function tick(
+    world: T.Scene,
+    camera: T.PerspectiveCamera,
+    delta: number,
+    quality: number,
+    f: typeof sim.f,
+  ) {
+    const swiss = inEngadin(f.p.x)
+    valley.visible = !!sim.menu
+    terrain.group.visible = fields.group.visible = !sim.menu
+    if (!sim.menu && !swiss) france ??= buildFrance()
+    if (!sim.menu && swiss && !village) {
       village = samedan(sim.buildings!)
       addLights(village, sim.buildings)
       scene.add(village)
     }
-    if (village) village.visible = swiss
+    if (village) village.visible = !sim.menu && swiss
     if (france) {
-      france.group.visible = !swiss
+      france.group.visible = !sim.menu && !swiss
       france.forest.visible = quality >= 1
     }
     const scale = f.spec.scale
-    const fresh = lastId !== sim.resetId
+    const fresh = f === sim.f && lastId !== sim.resetId
     if (fresh) {
       lastId = sim.resetId
       fly.set(0, 0, 0)
       accumulator = 0
       preparePlanes(f.model)
       planes[f.model]!.group.add(lights.points)
-      fields.reset(sim.runwayObstacle)
+      if (!sim.menu) fields.reset(sim.runwayObstacle)
     }
     if (sim.flying) {
       accumulator += Math.min(0.16, delta)
@@ -162,12 +154,6 @@ function build() {
       }
     }
     lastTime += delta
-    if (first) {
-      first = false
-      sim.ready = true
-      sim.clock.setRunning(sim.flying)
-      sim.dirty()
-    }
     if (lastTime > 0.05) {
       sim.notify()
       lastTime = 0
@@ -177,7 +163,7 @@ function build() {
       fx.update(camera)
       return
     }
-    if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
+    if (f.crashed && sim.view === 'Cockpit') sim.camera('Orbit')
     const plane = planes[f.model]!
     const cabin = cabins[f.model]!
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
@@ -185,6 +171,8 @@ function build() {
     const inside = sim.view === 'Cockpit'
     const minutes = sim.localTime
     setDaylight(minutes, sim.menu ? undefined : f.p)
+    weather.update(sim.menu ? previewTime : f.elapsed, !!sim.menu)
+    if (!sim.menu) daylight.exposureAtPlane.value *= 0.54 + 0.46 * weather.sunlight(f.p)
     for (const lamps of ground) lamps.visible = daylight.lamps.value > 0
     stars.update(minutes)
     lights.update(f, previewTime)
@@ -192,7 +180,7 @@ function build() {
     cabin.update(f, inside)
     propeller.visible = previewTime > 0 && f.model === '172'
     if (propeller.visible) propeller.rotation.z = previewTime * 18
-    fields.update()
+    if (!sim.menu) fields.update()
     const { sun: solar, keyDir, keyTint, fillTint, horizon } = daylight
     const direct = keyTint.value
     sun.color.setHex(0xffecd1).multiply(direct).multiply(direct)
@@ -213,51 +201,40 @@ function build() {
         sim.menu,
         previewDelta,
         window.innerHeight,
-        field,
         sim.menuFrame,
         keyDir.value,
       )
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
-      pilot.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake, sim.hidden)
+      pilot.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake)
     } else {
       camera.layers.enable(aircraftLayer)
-      exterior(camera, scale, delta)
+      exterior(camera, scale)
     }
-    if (loaded) terrain.update(plane.group.position)
+    if (!sim.menu) terrain.update(plane.group.position)
     markers.update(sim.normalFlight, f.p, camera)
-    if (!swiss) france?.lakes.update(f, camera, quality)
+    if (!sim.menu && !swiss) france?.lakes.update(f, camera, quality)
     fx.update(camera)
     sky.position.copy(camera.position)
-    flare.visible = loaded && solar.value.y > 0
+    flare.visible = solar.value.y > 0
     flare.position.copy(camera.position).addScaledVector(solar.value, 40000)
     sun.position.copy(plane.group.position).addScaledVector(keyDir.value, 160)
     sun.target.position.copy(plane.group.position)
     if (inside) return pilot
   }
-  function exterior(camera: T.PerspectiveCamera, scale: number, delta: number) {
+  function exterior(camera: T.PerspectiveCamera, scale: number) {
     const f = sim.f
-    if (sim.align > 0 && sim.flying) {
-      sim.align = Math.max(0, sim.align - delta * 0.65)
-      const t = sim.align * sim.align * (3 - 2 * sim.align)
-      sim.angle = 0.93 * t
-      sim.elevation = 0.165 - 0.033 * t
-    }
     const wreckTime = f.crashed ? Math.max(0, f.elapsed - f.frame.crashTime) : 0
     const spread = Math.min(1, wreckTime * 0.73) * Math.min(1, f.frame.damage * 1.8 + f.debris.length * 0.05)
     // Hold the original viewing direction as the wreck rolls underneath.
     const yaw = -(f.frame.headingAtImpact ?? f.hdg) * rad + sim.angle
     // See over the hangars behind the stands and keep taxi turns in view.
-    const taxi = sim.view === 'Chase' && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
+    const taxi = sim.view === 'Orbit' && (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
     const lift = taxi ? (1 - smooth(8, 28, f.ias)) * (1 - smooth(6, 16, f.agl)) : 0
     const high = sim.elevation + spread * 0.21 + 0.17 * lift
     const distance =
-      scale *
-      (sim.view === 'Chase' ? 68 - sim.align * 7 : 61) *
-      sim.zoom *
-      (1 + spread * 0.38 + 0.12 * lift) *
-      Math.max(1, 1.64 / camera.aspect)
+      scale * 68 * sim.zoom * (1 + spread * 0.38 + 0.12 * lift) * Math.max(1, 1.64 / camera.aspect)
     const offset = new T.Vector3(
       Math.sin(yaw) * Math.cos(high),
       Math.sin(high),
@@ -265,7 +242,7 @@ function build() {
     ).multiplyScalar(distance)
     const target = f.p.clone()
     target.y += scale * (1.05 + (f.crashed ? 1.25 : 0))
-    if (sim.view === 'Orbit' || sim.align > 0) {
+    if (sim.view === 'Orbit') {
       target.x -= Math.cos(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
       target.z += Math.sin(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
     }
@@ -285,8 +262,8 @@ function build() {
       camera.position.copy(fly)
     } else {
       fly.set(0, 0, 0)
-      if (sim.view === 'Chase' && !f.crashed)
-        offset.y -= (1 - sim.align) * clamp(f.pitch * rad, -0.23, 0.12) * distance * 0.72
+      if (!f.crashed)
+        offset.y -= Math.max(0, Math.cos(sim.angle)) * clamp(f.pitch * rad, -0.23, 0.12) * distance * 0.72
       camera.position.copy(target).add(offset)
     }
     camera.position.y = Math.max(
@@ -317,25 +294,49 @@ function build() {
       obj.material.dispose()
     }
     terrain.dispose()
+    weather.dispose()
     propeller.geometry.dispose()
     propeller.material.dispose()
     for (const cabin of Object.values(cabins)) cabin.dispose()
     pilot.dispose()
     markers.dispose()
     france?.lakes.dispose()
-    for (const texture of backdrops.values()) texture.dispose()
     shade.geometry.dispose()
     shade.material.dispose()
     flare.dispose()
     if (!Array.isArray(flare.material)) flare.material.dispose()
   }
-  return { scene, tick, dispose, reducedMotion }
+  return { scene, valley, tick, dispose, reducedMotion, weather }
 }
 type ViewProps = { setLost: (value: boolean) => void }
 function Scene({ setLost }: ViewProps) {
-  const { scene, tick, dispose, reducedMotion } = useMemo(build, [])
+  const { scene, valley, tick, dispose, reducedMotion, weather } = useMemo(build, [])
+  const shown = useRef<typeof sim.f>(undefined)
+  const covered = useRef(false)
   const { gl, setDpr, invalidate } = useThree()
   const budget = useMemo(() => new FrameBudget(), [])
+  useEffect(() => {
+    let active = true
+    let terrain: Awaited<ReturnType<typeof menuValley>> | undefined
+    // If the menu assets are unavailable, the aircraft and sky still work.
+    void menuValley(weather.uniforms)
+      .then((result) => {
+        if (!active) return result.dispose()
+        terrain = result
+        valley.add(result.mesh)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return
+        sim.loadingValley = false
+        sim.dirty()
+      })
+    return () => {
+      active = false
+      if (terrain) valley.remove(terrain.mesh)
+      terrain?.dispose()
+    }
+  }, [valley, weather])
   useEffect(() => {
     sim.redraw = invalidate
     mouse(gl.domElement)
@@ -360,10 +361,17 @@ function Scene({ setLost }: ViewProps) {
       dispose()
     }
   }, [gl, invalidate, dispose, reducedMotion, setLost])
-  useFrame(({ camera, scene: world, viewport }, dt) => {
+  useFrame(({ camera, scene: world, viewport, size }, dt) => {
     if (document.hidden || touchPortrait.matches || gl.getContext().isContextLost()) return
-    // The download invalidates the canvas when the new selection is verified.
-    if (!sim.geos[sim.f.model]) return
+    // Give the loading screen a paint before building the airport and uploading textures.
+    if (!sim.menu && !sim.ready && !covered.current) {
+      covered.current = true
+      invalidate()
+      return
+    }
+    // Keep the last aircraft flying while a newly selected model downloads.
+    const f = sim.geos[sim.f.model] ? sim.f : shown.current
+    if (!f) return
     const moving = sim.flying || !!(sim.menu && !sim.panel && !reducedMotion.matches)
     const delta = budget.frame(dt, moving, sim.battery, sim.adaptive)
     if (!delta && moving && sim.ready) {
@@ -372,10 +380,19 @@ function Scene({ setLost }: ViewProps) {
     }
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
-    const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
+    shown.current = f
+    const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality, f)
     if (sim.view !== 'Map') {
       gl.render(world, camera)
       cabin?.render(gl, world)
+      // Use the final camera matrices, but keep instrument pixels independent of scenery DPR.
+      sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height)
+    }
+    if (!sim.ready) {
+      covered.current = false
+      sim.ready = true
+      sim.clock.setRunning(sim.flying)
+      sim.dirty()
     }
     // Show the choices over the first flight frame, before any physics steps.
     if (!sim.menu && sim.controlPrompt === 'pending') {

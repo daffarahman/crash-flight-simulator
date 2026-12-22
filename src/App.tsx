@@ -1,13 +1,12 @@
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Maximize, Smartphone } from 'lucide-react'
-import { sky, startDownloads, useDownloads } from './downloads'
+import { startDownloads } from './downloads'
 import { keyboard, pauseForInterruption, sim } from './sim'
 import { toggleFullscreen, touchPortrait } from './pwa'
 import { HUD } from './Hud'
 
 // Let the player set up a flight while the renderer and scenery load.
-const loadView = () => import('./View')
-const View = lazy(async () => ({ default: (await loadView()).View }))
+const View = lazy(async () => ({ default: (await import('./View')).View }))
 
 function RotateNotice() {
   return (
@@ -56,7 +55,6 @@ class ViewBoundary extends Component<{ children: ReactNode }> {
 }
 
 function Game() {
-  useDownloads()
   const [portrait, setPortrait] = useState(touchPortrait.matches)
   const [lost, setLost] = useState(false)
   const [supported] = useState(() => {
@@ -66,7 +64,6 @@ function Game() {
   })
   useEffect(() => {
     if (!supported) return
-    void loadView().catch(() => {}) // The boundary handles failures when React mounts the view.
     void startDownloads()
   }, [supported])
   useLayoutEffect(() => {
@@ -85,7 +82,9 @@ function Game() {
   return (
     <>
       <div className="game" inert={portrait}>
-        <Suspense fallback={null}>{sky.loaded && <View setLost={setLost} />}</Suspense>
+        <Suspense fallback={null}>
+          <View setLost={setLost} />
+        </Suspense>
         <div inert={lost}>
           <HUD />
         </div>
