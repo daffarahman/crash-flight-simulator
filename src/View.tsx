@@ -8,7 +8,7 @@ import { smoothCameraRoll } from './tilt'
 import { landscape, environment, woods } from './terrain'
 import { daylight, setDaylight, starField } from './daylight'
 import { aircraftLights, groundLights } from './lights'
-import { aircraftLayer, cockpit } from './cockpit'
+import { aircraftLayer, cockpit, pilotView } from './cockpit'
 import { models, type Model } from './aircraft'
 import { makePlane } from './plane'
 import { airportTraffic, frenchAirports } from './airport'
@@ -28,6 +28,7 @@ function build() {
   scene.add(fx.mesh, fx.flash)
   const planes: Partial<Record<Model, ReturnType<typeof makePlane>>> = {}
   const cabins: Partial<Record<Model, ReturnType<typeof cockpit>>> = {}
+  const pilot = pilotView()
   const parked: Partial<Record<Model, T.Mesh>> = {}
   const markers = guidance(),
     terrain = landscape(sim.images)
@@ -219,7 +220,7 @@ function build() {
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
-      cabin.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake)
+      pilot.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake, sim.hidden)
     } else {
       camera.layers.enable(aircraftLayer)
       exterior(camera, scale, delta)
@@ -233,7 +234,7 @@ function build() {
     flare.position.copy(camera.position).addScaledVector(solar.value, 40000)
     sun.position.copy(plane.group.position).addScaledVector(keyDir.value, 160)
     sun.target.position.copy(plane.group.position)
-    if (inside) return cabin
+    if (inside) return pilot
   }
   function exterior(camera: T.PerspectiveCamera, scale: number, delta: number) {
     const f = sim.f
@@ -319,6 +320,7 @@ function build() {
     propeller.geometry.dispose()
     propeller.material.dispose()
     for (const cabin of Object.values(cabins)) cabin.dispose()
+    pilot.dispose()
     markers.dispose()
     france?.lakes.dispose()
     for (const texture of backdrops.values()) texture.dispose()

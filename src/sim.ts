@@ -111,6 +111,9 @@ export const sim = {
     return this.panels.at(-1)
   },
   view: 'Orbit' as CameraView,
+  get fixedCockpit() {
+    return this.view === 'Cockpit' && this.f.model !== '172'
+  },
   mapReturnView: 'Chase' as Exclude<CameraView, 'Map'>,
   angle: 0.93,
   elevation: 0.132,
@@ -396,7 +399,7 @@ export function mouse(canvas: HTMLElement) {
       sim.close()
       return
     }
-    if (sim.menu || sim.view === 'Map' || pointers.length === 2) return
+    if (sim.menu || sim.view === 'Map' || sim.fixedCockpit || pointers.length === 2) return
     if (pointers.length && (pointers[0].pointerType !== 'touch' || e.pointerType !== 'touch')) return
     canvas.setPointerCapture(e.pointerId)
     pointers.push(e)
@@ -406,7 +409,7 @@ export function mouse(canvas: HTMLElement) {
     if (index < 0) return
     const previous = pointers[index]
     pointers[index] = e
-    if (sim.panel || sim.menu || sim.view === 'Map') return
+    if (sim.panel || sim.menu || sim.view === 'Map' || sim.fixedCockpit) return
     // Keep both positions current so either finger can resume dragging after a pinch.
     if (pointers.length === 2) {
       const other = pointers[1 - index]
@@ -435,10 +438,10 @@ export function mouse(canvas: HTMLElement) {
   }
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
   canvas.ondblclick = () => {
-    if (sim.view === 'Cockpit' && !sim.panel) sim.camera('Cockpit')
+    if (sim.view === 'Cockpit' && !sim.fixedCockpit && !sim.panel) sim.camera('Cockpit')
   }
   canvas.onwheel = (e) => {
-    if (sim.menu || sim.panel || sim.view === 'Map') return
+    if (sim.menu || sim.panel || sim.view === 'Map' || sim.fixedCockpit) return
     zoomBy(Math.exp(e.deltaY * 0.0008))
   }
 }

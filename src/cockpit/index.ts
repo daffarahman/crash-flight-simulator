@@ -7,17 +7,13 @@ import { airbus } from './airbus'
 import { cessnaPanel } from './cessna'
 import { seals } from './glass'
 import { captainEye } from './section'
+import { windshield } from './windshield'
 
 type Plane = ReturnType<typeof makePlane>
 export const aircraftLayer = 1
 
-// The same aircraft meshes are drawn at short range in the pilot view.
-// Only the depth range changes. Both cameras share the same world pose.
+// Keep the original interiors visible through the exterior model's windows.
 export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeometry) {
-  const camera = new T.PerspectiveCamera(65, 1, 0.012, 60)
-  camera.layers.set(aircraftLayer)
-  const touch = window.matchMedia('(pointer: coarse)')
-  const eye = new T.Vector3()
   const deck = model === '707' ? boeing(nose) : model === '320' ? airbus() : undefined
   const panel = deck?.panel ?? cessnaPanel()
   const seal = plane.windows && seals(plane.windows.geometry)
@@ -32,58 +28,11 @@ export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeom
   plane.group.traverse((o) => o.layers.set(aircraftLayer))
 
   function update(f: Flight, inside: boolean) {
+    if (inside && deck) return
     deck?.controls(f)
     // The panel is visible through the windows. Refresh it less often
     // outside, where each instrument only covers a few pixels.
     panel.update(f, inside ? 24 : 4)
-  }
-
-  function placeCamera(
-    world: T.PerspectiveCamera,
-    f: Flight,
-    yaw: number,
-    pitch: number,
-    tiltRoll: number,
-    zoom: number,
-    shake: boolean,
-  ) {
-    const heavy = f.model === '707'
-    const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
-    if (heavy) eye.copy(captainEye)
-    else if (f.fbw) eye.set(-0.54, 0.905, -13.52)
-    else eye.set(-0.22, 0.528, -0.048)
-    eye.x += jolt * Math.sin(56 * f.elapsed)
-    eye.y += jolt * Math.sin(79 * f.elapsed)
-    camera.aspect = world.aspect
-    const span = clamp(1.15 / world.aspect, 1, 1.45)
-    // Make room below the yoke for the touch controls in landscape.
-    // Match the extra tilt to the field of view to keep the runway in sight.
-    const extra = touch.matches && world.aspect > 1 ? 5 : 0
-    const lookDown = ((heavy ? 17.5 : f.fbw ? 18 : 15) + extra) * rad
-    // Roll about the pilot's line of sight before sharing the pose with the outside view.
-    camera.rotation.set(pitch - lookDown, yaw, -tiltRoll * rad, 'YXZ')
-    const halfFov = ((heavy ? 37 : f.fbw ? 39 : 34.25) + extra) * rad
-    camera.fov = world.fov = (2 * Math.atan(Math.tan(halfFov) * span * zoom)) / rad
-    camera.position.copy(f.at(eye))
-    camera.quaternion.premultiply(f.q)
-    camera.updateProjectionMatrix()
-    world.position.copy(camera.position)
-    world.quaternion.copy(camera.quaternion)
-    world.clearViewOffset()
-  }
-
-  function render(gl: T.WebGLRenderer, scene: T.Scene) {
-    const clear = gl.autoClear,
-      shadows = gl.shadowMap.autoUpdate
-    gl.autoClear = false
-    gl.shadowMap.autoUpdate = false
-    try {
-      gl.clearDepth()
-      gl.render(scene, camera)
-    } finally {
-      gl.shadowMap.autoUpdate = shadows
-      gl.autoClear = clear
-    }
   }
   function dispose() {
     seal?.dispose()
@@ -96,5 +45,73 @@ export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeom
       }
     })
   }
-  return { update, placeCamera, render, dispose }
+  return { update, dispose }
+}
+
+// A close-range pass leaves the terrain camera's depth precision intact.
+export function pilotView() {
+  const camera = new T.PerspectiveCamera(65, 1, 0.012, 60)
+  const touch = window.matchMedia('(pointer: coarse)')
+  const eye = new T.Vector3()
+  let windowView: ReturnType<typeof windshield> | undefined
+  let jet = false
+
+  function placeCamera(
+    world: T.PerspectiveCamera,
+    f: Flight,
+    yaw: number,
+    pitch: number,
+    tiltRoll: number,
+    zoom: number,
+    shake: boolean,
+    hidden: boolean,
+  ) {
+    jet = f.model !== '172'
+    const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
+    if (f.model === '707') eye.copy(captainEye)
+    else if (jet) eye.set(-0.54, 0.905, -13.52)
+    else eye.set(-0.22, 0.528, -0.048)
+    camera.position.set(jolt * Math.sin(56 * f.elapsed), jolt * Math.sin(79 * f.elapsed), 0)
+    world.position.copy(f.at(eye.add(camera.position)))
+    camera.aspect = world.aspect
+    if (jet) {
+      windowView ??= windshield()
+      windowView.update(f, hidden, world.aspect)
+      camera.layers.set(0)
+      camera.rotation.set(-1.6 * rad, 0, -tiltRoll * rad, 'YXZ')
+      camera.fov = (2 * Math.atan(0.5 * Math.max(1, 1.58 / world.aspect))) / rad
+    } else {
+      // Leave room below the Cessna's yoke for the landscape touch controls.
+      const extra = touch.matches && world.aspect > 1 ? 5 : 0
+      const span = clamp(1.15 / world.aspect, 1, 1.45)
+      camera.layers.set(aircraftLayer)
+      camera.rotation.set(pitch - (15 + extra) * rad, yaw, -tiltRoll * rad, 'YXZ')
+      camera.fov = (2 * Math.atan(Math.tan((34.25 + extra) * rad) * span * zoom)) / rad
+    }
+    // In the jets the entire window is in aircraft coordinates. Only the
+    // outside view needs the aircraft's world position and attitude.
+    world.quaternion.copy(camera.quaternion).premultiply(f.q)
+    if (!jet) {
+      camera.position.copy(world.position)
+      camera.quaternion.copy(world.quaternion)
+    }
+    camera.updateProjectionMatrix()
+    world.fov = camera.fov
+    world.clearViewOffset()
+  }
+
+  function render(gl: T.WebGLRenderer, scene: T.Scene) {
+    const clear = gl.autoClear,
+      shadows = gl.shadowMap.autoUpdate
+    gl.autoClear = false
+    gl.shadowMap.autoUpdate = false
+    try {
+      gl.clearDepth()
+      gl.render(jet ? windowView!.scene : scene, camera)
+    } finally {
+      gl.shadowMap.autoUpdate = shadows
+      gl.autoClear = clear
+    }
+  }
+  return { placeCamera, render, dispose: () => windowView?.dispose() }
 }

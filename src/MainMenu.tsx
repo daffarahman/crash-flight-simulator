@@ -46,7 +46,7 @@ const presets = [
   { name: 'Night', minutes: 1170, icon: Moon },
 ]
 
-export function TimeIcon({ minutes }: { minutes: number }) {
+function TimeIcon({ minutes }: { minutes: number }) {
   if (minutes < 300 || minutes >= 1140) return <Moon />
   if (minutes < 450) return <Sunrise />
   if (minutes >= 990) return <Sunset />

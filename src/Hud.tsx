@@ -20,8 +20,7 @@ import {
   PlaneLanding,
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
-import { MainMenu, TimeIcon } from './MainMenu'
-import { clockText } from './time'
+import { MainMenu } from './MainMenu'
 import { Downloads, InstallHelp } from './Offline'
 import { toggleFullscreen, useFlightWakeLock } from './pwa'
 import {
@@ -70,9 +69,9 @@ function Compass() {
 }
 function Tape({ alt = false }) {
   const f = sim.f,
-    n = alt ? Math.max(0, f.agl - f.spec.clearance) * 3.28084 : f.ias,
+    n = alt ? f.wheelHeightFt : f.ias,
     unit = alt ? 50 : 5,
-    speed = alt ? round(f.v.y * 19.685) * 10 : round(Math.hypot(f.v.x, f.v.z) * 1.94384)
+    speed = alt ? f.verticalSpeedFpm : f.groundSpeedKt
   return (
     <div className={'tape ' + (alt ? 'alt' : 'ias')}>
       <div className="ticks" aria-hidden="true">
@@ -337,9 +336,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <h3>Camera</h3>
             <p>
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
-              Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch to zoom
-              out. From Chase, tap the camera once for Cockpit. Tap the frame icon to look forward and reset
-              zoom. Keep tapping the camera to reach Map after Flyby. The map follows you with north up.
+              From Chase, tap the camera once for Cockpit. The jets face forward. In exterior views and
+              the Cessna cockpit, drag to look around and pinch to zoom. Tap the frame icon in the Cessna
+              to reset the view. Keep tapping the camera to reach Map after Flyby.
             </p>
           </div>
         )}
@@ -378,7 +377,10 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                   ? 'The Cessna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
-            <p>In the cockpit, drag to look around and scroll to zoom. Double-click to look forward again.</p>
+            <p>
+              The jet cockpits face forward. In the Cessna cockpit, drag to look around, scroll to zoom
+              and double-click to look forward again.
+            </p>
           </>
         )}
         {panel === 'controls' && f.fbw && (
@@ -639,9 +641,8 @@ export function HUD() {
     }
   }, [])
   const f = sim.f
+  const jetWindow = sim.fixedCockpit
   const status = useFlightStatus(f)
-  const minutes = sim.localTime
-  const time = clockText(minutes, true)
   const open = (p: Panel) => () => sim.open(p)
   if (sim.waitingForControls) {
     return (
@@ -665,7 +666,7 @@ export function HUD() {
         <MainMenu key={sim.signedIn ? 'pilot' : 'guest'} step={sim.menu} />
       ) : !sim.hidden ? (
         <div
-          className={cockpit ? 'instruments cockpit' : 'instruments'}
+          className={jetWindow ? 'instruments cockpit jet' : cockpit ? 'instruments cockpit' : 'instruments'}
           data-controls-idle={controlsIdle || undefined}
           inert={!!sim.panel || !!sim.normalFlight?.transition}
         >
@@ -690,16 +691,12 @@ export function HUD() {
             <button title={sim.muted ? 'Enable sound' : 'Mute sound'} onClick={() => sim.toggleSound()}>
               {sim.muted ? <VolumeX /> : <Volume2 />}
             </button>
-            {cockpit && (
+            {cockpit && !jetWindow && (
               <button title="Recenter cockpit view" onClick={() => sim.camera('Cockpit')}>
                 <Scan />
               </button>
             )}
           </div>
-          <time className="flight-clock" aria-label={'Local time ' + time}>
-            <TimeIcon minutes={minutes} />
-            {time}
-          </time>
           {!cockpit && (
             <>
               <Compass />
@@ -722,7 +719,7 @@ export function HUD() {
                 </button>
               </div>
             )}
-            {(!cockpit || touch) && <Systems touch={touch} />}
+            {(!cockpit || jetWindow || touch) && <Systems touch={touch} />}
           </div>
           {touch && sim.flying && <TouchControls tilt={tilt.enabled} />}
         </div>

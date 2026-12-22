@@ -51,6 +51,15 @@ export class Flight {
   get spec() {
     return aircraft[this.model]
   }
+  get wheelHeightFt() {
+    return Math.max(0, this.agl - this.spec.clearance) * 3.28084
+  }
+  get groundSpeedKt() {
+    return Math.round(Math.hypot(this.v.x, this.v.z) * 1.94384)
+  }
+  get verticalSpeedFpm() {
+    return Math.round(this.v.y * 19.685) * 10
+  }
   p = new V()
   v = new V()
   q = new Quaternion()

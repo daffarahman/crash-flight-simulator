@@ -18,7 +18,7 @@ Open **Menu** at the lower left for your account, settings, controls, downloads,
 
 Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
 
-The upper-right clock runs in real time from the start you choose. One minute of play advances it by one minute, and a full day takes 24 hours. Time keeps moving in Map view, pauses with the flight and stays continuous across scenery transfers. Resetting the flight restores your chosen start time.
+Daylight advances in real time from the start you choose. Time keeps moving in Map view, pauses with the flight and stays continuous across scenery transfers. Resetting the flight restores your chosen start time.
 
 The simulator uses a repeating equinox day at 46° N with a full moon. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
 
@@ -117,23 +117,27 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 ## Cockpit view
 
-Press **I** to move into the left seat or return to Chase. Drag on the windshield or panel to look around. Scroll or spread two fingers to inspect the instruments. Double-click the scene or tap the frame icon beside the sound button to look forward and reset zoom. Resetting a flight keeps you in the cockpit. An airframe failure switches to Chase.
+Press **I** to move into the left seat or return to Chase. Resetting a flight keeps you in the cockpit. An airframe failure switches to Chase.
 
-| Cessna 172 | Boeing 707 |
+The **Boeing 707** and **Airbus A320-200** share a fixed forward view through the captain’s windshield. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. The bottom controls include flaps and landing gear. Press **H** to hide or restore the instruments.
+
+| Boeing 707 | Airbus A320-200 |
 | --- | --- |
-| ![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg) | ![Boeing 707 flight deck over the Alps](docs/cockpit-707.jpg) |
+| ![Boeing 707 on approach to Chambéry](docs/cockpit-707.jpg) | ![A320 above the Alps with the green windshield display](docs/cockpit-320.jpg) |
 
-In the Cessna and 707, the yokes follow keyboard, joystick and tilt input. They turn with roll, pull back when you raise the nose and move forward when you lower it.
+Read heading across the top, indicated airspeed (IAS) and ground speed (GS) in knots on the left, and estimated wheel height above ground (AGL) in feet and vertical speed (VS) in feet per minute on the right. The fixed chevron marks the nose direction. The winged circle shows where you’re flying. The pitch lines bank with the horizon.
 
-The blue-and-brown attitude indicator shows pitch and bank. Look to its left for indicated airspeed and to its right for altitude in feet. Heading and vertical speed are below. The radio frequencies and switches are decorative.
+### Cessna 172
 
-The Cessna retains its original cockpit and fixed gear. Its black throttle knob moves as you adjust power. The 707 has four throttle levers and a landing gear handle. Its three green lights indicate which wheels are down and intact. Engine readings are estimates based on power and engine health. The bearing pointer and the 707's distance readout track the nearest simulator airport.
+![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg)
+
+The Cessna retains its full cockpit and fixed gear. Drag to look around and scroll or pinch to zoom. Double-click the scene or tap the frame icon beside the sound button to look forward and reset zoom.
+
+The yokes follow keyboard, joystick and tilt input. They turn with roll, pull back when you raise the nose and move forward when you lower it. The black throttle knob moves as you adjust power.
+
+The blue-and-brown attitude indicator shows pitch and bank. Look to its left for indicated airspeed and to its right for altitude in feet. Heading and vertical speed are below. The bearing pointer tracks the nearest simulator airport. The radio frequencies and switches are decorative.
 
 ### Airbus A320-200
-
-![A320 captain’s view with the sidestick on the left and live instruments on the original panel](docs/cockpit-320.jpg)
-
-Press **I** to sit in the captain’s seat. The left sidestick follows your input. The right stick moves independently and stays centered during single-player flight. The outer displays show airspeed, attitude and altitude. The inner displays point to the nearest airport. The center screens show estimated engine readings, gear, flaps and flight control status. The switches and autopilot controls are decorative.
 
 The simulator approximates [Airbus Normal Law](https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=.PDF&FileName=Operations%2FHuman+Performance+2X+-+Attachment+23%3A+Airbus+FCOM+1+Flight+Control+Normal+Law-Master.PDF&ID=40313401) in `src/flyByWire.ts`. In flight, pulling commands more load and sideways movement commands roll rate. Centering the stick holds banks up to 33° and eases steeper banks back toward 33°. The controls trim automatically and limit pitch, bank, load, angle of attack and speed. A landing flare mode changes pitch response near the runway. Wing or tail damage can trigger a simplified direct mode.
 
@@ -217,9 +221,9 @@ On a phone or tablet, hold your device in landscape. If the game shows a rotatio
 
 On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
 
-After three seconds without touch input, the joystick, throttle and bottom buttons fade out. Tap the view to bring them back. They stay visible while you hold a control or the flap slider is open.
+After three seconds without touch input, the joystick and throttle fade out. The bottom buttons also fade except in the jet cockpits, where **Brake**, **Flaps** and **Gear** stay visible. Tap the view to bring back the controls. They stay visible while you hold a control or the flap slider is open.
 
-- **Camera** — Tap the camera to cycle views. Drag with one finger to look around in 3D. Spread two fingers to zoom in or pinch them together to zoom out. Map follows the aircraft automatically.
+- **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpits face forward. Map follows the aircraft automatically.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Bottom buttons** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the button shows the current flap angle. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
@@ -251,7 +255,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | L / T | Toggle parking brake / reverse thrust on the ground |
 | C / H | Change camera / hide or restore instruments |
 | I | Switch between cockpit and chase |
-| Drag / scroll / double-click | Look around / zoom / recenter in the cockpit |
+| Drag / scroll / double-click | Look around / zoom / recenter in the Cessna cockpit |
 | M / K | Toggle Map and the previous view / show controls |
 | P / R | Pause or resume / reset the current start |
 
@@ -278,7 +282,7 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
-- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. `src/cockpit/` draws live instruments into a single panel texture per aircraft. The A320 projects the artwork onto its original screens, buttons and gauges. Its two sidesticks replace the yokes. The Cessna uses its original recessed dial faces. The 707 panel, glare shield, floor and rear wall follow cross-sections of its nose mesh. Its reflective glazing uses the original window triangles. A second camera pass draws the same aircraft at close range without changing the terrain's depth precision.
+- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The jet display in `headUp.ts` sits on a transparent plane in aircraft coordinates. The exterior views retain the original aircraft interiors.
 - `src/daylight.ts` drives sky color, fog, reflections and lighting from the flight clock. Terrain tiles store normals and sample a reduced elevation grid to shade slopes behind ridges. `src/lights.ts` places aircraft and ground lights. Street lighting in France is procedural, while Samedan uses the building footprints. `src/lens.ts` adds a flare when the sun is visible.
 
 ## Impact examples

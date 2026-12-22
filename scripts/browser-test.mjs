@@ -141,6 +141,20 @@ try {
   }
   const cycleCamera = page.getByRole('button', { name: 'Cycle camera' })
   const waitForView = (view) => wait(`[aria-label="Cycle camera"][title^="${view} view"]`)
+  const checkFlightTime = async (expected) => {
+    await wait('.instruments')
+    assert.equal(await page.locator('.flight-clock, .instruments time').count(), 0)
+    if (server) {
+      const start = await page.evaluate(async () => (await import('/src/sim.ts')).sim.startMinutes)
+      assert.equal(start, expected)
+    }
+  }
+  const cameraState = () =>
+    page.evaluate(async () => {
+      await new Promise(requestAnimationFrame)
+      const { sim } = await import('/src/sim.ts')
+      return { angle: sim.angle, elevation: sim.elevation, zoom: Math.round(sim.zoom * 100) / 100 }
+    })
   const checkMap = async (label) => {
     await waitForView('Map')
     await wait(`.flight-map [aria-label="${label}"]`)
@@ -275,7 +289,7 @@ try {
   await checkRoute('LFLJ 04 → LSZS 03')
   await setTime('Sunrise', '06:30')
   await click('.route-summary .menu-action:has-text("Start flight")')
-  await wait('.flight-clock:has-text("06:30")')
+  await checkFlightTime(6 * 60 + 30)
   await wait('.hdg:has-text("045°")')
   await wait('.status:has-text("Parking brake")')
   assert.doesNotMatch(await page.locator('.hud').innerText(), /km left|gate \d/i)
@@ -324,7 +338,7 @@ try {
   await setTime('Sunset', '17:30')
   await wait('.free-summary button:has-text("Boeing 707")')
   await click('.free-summary .menu-action:has-text("Start flight")')
-  await wait('.flight-clock:has-text("17:30")')
+  await checkFlightTime(17 * 60 + 30)
   await wait('.hdg:has-text("357°")')
   await wait('.alt .tape-speed span:has-text("-")')
   await wait('.systems:has-text("30°")')
@@ -423,14 +437,19 @@ try {
     } else assert.equal(await page.locator('.flight-map, .minimap').count(), 0)
     if (view === 'Cockpit') {
       await wait('.cockpit')
-      assert.equal(await page.locator('.tape, .compass').count(), 0)
+      assert.equal(await page.locator('.tape, .compass, .systems, .cockpit.jet').count(), 0)
       await page.mouse.move(850, 410)
       await page.mouse.down()
       await page.mouse.move(510, 310, { steps: 3 })
       await page.mouse.up()
       await page.mouse.wheel(0, -340)
+      if (server) {
+        const moved = await cameraState()
+        assert.ok(moved.angle > 0 && moved.elevation > 0 && moved.zoom < 1)
+      }
       await click('[title="Recenter cockpit view"]')
       await waitForView('Cockpit')
+      if (server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0, zoom: 1 })
     }
   }
   assert.equal(await page.locator('.viewPicker, .panel').count(), 0)
@@ -539,15 +558,53 @@ try {
   await press('Escape')
   await wait('.time-button:has-text("23:59")')
   await click('.menu-action:has-text("Start flight")')
-  await wait('.flight-clock:has-text("23:59")')
-  const reading = await page.locator('.flight-clock').innerText()
-  await page.waitForFunction((initial) => document.querySelector('.flight-clock').innerText !== initial, reading)
-  assert.match(await page.locator('.flight-clock').innerText(), /^23:59:\d\d$/)
+  await checkFlightTime(23 * 60 + 59)
+  if (server) {
+    const reading = await page.evaluate(async () => (await import('/src/sim.ts')).sim.localTime)
+    await page.waitForFunction(async (initial) => (await import('/src/sim.ts')).sim.localTime > initial, reading)
+  }
   await press('r')
-  await wait('.flight-clock:has-text("23:59")')
+  await checkFlightTime(23 * 60 + 59)
   await waitForMotion()
   await press('i')
   await waitForView('Cockpit')
+  await wait('.cockpit.jet .systems:has-text("UP")')
+  await click('.cockpit [title="Landing gear · G"]')
+  await wait('.cockpit .systems:has-text("EXT")')
+  await press('g')
+  await wait('.cockpit .systems:has-text("UP")')
+  // Sample the rendered night sky, away from the controls and scenery.
+  // The jet windshield and heading scale stay in place during drag and scroll.
+  const headingInk = async () => {
+    const clip = { x: 540, y: 130, width: 200, height: 90 }
+    const png = await page.screenshot({ clip })
+    return page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const c = document.createElement('canvas').getContext('2d')
+      c.drawImage(image, 0, 0)
+      const { data } = c.getImageData(0, 0, image.width, image.height)
+      let count = 0
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i + 1] > 165 && data[i + 1] > data[i] + 55 && data[i + 1] > data[i + 2] + 40) count++
+      return count
+    }, 'data:image/png;base64,' + png.toString('base64'))
+  }
+  assert.ok((await headingInk()) > 100)
+  await page.mouse.move(930, 400)
+  await page.mouse.down()
+  await page.mouse.move(420, 300, { steps: 3 })
+  await page.mouse.up()
+  await page.mouse.wheel(0, -340)
+  await wait('.cockpit .thr')
+  assert.equal(await page.locator('[title="Recenter cockpit view"]').count(), 0)
+  if (server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0, zoom: 1 })
+  assert.ok((await headingInk()) > 100)
+  await press('h')
+  await wait('[title="Show instruments"]')
+  assert.ok((await headingInk()) < 20)
+  await press('h')
   await press('k')
   await wait('.panel.controls:has-text("trims automatically")')
   await press('Escape')
@@ -573,6 +630,10 @@ try {
   await waitForView('Chase')
   await press('c')
   await waitForView('Cockpit')
+  await wait('.cockpit.jet .systems:has-text("DOWN")')
+  await click('.cockpit .flap-control button')
+  await wait('.cockpit .flap-slider')
+  await press('Escape')
   await press('r')
   await waitForView('Cockpit')
   await press('i')
@@ -691,29 +752,23 @@ try {
   await flapSlider.waitFor({ state: 'hidden' })
   await waitForView('Cockpit')
   const look = { x: 410, y: 140, id: 4 }
-  await touch('touchStart', stick, look)
-  await touch('touchMove', roll, { ...look, x: 270, y: 90 })
+  const pilotStick = await center('.cockpit .joystick', 1)
+  await touch('touchStart', pilotStick, look)
+  await touch('touchMove', { ...pilotStick, x: pilotStick.x + 26 }, { ...look, x: 270, y: 90 })
   await wait('.joystick[data-centered=false]')
   await touch('touchEnd')
   await waitForView('Cockpit')
-  await click('[title="Recenter cockpit view"]')
+  if (server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0, zoom: 1 })
   const pinch = (type, radius) =>
     touch(type, { ...look, x: look.x - radius }, { ...look, x: look.x + radius, id: 5 })
-  // Vite exposes the running simulator module locally. Check exact zoom and aim there.
-  const cameraState = () =>
-    page.evaluate(async () => {
-      await new Promise(requestAnimationFrame)
-      const { sim } = await import('/src/sim.ts')
-      return { angle: sim.angle, elevation: sim.elevation, zoom: Math.round(sim.zoom * 100) / 100 }
-    })
   for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Map', 'Chase']) {
     await waitForView(view)
     const initial = server && (await cameraState())
     await pinch('touchStart', 60)
     await pinch('touchMove', 100)
-    if (view === 'Map') {
+    if (view === 'Map' || view === 'Cockpit') {
       await touch('touchEnd')
-      await checkMap('Chambéry taxi map')
+      if (view === 'Map') await checkMap('Chambéry taxi map')
       if (server) assert.deepEqual(await cameraState(), initial)
       await cycleCamera.click()
       continue

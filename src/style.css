@@ -126,27 +126,6 @@ button.glass:hover {
   display: flex;
   gap: 8px;
 }
-.flight-clock {
-  position: absolute;
-  top: var(--edge);
-  right: var(--edge);
-  display: flex;
-  align-items: center;
-  height: var(--button-size);
-  gap: 8px;
-  padding-inline: 15px;
-  border-radius: var(--pill);
-  background: var(--control-bg);
-  font: 600 15px var(--mono);
-}
-.flight-clock svg {
-  width: 18px;
-  color: #ffae70;
-}
-@media (max-width: 500px) {
-  .flight-clock { padding-inline: 8px; font-size: 12px; }
-  .flight-clock svg { display: none; }
-}
 .pauseButton {
   padding: 0 10px;
   gap: 6px;
@@ -351,6 +330,12 @@ button.glass:hover {
   display: flex;
   gap: 12px;
   white-space: nowrap;
+}
+.jet .systems {
+  --control-bg: rgba(10, 21, 33, 0.75);
+}
+.jet .systems :is(.thr, button) {
+  box-shadow: inset 0 0 0 1px #d4e7ff29;
 }
 .thr,
 .systems button {
@@ -1033,9 +1018,12 @@ input {
     max-width: calc(100% - 2 * (var(--control-inset) + var(--stick) + 8px));
   }
   /* Hide hit targets too, so a tap to wake the controls cannot change the aircraft. */
-  .instruments[data-controls-idle]:not(:has(.flap-slider, :focus-visible)) :is(.touch, .systems) {
-    opacity: 0;
-    visibility: hidden;
+  .instruments[data-controls-idle]:not(:has(.flap-slider, :focus-visible)) {
+    & .touch,
+    &:not(.jet) .systems {
+      opacity: 0;
+      visibility: hidden;
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .touch,
@@ -1051,6 +1039,19 @@ input {
     bottom: var(--controls-bottom);
     justify-content: space-between;
     align-items: center;
+  }
+  /* On the jets the flight scales are on the windshield, leaving the edges for thumbs. */
+  .instruments.jet > * {
+    --control-inset: var(--edge);
+  }
+  @container (max-height: 500px) {
+    .jet .status {
+      grid-template-columns: 1fr 44px;
+      width: min(67cqh, 100% - 2 * var(--edge));
+    }
+    .jet .status-avatar {
+      display: none;
+    }
   }
   .joystick,
   .throttle,
