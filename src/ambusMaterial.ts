@@ -19,7 +19,16 @@ export const ambusDeformation = `
       else if(surface==11.)hinge(a,norm,-.64,.385*side,-flap*drive);
       else if(surface==12.)hinge(a,norm,-1.922,.463*side,side*ailerons*.41*drive);
       else if(surface==13.)hinge(a.yxz,norm.yxz,24.51,.568,rudder*.48*drive);
-      else if(surface==14.)hinge(a,norm,27.29,.423*side,pitch*.44*drive);
+      else if(surface==14.){
+        // Both elevators turn about the swept, rising tailplane hinge.
+        vec3 axis=normalize(vec3(1.,.1126*side,.423*side));
+        vec3 pivot=vec3(0.,1.66,27.265);
+        vec3 arm=a-pivot;
+        float angle=-pitch*.44*drive;
+        float c=cos(angle),s=sin(angle);
+        a=pivot+c*arm+s*cross(axis,arm)+(1.-c)*axis*dot(axis,arm);
+        norm=c*norm+s*cross(axis,norm)+(1.-c)*axis*dot(axis,norm);
+      }
       else if(surface==15.)hinge(a,norm,-.831,.392*side,min(.92,spoilers*.92+max(0.,side*ailerons)*.48)*drive);
       else if(surface==17.)hinge(a,norm,-7.99,.635*side,flap*.57*drive);
       if(x>3.37 && a.z<15.)a.y+=bend;

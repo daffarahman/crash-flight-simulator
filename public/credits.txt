@@ -5,8 +5,8 @@ Aircraft
 Ambus 330 by Dave Love SketchFab (https://sketchfab.com/Tyler_Dave), supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/32412796194a4b879ed3a8abbf71e43d
 https://creativecommons.org/licenses/by/4.0/
-Changes include rescaling, a plain white finish, neutral ailerons, glazing, animated controls,
-fans and landing gear, and partitioning into deformable sections.
+Changes include rescaling, a plain white finish, neutral ailerons and elevators, glazing,
+animated controls, flap track fairings, fans and landing gear, and partitioning into deformable sections.
 
 "Cessna 172 (WIP)" by Meee, supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3

@@ -976,6 +976,48 @@ const fleet = { '172': cessna, '330': ambus }
   }
   assert(ambus.fin.attributes.surface.array.includes(13))
 
+  // The neutral elevator follows the rise of the fixed tailplane all the way to its tip.
+  for (const id of ['stabL', 'stabR', 'hull8']) {
+    const { position, surface } = ambus[id].attributes
+    let count = 0
+    for (let j = 0; j < position.count; j++) {
+      if (surface.getX(j) !== 14) continue
+      const center = 1.66 + 0.1126 * Math.abs(position.getX(j))
+      assert(Math.abs(position.getY(j) - center) < 0.18, id + ' elevator droops at neutral')
+      count++
+    }
+    assert(count > 10)
+  }
+
+  // Probe the fixed underside and the moving aft tip of every flap track fairing.
+  const fairings = [
+    [7.32, 2.46, -1.27, 5.63],
+    [10.85, 3.03, -0.79, 6.5],
+    [14.16, 4.59, -0.5, 7.64],
+    [17.61, 5.7, -0.05, 8.86],
+  ]
+  for (const side of ['L', 'R']) {
+    for (const [i, [x, frontZ, bottom, tipZ]] of fairings.entries()) {
+      const id = 'wing' + side + i
+      const { position, surface } = ambus[id].attributes
+      let fixed = 0,
+        moving = 0
+      for (let j = 0; j < position.count; j++) {
+        if (Math.abs(Math.abs(position.getX(j)) - x) > 0.25) continue
+        const z = position.getZ(j)
+        if (Math.abs(z - frontZ) < 0.1 && position.getY(j) < bottom + 0.06) {
+          assert.equal(surface.getX(j), 8, id + ' fairing mount must stay fixed')
+          fixed++
+        }
+        if (z > tipZ - 0.1) {
+          assert.equal(surface.getX(j), i === 0 ? 10 : 11, id + ' fairing must follow its flap')
+          moving++
+        }
+      }
+      assert(fixed && moving, id + ' missing flap track fairing')
+    }
+  }
+
   jet.wingFlex = [0.7, 1.32]
   lights.update(jet, 0.18)
   for (const [i, side] of ['L', 'R'].entries()) {

@@ -20,6 +20,13 @@ export function testAmbus() {
 
   for (const sign of [-1, 1]) {
     level()
+    run(3)
+    assert(Math.abs(f.fbw!.elevator) < 0.02)
+    f.touch.pitch = sign
+    run(0.25)
+    assert(f.fbw!.elevator * sign > 0.05)
+
+    level()
     const altitude = f.p.y
     f.touch.roll = sign
     run(1.4)

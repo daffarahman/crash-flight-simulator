@@ -49,7 +49,7 @@ Open **Downloads** from the menu or **Manage downloads** in Settings. Save the S
 | Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
 | French Alps (Chambéry and Courchevel) | 44.67 MB | 29.29 MB |
 | Cessna 172 | 0.90 MB | 0.22 MB |
-| Ambus 330 | 1.29 MB | 0.33 MB |
+| Ambus 330 | 1.34 MB | 0.33 MB |
 
 Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
@@ -137,7 +137,7 @@ The blue-and-brown attitude indicator shows pitch and bank. Look to its left for
 
 The jet uses a simplified fly-by-wire control system in `src/flyByWire.ts`. In flight, pulling commands more load and sideways movement commands roll rate. Centering the stick holds banks up to 33° and eases steeper banks back toward 33°. The controls trim automatically and limit pitch, bank, load, angle of attack and speed. A landing flare mode changes pitch response near the runway. Wing or tail damage can trigger a simplified direct mode.
 
-The simulation assumes a mass of 185 tonnes, two engines rated at 320 kN each and a wing area of 361.6 m². The model has a 60.2 m span. Leading-edge slats, flaps, spoilers, ailerons, elevators and the rudder move on the supplied skin. Each main gear truck has two rotating axles. On retraction the nose wheels straighten, fold forward and tuck into the bay before the doors close. The coefficients, limits and control response are gameplay estimates.
+The simulation assumes a mass of 185 tonnes, two engines rated at 320 kN each and a wing area of 361.6 m². The model has a 60.2 m span. Leading-edge slats, flaps, spoilers, ailerons, elevators and the rudder move on the supplied skin. The elevators rest flush with the tailplane. Each flap moves the rear sections of its track fairings. Each main gear truck has two rotating axles. On retraction the nose wheels straighten, fold forward and tuck into the bay before the doors close. The coefficients, limits and control response are gameplay estimates.
 
 ![Plain white Ambus 330 over the Alps](docs/ambus-330.jpg)
 

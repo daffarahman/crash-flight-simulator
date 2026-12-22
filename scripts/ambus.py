@@ -3,7 +3,7 @@
 import numpy as np
 
 
-def ambus_parts(attr, components, save, split):
+def ambus_parts(attr, components, save, split, elevator_ranges):
     groups = {}
 
     def mesh(i):
@@ -47,17 +47,15 @@ def ambus_parts(attr, components, save, split):
                 aligned[:, 1] += -5.14 - aligned[faces.ravel(), 1].min()
             save(groups, name, aligned, faces, 6 if tyre else 1 if i else 9)
 
-    def wing_panels(chunk, side):
-        # Clip the original triangles on swept hinge lines before the
-        # structural cuts. Each panel retains its own copy of the hinge.
-        def cut(piece, slope, intercept):
-            vertices, faces = piece
-            d = vertices[:, 2] - slope * side * vertices[:, 0]
-            return [
-                (v[:, :6], f)
-                for v, f in split((np.c_[vertices, d], faces), 6, intercept)
-            ]
+    def swept_cut(chunk, slope, intercept):
+        # Give both sides of a moving hinge the same edge vertices.
+        vertices, faces = chunk
+        d = vertices[:, 2] - slope * np.abs(vertices[:, 0])
+        return [
+            (v[:, :6], f) for v, f in split((np.c_[vertices, d], faces), 6, intercept)
+        ]
 
+    def wing_panels(chunk, side):
         def put(piece, surface):
             save(groups, "wing", *piece, surface)
 
@@ -67,7 +65,7 @@ def ambus_parts(attr, components, save, split):
             pair = split(chunk, 0, station * side)
             panel, chunk = pair if side > 0 else reversed(pair)
             if station > 4:
-                leading, panel = cut(panel, 0.635, -7.99)
+                leading, panel = swept_cut(panel, 0.635, -7.99)
                 put(leading, 17)
             put(panel, 8)
         put(chunk, 8)
@@ -97,21 +95,39 @@ def ambus_parts(attr, components, save, split):
             and end - start > 6
         ):
             return 10  # inboard flap
-        return 8  # fixed wing skin and track fairings
+        return 8  # fixed wing skin
 
     v, indices = mesh(3)
+    # Only the moving panels and their end caps belong to the elevators.
+    # The adjacent fixed tailplane now shares their exact neutral edges.
+    elevator = np.zeros(len(v), dtype=bool)
+    for start, stop in elevator_ranges:
+        elevator[start:stop] = True
+    tracks = [0, 0]
     # Texture islands separate the welded nacelles, fan blades and pylons
     # from the wing. Keep the closed bays, omit hidden stowed wheel copies.
     skin = []
     for faces in components(v[:, :3], indices):
         lo, hi, (x, y, z) = bounds(v, faces)
         extent = max(abs(lo[0]), abs(hi[0]))
+        # Each canoe-shaped fairing is a connected shell with many UV
+        # islands. Split it once, before separating those islands, so
+        # both the top and the underside follow the flap above them.
+        if 7 < abs(x) < 18 and hi[0] - lo[0] < 0.6 and lo[2] > 0 and hi[2] - lo[2] > 5:
+            inner = abs(x) < 9.16
+            slope, intercept = (0.108, 1.9) if inner else (0.385, -0.64)
+            fixed, moving = swept_cut((v, faces), slope, intercept)
+            save(groups, "wing", *fixed, 8)
+            save(groups, "wing", *moving, 10 if inner else 11)
+            tracks[int(x > 0)] += 1
+            continue
         if hi[1] < -0.5 and extent < 5.4 and lo[2] > -0.9 and hi[2] < 4:
             if hi[1] > -2.95 and lo[1] > -2.96:
                 continue
         if lo[2] > -22.5 and hi[2] < -19.4 and extent < 0.65 and hi[1] < -0.65:
             continue
         skin.append(faces)
+    assert tracks == [4, 4], tracks
     for faces in components(v[:, :3], np.vstack(skin), weld=False):
         lo, hi, (x, y, z) = bounds(v, faces)
         side = -1 if x < 0 else 1
@@ -142,7 +158,8 @@ def ambus_parts(attr, components, save, split):
                     surface = 9
                 else:
                     continue
-            elif lo[2] > 27.4 and outboard > 2 and hi[1] < 2.9:
+            elif elevator[faces[0, 0]]:
+                assert elevator[faces].all()
                 surface = 14
             elif lo[2] > 26 and lo[1] > 3:
                 surface = 13

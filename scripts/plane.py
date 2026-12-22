@@ -211,4 +211,5 @@ if __name__ == "__main__":
 
     bake_cessna()
     load_model("models/ambus330.glb")
-    write_model(ambus_parts(attr, components, save, split), "330")
+    elevator_ranges = g["meshes"][3]["primitives"][0]["extras"]["elevatorVertexRanges"]
+    write_model(ambus_parts(attr, components, save, split, elevator_ranges), "330")
