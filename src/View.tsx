@@ -4,6 +4,7 @@ import * as T from 'three'
 import { sim, mouse, pauseForInterruption } from './sim'
 import { touchPortrait } from './pwa'
 import { FrameBudget } from './frameBudget'
+import { smoothCameraRoll } from './tilt'
 import { landscape, environment, woods, sunlight } from './terrain'
 import { aircraftLayer, cockpit } from './cockpit'
 import { models, type Model } from './aircraft'
@@ -96,6 +97,7 @@ function build() {
   const fly = new T.Vector3(),
     camTarget = new T.Vector3()
   let accumulator = 0,
+    tiltRoll = 0,
     lastId = -1,
     lastTime = 0,
     first = true
@@ -142,6 +144,21 @@ function build() {
         }
       }
     }
+    lastTime += delta
+    if (first) {
+      first = false
+      sim.ready = true
+      sim.dirty()
+    }
+    if (lastTime > 0.05) {
+      sim.notify()
+      lastTime = 0
+    }
+    // The map covers the scene, but audio and impact effects still follow the flight.
+    if (sim.view === 'Map') {
+      fx.update(camera)
+      return
+    }
     if (f.crashed && sim.view === 'Cockpit') sim.camera('Chase')
     const plane = planes[f.model]!
     const cabin = cabins[f.model]!
@@ -154,13 +171,14 @@ function build() {
     if (propeller.visible) propeller.rotation.z = previewTime * 18
     fields.update()
     sun.castShadow = !sim.menu && f.agl < 95
+    tiltRoll = fresh || !sim.flying || f.crashed ? 0 : smoothCameraRoll(tiltRoll, f.touch.cameraRoll, delta)
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
       preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight, field, sim.menuFrame)
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
-      cabin.placeCamera(camera, f, sim.angle, sim.elevation, sim.zoom, sim.shake)
+      cabin.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake)
     } else {
       camera.layers.enable(aircraftLayer)
       exterior(camera, scale, delta)
@@ -173,16 +191,6 @@ function build() {
     flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
     sun.position.copy(plane.group.position).addScaledVector(sunlight, 160)
     sun.target.position.copy(plane.group.position)
-    lastTime += delta
-    if (first) {
-      first = false
-      sim.ready = true
-      sim.dirty()
-    }
-    if (lastTime > 0.05) {
-      sim.notify()
-      lastTime = 0
-    }
     if (inside) return cabin
   }
   function exterior(camera: T.PerspectiveCamera, scale: number, delta: number) {
@@ -256,8 +264,7 @@ function build() {
       )
     camTarget.copy(target)
     camera.lookAt(camTarget)
-    const bank = sim.view === 'Wing' ? f.bank : 0
-    const roll = bank + (f.crashed ? 0 : f.touch.cameraRoll)
+    const roll = tiltRoll + (sim.view === 'Wing' ? f.bank : 0)
     if (roll) camera.rotateZ(-roll * rad)
   }
   function dispose() {
@@ -316,8 +323,10 @@ function Scene({ setLost }: ViewProps) {
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
     const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality)
-    gl.render(world, camera)
-    cabin?.render(gl, world)
+    if (sim.view !== 'Map') {
+      gl.render(world, camera)
+      cabin?.render(gl, world)
+    }
     // Show the choices over the first flight frame, before any physics steps.
     if (!sim.menu && sim.controlPrompt === 'pending') {
       sim.controlPrompt = 'ready'

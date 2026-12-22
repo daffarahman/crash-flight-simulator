@@ -6,7 +6,7 @@ import { testAirbus } from './airbus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
-import { TiltStick } from '../src/tilt.ts'
+import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
 import { sim } from '../src/sim.ts'
@@ -436,6 +436,26 @@ for (const angle of [-90, 90]) {
   assert.equal(stick.roll, -1)
   assert(Math.abs(lean(5, 1440)) < 0.05)
   assert.equal(lean(30, 2100), 0, 'recenter the camera after interrupted readings')
+}
+// The view keeps moving between sensor samples, at the same rate on each display.
+assert.equal(smoothCameraRoll(0, 0.9, 1 / 30), 0, 'ignore small movements around level')
+for (const hz of [30, 60, 120]) {
+  const dt = 1 / hz
+  let roll = 0
+  for (let i = 0; i < hz / 5; i++) {
+    const next = smoothCameraRoll(roll, 35, dt)
+    assert(next > roll && next < 35)
+    roll = next
+  }
+  assert(roll > 25 && Math.abs(roll - smoothCameraRoll(0, 35, 0.2)) < 1e-6)
+  for (let i = 0; i < hz; i++) roll = smoothCameraRoll(roll, -35, dt)
+  assert(Math.abs(roll + 35) < 0.05, 'follow the full bank in either direction')
+  for (let i = 0; i < hz; i++) {
+    roll = smoothCameraRoll(roll, i % 2 ? -36 : -34, dt)
+    assert(Math.abs(roll + 35) < 0.3, 'dampen jitter while holding a bank')
+  }
+  for (let i = 0; i < hz; i++) roll = smoothCameraRoll(roll, 0, dt)
+  assert.equal(roll, 0, 'settle back to level')
 }
 console.log('Tilt calibration, screen orientation, polarity, filtering and input limits passed')
 for (const field of [B, J, S]) {

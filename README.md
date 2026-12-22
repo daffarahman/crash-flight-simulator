@@ -26,7 +26,9 @@ Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
 Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
 
-The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing and Flyby. Outside the aircraft, drag the scene to orbit manually and scroll to zoom. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+The upper-left buttons control pause, camera and sound. Click the camera or press **C** to cycle through Chase, Cockpit, Orbit, Wing, Flyby and Map. In an exterior 3D view, drag the scene to orbit manually and scroll to zoom. Audio starts muted on first use. The sound button enables synthesized engine, airflow, touchdown and impact sounds.
+
+Press **M** to switch straight to **Map** and **M** again to return to your previous view. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
 
 ## Install and fly offline
 
@@ -207,7 +209,7 @@ On touch devices with motion support, your first flight waits for you to choose 
 
 After three seconds without touch input, the joystick, throttle and bottom buttons fade out. Tap the view to bring them back. They stay visible while you hold a control or the flap slider is open.
 
-- **Camera** — Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out.
+- **Camera** — Tap the camera to cycle views. Drag with one finger to look around in 3D. Spread two fingers to zoom in or pinch them together to zoom out. Map follows the aircraft automatically.
 - **Left joystick** — Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Right slider** — Drag the white knob up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Bottom buttons** — Hold **Brake** to apply the wheel brakes. Tap **Flaps** to open the slider, then tap or drag to an angle. The slider shows your selection while the button shows the current flap angle. Tap **Flaps** again or tap outside to close. Tap **Gear** to raise or lower the wheels on either jet in flight.
@@ -217,7 +219,7 @@ After three seconds without touch input, the joystick, throttle and bottom butto
 Choose **Tilt** to hide the joystick and steer with the accelerometer. Allow motion access if prompted. Hold the device in a comfortable position as you start or resume the flight.
 
 - Lower the left or right edge to bank that way. Tip the top edge toward you to raise the nose or away from you to lower it.
-- All five cameras roll with your device, even on the runway. The on-screen flight controls and HUD stay fixed.
+- The five 3D cameras roll with your device, even on the runway. The map stays north up. The on-screen flight controls and HUD stay fixed.
 - The right slider and bottom buttons work as usual. Choose **Joystick** in Settings to restore the left stick.
 - Pause and resume to recenter. If you rotate the screen, hold steady for a moment while the controls recenter.
 
@@ -240,10 +242,10 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | C / H | Change camera / hide or restore instruments |
 | I | Switch between cockpit and chase |
 | Drag / scroll / double-click | Look around / zoom / recenter in the cockpit |
-| M / K | Navigation map / controls |
+| M / K | Toggle Map and the previous view / show controls |
 | P / R | Pause or resume / reset the current start |
 
-The compass shows aircraft heading, including in orbit view. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom controls include flaps, landing gear and either the desktop throttle or the touch brake. Select the north-up map in the upper right to expand it. Opening a dialog suspends simulation.
+The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The bottom controls include flaps, landing gear and either the desktop throttle or the touch brake. Opening a dialog suspends simulation.
 
 Flight notifications show the aircraft name and the current message. Tap or click the **×** on a notification to dismiss it. Closing a parking brake notification leaves the brake engaged. The message can return when you engage the brake again or reset the flight.
 

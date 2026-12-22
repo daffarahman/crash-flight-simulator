@@ -42,16 +42,7 @@
   fill: white;
   font: 600 18px var(--mono);
 }
-.hud .minimap > svg.taxi-map {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: #14263b;
-  fill: white;
-  font: 600 17px var(--mono);
-}
-.chart-map image,
-.taxi-map image {
+.chart-map image {
   opacity: 0.66;
 }
 .chart-map .chart-spot {

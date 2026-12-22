@@ -1,6 +1,15 @@
-import { clamp, rad } from './world'
+import { MathUtils } from 'three'
+import { clamp, rad, smooth } from './world'
 
 export const staleMotion = 500
+
+// Ease out of a quiet zone near level, then follow the full phone angle.
+// Damping on render frames fills the gaps between motion events.
+export function smoothCameraRoll(current: number, degrees: number, dt: number) {
+  const target = degrees * smooth(1, 5, Math.abs(degrees))
+  if (!target && Math.abs(current) < 0.01) return 0
+  return MathUtils.damp(current, target, 9, dt)
+}
 
 // Leave room for small hand movements around neutral, then use the full stick travel.
 function axis(degrees: number, travel: number) {

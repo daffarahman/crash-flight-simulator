@@ -13,7 +13,6 @@ import {
   VolumeX,
   X,
   Plane,
-  Expand,
   SlidersHorizontal,
   Eye,
   House,
@@ -32,29 +31,17 @@ import {
   useTiltControls,
   useTouchMode,
 } from './TouchControls'
-import { TaxiMap } from './AirportChart'
+import { FlightMap } from './FlightMap'
 import { sim, type Panel } from './sim'
-import {
-  J,
-  nearest,
-  fieldsAt,
-  inEngadin,
-  engadinX,
-  heading,
-  formatHeading as hdg,
-  rad,
-  waterAt,
-} from './world'
-import { bounds } from './terrain'
+import { inEngadin, formatHeading as hdg, waterAt } from './world'
 const round = Math.round
 const bearing = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(d / 45) % 8]
-const dist = (f: typeof J) => Math.hypot(sim.f.p.x - f.x, sim.f.p.z - f.z)
 const sequence = (n: number) => Array.from({ length: 2 * n + 1 }, (_, i) => i - n)
 function Compass() {
   const h = sim.f.hdg
   return (
-    <div className="compass">
-      <div className="strip">
+    <div className="compass" role="group" aria-label="Aircraft heading">
+      <div className="strip" aria-hidden="true">
         {sequence(15).map((i) => {
           const a = Math.floor(h / 5) * 5 + i * 5,
             v = (a + 360) % 360
@@ -71,7 +58,12 @@ function Compass() {
           )
         })}
       </div>
-      <div className="hdg">{hdg(h)}°</div>
+      <div className="hdg">
+        <svg viewBox="0 0 82 40" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M1 8H33L41 1L49 8H81V39H1Z" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {hdg(h)}°
+      </div>
     </div>
   )
 }
@@ -90,7 +82,7 @@ function Tape({ alt = false }) {
             <div
               className={'tick ' + (x % 2 ? '' : 'major')}
               key={x}
-              style={{ top: `calc(50% + ${n / unit - x} * var(--tick-step, 5.5%))` }}
+              style={{ top: `calc(50% + ${n / unit - x} * var(--tick-step))` }}
             >
               {x % 2 === 0 && <span>{x * unit}</span>}
             </div>
@@ -102,6 +94,9 @@ function Tape({ alt = false }) {
         role="group"
         aria-label={alt ? 'Height above ground in feet' : 'Indicated airspeed in knots'}
       >
+        <svg viewBox="0 0 116 40" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M1 1H106V13L115 20L106 27V39H1Z" vectorEffect="non-scaling-stroke" />
+        </svg>
         <small aria-hidden="true">{alt ? 'ALT' : 'SPD'}</small>
         <span>{alt && f.crashed ? '—' : round(n)}</span>
       </div>
@@ -114,140 +109,6 @@ function Tape({ alt = false }) {
         <span>{alt && speed > 0 ? '+' + speed : speed}</span>
       </div>
     </div>
-  )
-}
-function marker(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, angle: number) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(angle)
-  ctx.scale(size / 20, size / 20)
-  ctx.fillStyle = '#fff'
-  ctx.shadowColor = '#0b1118'
-  ctx.shadowBlur = 4
-  ctx.fill(
-    new Path2D(
-      'M0 -20 Q3 -18 3 -12 L3 -5 18 4 18 7 3 3 2 13 7 17 7 19 0 17 -7 19 -7 17 -2 13 -3 3 -18 7 -18 4 -3 -5 -3 -12 Q-3 -18 0 -20',
-    ),
-  )
-  ctx.restore()
-}
-function MapImage({ large = false }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const f = sim.f
-  useLayoutEffect(() => {
-    const canvas = ref.current!,
-      g = canvas.getContext('2d')!,
-      w = large ? 850 : 220,
-      h = large ? 480 : 220
-    const swiss = inEngadin(f.p.x)
-    const flight = sim.normalFlight
-    const gates = flight && !flight.result ? flight.route.gates.slice(flight.captured) : []
-    const exit = gates.findIndex((g) => g.entry)
-    const track = gates.slice(0, exit < 0 ? gates.length : exit + 1).map((g) => g.position)
-    if (flight && !flight.result && exit < 0) track.push(flight.route.threshold)
-    const cx = large ? (swiss ? engadinX : -30500) : f.p.x,
-      cz = large ? (swiss ? 0 : -11900) : f.p.z
-    let scale = 0.012
-    if (large) {
-      scale = swiss ? 0.014 : 0.0099
-      for (const p of [f.p, ...track])
-        scale = Math.min(scale, 393 / (Math.abs(p.x - cx) + 1), 207 / (Math.abs(p.z - cz) + 1))
-    }
-    const key = swiss ? 'engadin' : 'region'
-    const map = bounds(key)
-    const x = (v: number) => (v - cx) * scale + w / 2,
-      z = (v: number) => (v - cz) * scale + h / 2
-    g.setTransform(2, 0, 0, 2, 0, 0)
-    g.fillStyle = '#192532'
-    g.fillRect(0, 0, w, h)
-    g.drawImage(sim.images[key].image as HTMLImageElement, x(map.x), z(map.y), map.z * scale, map.w * scale)
-    g.fillStyle = 'rgba(10,23,31,.33)'
-    g.fillRect(0, 0, w, h)
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    if (track.length) {
-      g.beginPath()
-      g.moveTo(x(f.p.x), z(f.p.z))
-      for (const p of track) g.lineTo(x(p.x), z(p.z))
-      g.lineWidth = 3
-      g.strokeStyle = '#64ffab'
-      g.stroke()
-      const next = track[0]
-      g.fillStyle = '#64ffab'
-      g.fillRect(x(next.x) - 5, z(next.z) - 5, 10, 10)
-      if (exit >= 0) {
-        const end = track[exit]
-        g.fillStyle = '#023f2c'
-        g.fillRect(x(end.x) - 24, z(end.z) - 12, 48, 24)
-        g.fillStyle = 'white'
-        g.font = 'bold 15px Inter'
-        g.fillText('END', x(end.x), z(end.z))
-      }
-    }
-    for (const field of fieldsAt(f.p.x)) {
-      const a = x(field.x),
-        b = z(field.z)
-      g.save()
-      g.translate(a, b)
-      g.rotate(field.course * rad)
-      g.fillStyle = '#ff993e'
-      g.fillRect(-2, -field.length * scale, 4, Math.max(10, field.length * scale))
-      g.beginPath()
-      g.setLineDash([5, 4])
-      g.moveTo(0, 2)
-      g.lineTo(0, large ? 42 : 70)
-      g.strokeStyle = '#ffae64'
-      g.lineWidth = 1.8
-      g.stroke()
-      g.restore()
-      g.font = 'bold 15px Inter'
-      const label = large ? field.id + '   ' + field.name : field.id
-      const width = g.measureText(label).width + 14
-      g.fillStyle = '#17232eee'
-      const top = b + (large ? 31 : Math.abs(b - 110) < 38 ? 45 : 18)
-      const labelX =
-        swiss && Math.abs(top - z(f.p.z)) < 30 ? a + (a < x(f.p.x) ? -1 : 1) * (width / 2 + 22) : a
-      g.fillRect(labelX - width / 2, top - 11, width, 22)
-      g.fillStyle = '#fff'
-      g.fillText(label, labelX, top)
-    }
-    const px = x(f.p.x),
-      py = z(f.p.z)
-    g.save()
-    g.translate(px, py)
-    g.rotate(f.hdg * rad)
-    const cone = g.createLinearGradient(0, 0, 0, -110)
-    cone.addColorStop(0, 'rgba(255,255,255,.34)')
-    cone.addColorStop(1, 'rgba(255,255,255,0)')
-    g.fillStyle = cone
-    g.beginPath()
-    g.moveTo(0, 0)
-    g.lineTo(-35, -110)
-    g.lineTo(35, -110)
-    g.fill()
-    g.restore()
-    if (!large) {
-      for (let i = 0; i < 72; i++) {
-        g.save()
-        g.translate(110, 110)
-        g.rotate(i * 5 * rad)
-        g.fillStyle = i % 9 ? '#ffffffaa' : 'white'
-        g.fillRect(-0.8, -108, 1.6, i % 9 ? 4 : 9)
-        g.restore()
-      }
-      g.fillStyle = 'white'
-      g.font = 'bold 16px Inter'
-      g.fillText('N', 110, 24)
-    }
-    marker(g, px, py, large ? 18 : 19, f.hdg * rad)
-  }, [large, sim.resetId, sim.normalFlight?.captured, Math.floor(f.elapsed * 6)])
-  return (
-    <canvas
-      aria-label={inEngadin(f.p.x) ? 'Moving map of the Engadin' : 'Moving map of the French Alps'}
-      ref={ref}
-      width={large ? 1700 : 440}
-      height={large ? 960 : 440}
-    />
   )
 }
 function FlapControl() {
@@ -391,7 +252,7 @@ const bindings = [
     ['Cycle camera', 'C'],
     ['Cockpit / chase', 'I'],
     ['Look / zoom', 'Drag', 'Scroll'],
-    ['Map', 'M'],
+    ['Map / previous view', 'M'],
     ['Hide instruments', 'H'],
     ['Pause / resume', 'P'],
     ['Reset flight', 'R'],
@@ -402,7 +263,6 @@ const titles = {
   downloads: 'Downloads',
   install: 'Install game',
   controls: 'Flight controls',
-  map: 'Navigation map',
   settings: 'Settings',
   pause: 'Flight paused',
 }
@@ -416,8 +276,6 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
     }
   }, [])
   const f = sim.f
-  const flight = sim.normalFlight
-  const next = flight?.next
   const touch = useTouchMode()
   const nested = sim.panels.length > 1
   const allAircraft = sim.menu && sim.signedIn
@@ -453,7 +311,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <div className="tiltGuide">
               <h3>Tilt</h3>
               <p>
-                Tilt left or right to roll. Every camera follows your device, even on the ground.
+                Tilt left or right to roll. The 3D cameras follow your device, even on the ground.
                 Tip the top edge toward you to raise the nose or away to lower it. Pause and resume to recenter.
               </p>
             </div>
@@ -479,7 +337,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
               Drag the scene with one finger to look around. Spread two fingers to zoom in or pinch to zoom
               out. From Chase, tap the camera once for Cockpit. Tap the frame icon to look forward and reset
-              zoom.
+              zoom. Keep tapping the camera to reach Map after Flyby. The map follows you with north up.
             </p>
           </div>
         )}
@@ -658,35 +516,6 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </p>
           </>
         )}
-        {panel === 'map' && (
-          <>
-            <MapImage large />
-            {flight && !flight.result && (
-              <div className="setting">
-                {flight.route.destination.name} · RWY {flight.route.runway}
-                <b>{(flight.remaining(f.p) / 1000).toFixed(1)} km</b>
-              </div>
-            )}
-            {next && !flight?.result && (
-              <div className="setting">
-                {next.entry ? 'END' : 'Next gate'}
-                <b>
-                  {hdg(heading(Math.atan2(next.position.x - f.p.x, f.p.z - next.position.z)))}° ·{' '}
-                  {round(next.position.y * 3.28084)} ft
-                </b>
-              </div>
-            )}
-            {fieldsAt(f.p.x).map((a) => (
-              <div className="setting" key={a.id}>
-                {a.name} · {a.id}
-                <b>
-                  {hdg(heading(Math.atan2(a.x - f.p.x, f.p.z - a.z)))}° &nbsp; {(dist(a) / 1852).toFixed(1)}{' '}
-                  NM
-                </b>
-              </div>
-            ))}
-          </>
-        )}
       </div>
     </div>
   )
@@ -806,13 +635,7 @@ export function HUD() {
       if (sim.flying) update()
     }
   }, [])
-  const f = sim.f,
-    field = nearest(f.p.x, f.p.z)
-  const atAirport =
-    f.agl < 8 &&
-    f.ias < 45 &&
-    !f.crashed &&
-    field.weight(field.along(f.p.x, f.p.z), field.across(f.p.x, f.p.z)) > 0.9
+  const f = sim.f
   const status = useFlightStatus(f)
   const open = (p: Panel) => () => sim.open(p)
   if (sim.waitingForControls) {
@@ -830,6 +653,7 @@ export function HUD() {
           (e.target.closest('button') as HTMLElement)?.blur()
       }}
     >
+      {!sim.menu && sim.view === 'Map' && <FlightMap touch={touch} />}
       {!sim.menu && !sim.hidden && !cockpit && <div className="shade" />}
       {!sim.ready && <div className="menu-poster" data-model={f.model} />}
       {sim.menu ? (
@@ -853,7 +677,7 @@ export function HUD() {
             </button>
             <button
               aria-label="Cycle camera"
-              title={`${sim.view} view · Cycle camera (C) · Cockpit (I)`}
+              title={`${sim.view} view · Cycle camera (C) · Cockpit (I) · Map (M)`}
               onClick={() => sim.action('KeyC')}
             >
               <Camera />
@@ -891,12 +715,6 @@ export function HUD() {
             )}
             {(!cockpit || touch) && <Systems touch={touch} />}
           </div>
-          <button title="Navigation map · M" className="minimap" onClick={open('map')}>
-            {atAirport ? <TaxiMap field={field} flight={f} /> : <MapImage />}
-            <span>
-              <Expand size={15} />
-            </span>
-          </button>
           {touch && sim.flying && <TouchControls tilt={tilt.enabled} />}
         </div>
       ) : (

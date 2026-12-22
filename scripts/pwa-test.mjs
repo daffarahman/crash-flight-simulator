@@ -240,6 +240,8 @@ try {
   assert.equal(await page.evaluate(() => window.motionRequests), 1)
   await joystick.tap()
   await prompt.waitFor({ state: 'hidden' })
+  await wait('.joystick')
+  await page.keyboard.press('m')
   await wait('[aria-label="Moving map of the Engadin"]')
   await wait('.joystick')
   await page.waitForFunction(() => window.activeLocks === 1)
@@ -248,6 +250,9 @@ try {
   await page.waitForFunction(() => window.activeLocks === 0)
   await click('.option:has-text("Resume flight")')
   await wait('.joystick')
+  await wait('[aria-label="Moving map of the Engadin"]')
+  await page.keyboard.press('m')
+  await wait('[aria-label="Cycle camera"][title^="Chase view"]')
   assert.equal(seen.get('/engadin.bin'), 1)
   console.log('Cold offline launch, preferences, touch controls and Swiss flight passed')
   revision = true

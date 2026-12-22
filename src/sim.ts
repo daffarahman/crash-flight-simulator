@@ -8,9 +8,9 @@ import { airborne, changeAirport, groundStarts, startsAt, type FlightStart } fro
 import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 
-const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby'] as const
+const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'map' | 'settings' | 'pause' | 'downloads' | 'install' | 'account'
+export type Panel = 'controls' | 'settings' | 'pause' | 'downloads' | 'install' | 'account'
 export type MenuStep =
   | 'mode'
   | 'normal'
@@ -103,6 +103,7 @@ export const sim = {
     return this.panels.at(-1)
   },
   view: 'Orbit' as CameraView,
+  mapReturnView: 'Chase' as Exclude<CameraView, 'Map'>,
   angle: 0.93,
   elevation: 0.132,
   zoom: 1,
@@ -184,6 +185,13 @@ export const sim = {
     this.start()
   },
   camera(view: CameraView) {
+    // Leave the 3D camera's aim and zoom intact for a quick look at the map.
+    if (view === 'Map') {
+      if (this.view !== 'Map') this.mapReturnView = this.view
+      this.view = view
+      this.dirty()
+      return
+    }
     this.intro = false
     this.align = 0
     this.view = view
@@ -256,7 +264,9 @@ export const sim = {
         this.hidden = !this.hidden
         break
       case 'KeyM':
-        this.open('map')
+        if (this.view !== 'Map') this.camera('Map')
+        else if (f.crashed && this.mapReturnView === 'Cockpit') this.camera('Chase')
+        else this.view = this.mapReturnView
         break
       case 'KeyK':
         this.open('controls')
@@ -330,8 +340,7 @@ export function keyboard() {
     if (e.repeat) return
     if (sim.panel) {
       if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.start()
-      else if ((e.code === 'KeyK' && sim.panel === 'controls') || (e.code === 'KeyM' && sim.panel === 'map'))
-        sim.close()
+      else if (e.code === 'KeyK' && sim.panel === 'controls') sim.close()
       else if (e.code === 'KeyR') sim.restart()
       return
     }
@@ -374,7 +383,7 @@ export function mouse(canvas: HTMLElement) {
       sim.close()
       return
     }
-    if (sim.menu || pointers.length === 2) return
+    if (sim.menu || sim.view === 'Map' || pointers.length === 2) return
     if (pointers.length && (pointers[0].pointerType !== 'touch' || e.pointerType !== 'touch')) return
     canvas.setPointerCapture(e.pointerId)
     pointers.push(e)
@@ -384,7 +393,7 @@ export function mouse(canvas: HTMLElement) {
     if (index < 0) return
     const previous = pointers[index]
     pointers[index] = e
-    if (sim.panel || sim.menu) return
+    if (sim.panel || sim.menu || sim.view === 'Map') return
     // Keep both positions current so either finger can resume dragging after a pinch.
     if (pointers.length === 2) {
       const other = pointers[1 - index]
@@ -416,7 +425,7 @@ export function mouse(canvas: HTMLElement) {
     if (sim.view === 'Cockpit' && !sim.panel) sim.camera('Cockpit')
   }
   canvas.onwheel = (e) => {
-    if (sim.menu || sim.panel) return
+    if (sim.menu || sim.panel || sim.view === 'Map') return
     zoomBy(Math.exp(e.deltaY * 0.0008))
   }
 }

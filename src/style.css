@@ -89,7 +89,6 @@ button > svg:not([width='14']):not([width='16']) {
 .hud {
   --button-size: 46px;
   --system-size: 66px;
-  --map-size: clamp(84px, min(13vw, 24vh), 184px);
   --tape-width: 116px;
   --control-bg: rgba(12, 25, 41, 0.52);
   pointer-events: none;
@@ -103,7 +102,10 @@ button > svg:not([width='14']):not([width='16']) {
   container-type: size;
 }
 .shade {
-  background: linear-gradient(transparent 77%, #07132270);
+  --fade: clamp(78px, 20vw, 300px);
+  background:
+    linear-gradient(transparent 77%, #07132270),
+    linear-gradient(90deg, #07172480, transparent var(--fade), transparent calc(100% - var(--fade)), #07172480);
 }
 .glass {
   background: var(--ink);
@@ -115,16 +117,11 @@ button.glass:hover {
 .flightTools,
 .compass,
 .flight-bottom,
-.minimap,
 .show {
   position: absolute;
 }
-.flightTools,
-.minimap,
-.show {
-  top: var(--edge);
-}
 .flightTools {
+  top: var(--edge);
   left: var(--edge);
   display: flex;
   gap: 8px;
@@ -163,6 +160,7 @@ button.glass:hover {
   font: 600 13px var(--mono);
 }
 .compass {
+  --ruler-height: 36px;
   left: 50%;
   transform: translateX(-50%);
   top: var(--edge);
@@ -176,10 +174,15 @@ button.glass:hover {
   overflow: hidden;
   mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
 }
+.strip {
+  height: var(--ruler-height);
+  border-bottom: 1.5px solid white;
+}
 .az {
   position: absolute;
-  top: 23px;
+  bottom: 0;
   width: 1px;
+  transform: translateX(-50%);
   background: white;
   height: 7px;
 }
@@ -196,29 +199,26 @@ button.glass:hover {
 }
 .hdg {
   position: absolute;
-  top: 46px;
+  top: calc(var(--ruler-height) - 1px);
   left: 50%;
   transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 40px;
+  padding-top: 7px;
   font-size: 19px;
 }
-.strip::after {
-  content: '';
-  position: absolute;
-  top: 23px;
-  left: calc(50% - 1px);
-  width: 2px;
-  height: 18px;
-  background: var(--accent);
-}
 .tape {
-  --readout-height: 38px;
-  --label-space: 44px;
+  --readout-height: 40px;
+  --tick-step: max(5.5%, 12px);
   position: absolute;
   top: 49%;
   height: min(40vh, 380px);
-  width: calc(5ch + var(--label-space));
+  width: var(--tape-width);
   transform: translateY(-50%);
   font-size: 24px;
+  color: white;
 }
 .ias {
   left: var(--edge);
@@ -226,24 +226,45 @@ button.glass:hover {
 .alt {
   right: var(--edge);
 }
+.tape::before,
 .ticks {
-  /* Leave the center and lower readouts clear of scrolling ticks. */
-  --scale-end: calc(100% - var(--readout-height) / 2 - 4px);
+  inset-block: calc(var(--readout-height) / 2);
+}
+.tape::before {
+  content: '';
+  position: absolute;
+  width: 70%;
+  border: 1.5px solid;
+  border-left: 0;
+}
+.ias::before,
+.ias .tick {
+  right: 0;
+}
+.alt::before,
+.alt .tick {
+  left: 0;
+}
+.alt::before,
+.alt .tape-value svg {
+  transform: scaleX(-1);
+}
+.ticks {
+  /* Keep the scrolling markings clear of the transparent pointer. */
   mask:
-    linear-gradient(transparent, #000 19%, #000 calc(var(--scale-end) - 16%), transparent var(--scale-end)),
-    linear-gradient(transparent, #000 12px calc(100% - 12px), transparent) center / 100%
-      calc(var(--readout-height) + 28px) no-repeat;
+    linear-gradient(transparent 4px, #000 14px calc(100% - 14px), transparent calc(100% - 4px)),
+    linear-gradient(transparent, #000 10px calc(100% - 10px), transparent) center / 100%
+      calc(var(--readout-height) + 36px) no-repeat;
   mask-composite: subtract;
 }
 .tick {
   position: absolute;
-  width: 9px;
+  width: 8px;
   height: 1.5px;
-  background: #fffc;
+  background: currentColor;
 }
 .tick.major {
-  width: 18px;
-  background: white;
+  width: 16px;
 }
 .tick span {
   position: absolute;
@@ -251,48 +272,50 @@ button.glass:hover {
   transform: translateY(-50%);
   font-size: 14px;
 }
-.ias .tick {
-  right: 0;
-}
-.alt .tick {
-  left: 0;
-}
 .ias .tick span {
-  right: 27px;
+  right: 22px;
 }
 .alt .tick span {
-  left: 27px;
+  left: 22px;
 }
 .readout {
   position: absolute;
-  top: 50%;
-  background: var(--ink);
-  border-radius: 3px;
-  min-width: calc(3ch + var(--label-space));
+  width: 100%;
   height: var(--readout-height);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
+  gap: 0.28em;
   transform: translateY(-50%);
-  padding: 0 8px;
 }
-.readout small {
-  font: 670 10px Inter;
-  letter-spacing: 0.4px;
-  color: #c5d4e2;
+.tape-value {
+  top: 50%;
+  padding-right: 8%;
+}
+.hdg svg,
+.tape-value svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.tape-value small {
+  font: 650 max(9px, 0.48em) Inter;
+}
+.alt .tape-value {
+  flex-direction: row-reverse;
+  padding: 0 0 0 8%;
 }
 .tape-speed {
   top: 100%;
-  background: color-mix(in srgb, var(--ink) 65%, transparent);
+  font-size: 0.82em;
 }
-.ias .readout {
-  right: 0;
-}
-.alt .readout {
-  left: 0;
-  min-width: 100%;
-  flex-direction: row-reverse;
+.tape-speed small {
+  font-size: 0.84em;
 }
 .flight-bottom {
   bottom: var(--edge);
@@ -419,32 +442,21 @@ button.glass:hover {
 .systems:has(.flap-slider) {
   margin-top: 64px;
 }
-.minimap {
-  right: var(--edge);
-  width: var(--map-size);
-  aspect-ratio: 1;
-  background: #14263b;
-  box-shadow: 0 0 0 2px #132332b3, 0 3px 12px #07162630;
-}
-.minimap:hover span {
-  background: var(--accent);
-  color: #141b24;
-}
-.minimap canvas {
-  width: 100%;
-  height: 100%;
-  border-radius: 100%;
-}
-.minimap span {
-  background: #1a2635;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
+.flight-map {
   position: absolute;
-  right: 2px;
-  bottom: 3px;
+  inset: 0;
+  background: #14263b;
+  fill: white;
+  font: 600 15px var(--mono);
+}
+.flight-map image {
+  opacity: 0.82;
+}
+.flight-map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#07132290, transparent 24%);
 }
 kbd {
   display: inline-flex;
@@ -605,8 +617,7 @@ kbd {
   margin: 0 0 14px;
   color: #ffa465;
 }
-.panel.controls,
-.panel.map {
+.panel.controls {
   width: 880px;
 }
 .bindings {
@@ -743,10 +754,6 @@ select {
 input {
   accent-color: var(--accent);
 }
-.panel.map canvas {
-  width: 100%;
-  border-radius: 12px;
-}
 .active,
 .active:hover {
   background: var(--accent);
@@ -879,8 +886,21 @@ input {
     --tape-width: 94px;
   }
   .compass {
+    --ruler-height: 32px;
     width: 32vw;
     font-size: 11px;
+  }
+  .hdg {
+    width: 68px;
+    height: 34px;
+    padding-top: 6px;
+    font-size: 16px;
+  }
+  .direction {
+    font-size: 12px;
+  }
+  .az span {
+    bottom: 16px;
   }
   .strip {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
@@ -889,25 +909,12 @@ input {
     font-size: 14px;
     gap: 3px;
   }
-  .minimap span {
-    width: 25px;
-    height: 25px;
-  }
   .tape {
     --readout-height: 34px;
-    --label-space: 36px;
     font-size: 19px;
   }
   .tick span {
     font-size: 12px;
-  }
-  .readout {
-    padding: 0 6px;
-    gap: 4px;
-  }
-  .readout small {
-    font-size: 9px;
-    letter-spacing: 0;
   }
   .bindings {
     grid-template-columns: 1fr;
@@ -916,10 +923,6 @@ input {
 @media (max-width: 680px) {
   :root {
     --edge: 12px;
-  }
-  .hdg {
-    top: 42px;
-    font-size: 16px;
   }
   .tape {
     height: 30vh;
@@ -934,21 +937,14 @@ input {
   }
 }
 @media (max-height: 500px) {
-  .minimap span {
-    display: none;
-  }
   .compass {
     top: 8px;
     width: 32vw;
   }
-  .hdg {
-    top: 42px;
-    font-size: 15px;
-  }
 }
 @media (max-width: 620px) and (min-height: 501px) {
   .compass {
-    top: calc(var(--edge) + var(--map-size) + 6px);
+    top: calc(var(--edge) + var(--button-size) + 10px);
     width: min(72vw, 320px);
   }
 }
@@ -1006,11 +1002,9 @@ input {
     --controls-bottom: calc(var(--edge) + var(--system-size) + 8px);
   }
   .tape {
-    --tick-step: max(5.5%, 10px);
-    --scale-top: calc(var(--edge) + var(--map-size) + 6px);
+    --scale-top: calc(var(--edge) + var(--button-size) + 8px);
     --scale-bottom: calc(var(--edge) + var(--readout-height) / 2);
     --scale-height: min(58cqh, 420px, 100% - var(--scale-top) - var(--scale-bottom));
-    width: var(--tape-width);
     top: max(50%, var(--scale-top) + var(--scale-height) / 2);
     height: var(--scale-height);
   }
@@ -1097,11 +1091,6 @@ input {
     background: var(--accent);
     color: #101c29;
   }
-  @container (max-height: 500px) {
-    .instruments > * {
-      --map-size: clamp(68px, 20cqh, 100px);
-    }
-  }
   @container (640px <= width < 780px) or (width < 520px) {
     .status-avatar {
       display: none;
@@ -1131,13 +1120,11 @@ input {
     }
   }
   @container (max-width: 539px) and (max-height: 500px) {
-    .instruments > * {
-      --map-size: 68px;
-    }
     .tape {
       --readout-height: 24px;
     }
-    .strip {
+    .strip,
+    .hdg svg {
       display: none;
     }
     .compass {
@@ -1146,6 +1133,8 @@ input {
     }
     .hdg {
       top: 23px;
+      height: auto;
+      padding-top: 0;
     }
   }
 }
@@ -1153,8 +1142,4 @@ input {
   .tape {
     font-size: 16px;
   }
-}
-
-.cockpit .minimap {
-  width: clamp(60px, 10vw, 115px);
 }

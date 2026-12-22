@@ -5,7 +5,6 @@ import type { Model } from './aircraft'
 import { startsAt, type GroundStart } from './starts'
 import { bounds } from './terrain'
 import { S, formatHeading, type Field } from './world'
-import type { Flight } from './flight'
 
 export const silhouettes = {
   '320':
@@ -92,48 +91,24 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
   )
 })
 
-export function TaxiMap({ field, flight }: { field: Field; flight: Flight }) {
-  const { x, z } = flight.p
-  const along = field.along(x, z)
-  const across = field.across(x, z)
-  const scale = field.alpine ? 0.92 : 0.27
+export function TaxiMap({ field, scale }: { field: Field; scale: number }) {
   return (
-    <svg className="taxi-map" viewBox="0 0 220 220" aria-label={field.name + ' taxi map'}>
-      <g
-        transform={`translate(110 110) rotate(${field.course - 90}) scale(${scale}) translate(${-along} ${-across})`}
-      >
+    <>
+      <g transform={`rotate(${field.course - 90}) scale(${scale})`}>
         <AirportSurface field={field} scale={scale} />
       </g>
       {field.ends.map((end, i) => {
-        const p = field.at(i ? field.length + 20 / scale : -20 / scale)
+        const offset = i ? field.length * scale + 24 : -24
         return (
-          <g key={end} transform={`translate(${110 + (p.x - x) * scale} ${110 + (p.z - z) * scale})`}>
-            <rect x="-15" y="-11" width="30" height="22" rx="4" fill="#0a1929" />
-            <text textAnchor="middle" y="6">
+          <g key={end} transform={`translate(${offset * field.s} ${-offset * field.c})`}>
+            <rect x="-16" y="-11" width="32" height="22" rx="4" fill="#0a1929" />
+            <text textAnchor="middle" y="5">
               {end}
             </text>
           </g>
         )
       })}
-      <circle
-        cx="110"
-        cy="110"
-        r="108"
-        stroke="#ffffffaa"
-        strokeWidth="4"
-        strokeDasharray="2 7.425"
-        fill="none"
-      />
-      <text x="110" y="27" textAnchor="middle">
-        N
-      </text>
-      <path
-        transform={`translate(110 110) rotate(${flight.hdg}) translate(-20 -20)`}
-        d={silhouettes[flight.model]}
-        stroke="#0a1929"
-        strokeWidth="2"
-      />
-    </svg>
+    </>
   )
 }
 

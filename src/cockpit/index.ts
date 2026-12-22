@@ -43,6 +43,7 @@ export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeom
     f: Flight,
     yaw: number,
     pitch: number,
+    tiltRoll: number,
     zoom: number,
     shake: boolean,
   ) {
@@ -60,7 +61,7 @@ export function cockpit(model: Flight['model'], plane: Plane, nose: T.BufferGeom
     const extra = touch.matches && world.aspect > 1 ? 5 : 0
     const lookDown = ((heavy ? 17.5 : f.fbw ? 18 : 15) + extra) * rad
     // Roll about the pilot's line of sight before sharing the pose with the outside view.
-    camera.rotation.set(pitch - lookDown, yaw, -f.touch.cameraRoll * rad, 'YXZ')
+    camera.rotation.set(pitch - lookDown, yaw, -tiltRoll * rad, 'YXZ')
     const halfFov = ((heavy ? 37 : f.fbw ? 39 : 34.25) + extra) * rad
     camera.fov = world.fov = (2 * Math.atan(Math.tan(halfFov) * span * zoom)) / rad
     camera.position.copy(f.at(eye))

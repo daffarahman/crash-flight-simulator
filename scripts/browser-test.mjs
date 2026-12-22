@@ -133,11 +133,26 @@ try {
   }
   const cycleCamera = page.getByRole('button', { name: 'Cycle camera' })
   const waitForView = (view) => wait(`[aria-label="Cycle camera"][title^="${view} view"]`)
+  const checkMap = async (label) => {
+    await waitForView('Map')
+    await wait(`.flight-map [aria-label="${label}"]`)
+    assert.deepEqual(await page.locator('.flight-map').boundingBox(), { x: 0, y: 0, ...page.viewportSize() })
+    assert.equal(await page.locator('.panel, .instruments[inert], .flight-map > :not(svg)').count(), 0)
+    assert.equal(await page.locator('.systems, .compass, .tape').count(), 4)
+  }
+  const openMap = async (label) => {
+    await waitForView('Chase')
+    await press('m')
+    await checkMap(label)
+  }
   const waitForMotion = async () => {
-    const first = await page.locator('.tape-speed span').allTextContents()
+    // The A320 can hold both ground speed and vertical speed in a bank.
+    // Wait for the flight to launch, then include the changing ground clearance.
+    await wait('.alt .tape-value span')
+    const first = await page.locator('.tape .readout span').allTextContents()
     await page.waitForFunction((initial) => {
-      const speeds = document.querySelectorAll('.tape-speed span')
-      return speeds.length === 2 && initial.some((value, i) => speeds[i].textContent !== value)
+      const readings = document.querySelectorAll('.tape .readout span')
+      return readings.length === 4 && initial.some((value, i) => readings[i].textContent !== value)
     }, first)
   }
   await wait('.menu-mode')
@@ -247,10 +262,9 @@ try {
   await wait('.status:has-text("Parking brake")')
   assert.doesNotMatch(await page.locator('.hud').innerText(), /km left|gate \d/i)
   await press('r')
-  await wait('.minimap [aria-label="Courchevel taxi map"]')
+  await openMap('Courchevel taxi map')
   await press('m')
-  await wait('.panel.map:has-text("Samedan · RWY 03")')
-  await press('m')
+  await waitForView('Chase')
   await openPause()
   await click('.pause .option:has-text("Main menu")')
   await freeFlight('Chambéry')
@@ -311,7 +325,6 @@ try {
   await click('[aria-label="Select Stand 01 on map"]')
   await wait('.free-summary button:has-text("Stand 01")')
   await startClear()
-  await wait('.minimap [aria-label="Courchevel taxi map"]')
   await wait('.status:has-text("Parking brake")')
   const notice = page.locator('.status')
   const dismiss = page.getByRole('button', { name: 'Dismiss notification' })
@@ -328,7 +341,7 @@ try {
   assert.equal(await page.locator('.systems button svg').count(), 0)
   await pressNumberKeys()
   await wait('.hdg:has-text("045°")')
-  await wait('.minimap [aria-label="Courchevel taxi map"]')
+  assert.equal(await page.locator('.minimap, .flight-map').count(), 0)
   assert.equal(await pauseMenu.innerText(), '')
   assert.equal(await page.locator('.aircraft, .dock, .supplement, .radioAlt').count(), 0)
   assert.deepEqual(
@@ -338,25 +351,55 @@ try {
     ['Pause menu', 'Cycle camera', 'Enable sound'],
   )
   const tools = await page.locator('.flightTools').boundingBox()
-  const map = await page.locator('.minimap').boundingBox()
   const systems = await page.locator('.systems').boundingBox()
-  assert.ok(tools.x < 50 && tools.y < 50 && tools.y === map.y && map.x > 1000)
+  assert.ok(tools.x < 50 && tools.y < 50)
   assert.ok(Math.abs(systems.x + systems.width / 2 - page.viewportSize().width / 2) < 1 && systems.y > 600)
   assert.deepEqual(await page.locator('.ias .readout small').allTextContents(), ['SPD', 'GS'])
   assert.deepEqual(await page.locator('.alt .readout small').allTextContents(), ['ALT', 'VS'])
+  const outlines = await page.locator('.tape-value svg path, .hdg svg path').evaluateAll((paths) =>
+    paths.map((path) => {
+      const style = getComputedStyle(path)
+      return [style.fill, style.stroke]
+    }),
+  )
+  assert.deepEqual(outlines, Array(3).fill(['none', 'rgb(255, 255, 255)']))
+  assert.equal(await page.locator('.tape-speed svg').count(), 0)
+  assert.ok(
+    await page.locator('.compass, .hdg, .tape, .readout, .readout small').evaluateAll((elements) =>
+      elements.every((element) => {
+        const style = getComputedStyle(element)
+        return (
+          style.color === 'rgb(255, 255, 255)' &&
+          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          style.textShadow === 'none' &&
+          style.boxShadow === 'none' &&
+          style.filter === 'none'
+        )
+      }),
+    ),
+  )
   assert.deepEqual(await page.locator('.tape-speed span').allTextContents(), ['0', '0'])
   assert.equal(await page.locator('.alt .tape-value span').innerText(), '0')
-  await click('.minimap')
-  await wait('.panel.map canvas')
-  assert.equal(await page.locator('.panel.map button:has-text("Choose a flight")').count(), 0)
-  await press('Escape')
   assert.equal(await page.locator('.hud [title="Settings"]').count(), 0)
   assert.equal(await cycleCamera.innerText(), '')
   const cameraBox = await cycleCamera.boundingBox()
   assert.equal(cameraBox.width, cameraBox.height)
-  for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Chase']) {
+  for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Map', 'Chase']) {
     await cycleCamera.click()
     await waitForView(view)
+    if (view === 'Map') {
+      await checkMap('Courchevel taxi map')
+      await page.mouse.move(750, 300)
+      await page.mouse.down()
+      await page.mouse.move(450, 200, { steps: 3 })
+      await page.mouse.up()
+      await page.mouse.wheel(0, 400)
+      await waitForView('Map')
+      await press('h')
+      await wait('.flight-map .map-aircraft')
+      await wait('[title="Show instruments"]')
+      await press('h')
+    } else assert.equal(await page.locator('.flight-map, .minimap').count(), 0)
     if (view === 'Cockpit') {
       await wait('.cockpit')
       assert.equal(await page.locator('.tape, .compass').count(), 0)
@@ -399,7 +442,8 @@ try {
   await wait('.status:has-text("Parking brake")')
   assert.equal(await pauseMenu.innerText(), '')
   await page.keyboard.down('w')
-  await page.waitForFunction(() => Number(document.querySelector('input[aria-label=Throttle]')?.value) > 0)
+  await openMap('Courchevel taxi map')
+  await page.waitForFunction(() => Number(document.querySelector('input[aria-label=Throttle]')?.value) > 10)
   await page.keyboard.up('w')
   await page.locator('.status:has-text("Parking brake")').waitFor({ state: 'hidden' })
   await press('p')
@@ -421,7 +465,8 @@ try {
   await freeFlight('Chambéry')
   await freeSpot('Runway', 'Runway 36')
   await startClear()
-  await wait('.minimap [aria-label="Chambéry taxi map"]')
+  await openMap('Chambéry taxi map')
+  await press('m')
   assert.equal(await pauseMenu.innerText(), '')
   assert.equal(await page.locator('.alt .tape-value span').innerText(), '0')
   await wait('.systems:has-text("FIXED")')
@@ -446,8 +491,18 @@ try {
   await flapButton.click()
   await flapSlider.waitFor({ state: 'hidden' })
   await chooseScenario('Alpine flight')
-  await wait('.minimap canvas')
+  await openMap('Moving map of the French Alps')
+  const marker = await page.locator('.map-aircraft').evaluate((g) => {
+    const { e, f } = g.getScreenCTM()
+    return { x: Math.round(e), y: Math.round(f) }
+  })
+  assert.deepEqual(marker, { x: page.viewportSize().width / 2, y: page.viewportSize().height / 2 })
+  const position = await page.locator('.flight-map image').getAttribute('x')
   await waitForMotion()
+  await page.waitForFunction(
+    (x) => document.querySelector('.flight-map image').getAttribute('x') !== x,
+    position,
+  )
   assert.ok(Number(await page.locator('.alt .tape-value span').innerText()) > 0)
   await press('p')
   await click('.pause .option:has-text("Main menu")')
@@ -480,7 +535,7 @@ try {
   await page.locator('.panel.pause').waitFor({ state: 'hidden' })
   await openPause()
   await launchRunway36()
-  await wait('.minimap [aria-label="Chambéry taxi map"]')
+  await waitForView('Chase')
   await press('c')
   await waitForView('Cockpit')
   await press('r')
@@ -507,8 +562,9 @@ try {
   await wait('.panel.controls')
   await press('Escape')
   await press('m')
-  await wait('.panel.map')
-  await press('Escape')
+  await checkMap('Chambéry taxi map')
+  await press('m')
+  await waitForView('Wing')
   await chooseScenario('Alpine flight')
   await waitForView('Chase')
   await press('g')
@@ -532,22 +588,18 @@ try {
   await wait('.hdg:has-text("225°")')
   await chooseApproach('Samedan', '03')
   await wait('.hdg:has-text("027°")')
-  await press('m')
-  await wait('.panel.map [aria-label="Moving map of the Engadin"]')
-  await wait('.panel.map .setting:has-text("LSZS")')
-  assert.equal(await page.locator('.panel.map .setting').count(), 1)
-  await press('Escape')
+  await openMap('Moving map of the Engadin')
   await openPause()
   await click('.pause .option:has-text("Main menu")')
   await freeFlight('Samedan')
   await freeSpot('Runway', 'Runway 21')
   await startClear()
-  await wait('.minimap [aria-label="Samedan taxi map"]')
+  await openMap('Samedan taxi map')
   await wait('.hdg:has-text("207°")')
   await press('r')
   await wait('.status:has-text("Parking brake")')
   await chooseScenario('Engadin valley')
-  await wait('.minimap [aria-label="Moving map of the Engadin"]')
+  await openMap('Moving map of the Engadin')
   await waitForMotion()
   console.log('Samedan approach, map, runway restart and valley flight passed')
   await chooseScenario('Water landing')
@@ -619,11 +671,18 @@ try {
       const { sim } = await import('/src/sim.ts')
       return { angle: sim.angle, elevation: sim.elevation, zoom: Math.round(sim.zoom * 100) / 100 }
     })
-  for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Chase']) {
+  for (const view of ['Cockpit', 'Orbit', 'Wing', 'Flyby', 'Map', 'Chase']) {
     await waitForView(view)
     const initial = server && (await cameraState())
     await pinch('touchStart', 60)
     await pinch('touchMove', 100)
+    if (view === 'Map') {
+      await touch('touchEnd')
+      await checkMap('Chambéry taxi map')
+      if (server) assert.deepEqual(await cameraState(), initial)
+      await cycleCamera.click()
+      continue
+    }
     if (server) assert.deepEqual(await cameraState(), { ...initial, zoom: 0.6 })
     await pinch('touchMove', 50)
     await touch(view === 'Orbit' ? 'touchCancel' : 'touchEnd')
@@ -631,6 +690,7 @@ try {
     await waitForView(view)
     if (view !== 'Chase') await cycleCamera.click()
   }
+  await openMap('Chambéry taxi map')
   await touch('touchStart', stick, knob, brake)
   await touch('touchMove', roll, steer, brake)
   await wait('.wheelBrake[aria-pressed=true]')
@@ -650,6 +710,8 @@ try {
   await wait('.wheelBrake[aria-pressed=false]')
   await wait('.joystick[data-centered=true]')
   await wait('.throttle[data-centered=true][aria-valuenow="50"]')
+  await waitForView('Map')
+  await cycleCamera.click()
   await waitForView('Chase')
   await touch('touchStart', stick, half, brake)
   await touch('touchMove', roll, { ...half, x: half.x - 40 }, brake)
@@ -707,7 +769,7 @@ try {
     assert.ok(right.x > width / 2 && right.x + right.width <= width - side && right.height > right.width)
     assert.ok(bar.x >= side && bar.x + bar.width <= width - side && bar.y + bar.height <= height - bottom)
     const tools = await box('.flightTools')
-    const map = await box('.minimap')
+    assert.equal(await page.locator('.minimap, .flight-map').count(), 0)
     assert.ok(tools.y >= top && left.y > tools.y + tools.height)
     assert.ok(left.y + left.height < bar.y && right.y + right.height < bar.y)
     const circles = await page.locator('.flightTools button, .systems button').evaluateAll((buttons) =>
@@ -726,8 +788,8 @@ try {
       const tape = await box(scale)
       const readout = await box(scale + ' .tape-value')
       const speed = await box(scale + ' .tape-speed')
-      // The scales extend beside the controls, from below the map into the lower half of the HUD.
-      assert.ok(tape.y > map.y + map.height && tape.height >= (height - top - bottom) / 2)
+      // The scales extend beside the controls, starting below the flight tools.
+      assert.ok(tape.y > tools.y + tools.height && tape.height >= (height - top - bottom) / 2)
       assert.ok(scale === '.ias' ? tape.x + tape.width < left.x : tape.x > right.x + right.width)
       assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height <= height - bottom)
       assert.equal(speed.height, readout.height)
@@ -835,7 +897,7 @@ try {
   await pick('takeoff', 'Runway 21')
   await pick('landing', 'Runway 21')
   await click('.route-summary .menu-action:has-text("Start flight")')
-  await wait('.minimap [aria-label="Samedan taxi map"]')
+  await openMap('Samedan taxi map')
   await press('r')
   await openPause()
   await wait('.pause header:has-text("Cessna 172")')
@@ -843,7 +905,7 @@ try {
   await freeFlight('Samedan')
   await freeSpot('Final Approach', 'Runway 03')
   await startClear()
-  await wait('.minimap [aria-label="Moving map of the Engadin"]')
+  await openMap('Moving map of the Engadin')
   console.log('Expired session, guest circuit, restart and guest Free Flight passed')
   assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'engadin.bin', 'land.bin', 'samedan.bin', 'sky.jpg'])

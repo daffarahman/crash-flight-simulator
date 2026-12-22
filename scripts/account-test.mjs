@@ -369,6 +369,8 @@ async function testLocalPilot(browser) {
     await click('Scenarios')
     await page.locator('.menu-choices button:has-text("Alpine flight")').click()
     await page.locator('.menu-action:has-text("Start flight")').click()
+    await page.getByLabel('Cycle camera').waitFor()
+    await page.keyboard.press('m')
     await page.getByLabel('Moving map of the French Alps').waitFor()
     await click('Pause menu')
     await page.locator('.pausedAircraft:has-text("Boeing")').waitFor()
