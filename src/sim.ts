@@ -7,6 +7,7 @@ import { preferences, savePreferences } from './preferences'
 import { airborne, changeAirport, groundStarts, startsAt, type FlightStart } from './starts'
 import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
+import { defaultTime, FlightClock } from './time'
 
 const views = ['Chase', 'Cockpit', 'Orbit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
@@ -27,6 +28,7 @@ export type MenuStep =
   | 'free-map'
   | 'scenarios'
   | 'scenario-ready'
+  | 'time'
 export type Player = { id: string; displayName: string }
 const guestRunway = startsAt(S, 'Runway')[0]
 
@@ -50,6 +52,11 @@ export const sim = {
     return !!this.player
   },
   f: new Flight(starterModel),
+  startMinutes: defaultTime,
+  clock: new FlightClock(),
+  get localTime() {
+    return this.clock.minutes(this.startMinutes)
+  },
   images: {} as Images,
   buildings: undefined as Float32Array | undefined,
   geos: {} as Partial<Record<Model, PlaneData>>,
@@ -75,6 +82,7 @@ export const sim = {
     if (changed) {
       const runway = player ? groundStarts[0] : guestRunway
       this.departure = runway
+      this.startMinutes = defaultTime
       this.route = planRoute(runway, runway)
       if (!this.menu) this.mainMenu()
       this.menu = 'mode'
@@ -126,6 +134,7 @@ export const sim = {
   sound: () => {},
   notify: () => {},
   mainMenu() {
+    this.clock.reset()
     this.menu = 'mode'
     this.menuHistory.length = 0
     this.running = this.hidden = false
@@ -172,6 +181,7 @@ export const sim = {
     const start = 'gates' in plan ? plan.start : plan
     if (!this.normalFlight && 'd' in start) this.departure = start
     this.f.reset(start, model)
+    this.clock.reset()
     this.runwayObstacle = obstacle ? Flight.parkedAcross(start.field, obstacle) : undefined
     this.resetId++
     this.running = false
@@ -213,17 +223,20 @@ export const sim = {
     }
     this.running = true
     this.panels.length = 0
+    this.clock.setRunning(this.flying)
     this.sound()
     this.dirty()
   },
   open(p: Panel) {
     this.f.keys.clear()
     this.panels.push(p)
+    this.clock.setRunning(false)
     this.dirty()
   },
   close() {
     if (this.panel === 'pause' && this.f.limit) return
     this.panels.pop()
+    this.clock.setRunning(this.flying)
     this.dirty()
   },
   pause() {

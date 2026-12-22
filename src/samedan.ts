@@ -1,16 +1,18 @@
 import * as T from 'three'
 import { engadinX, height, S } from './world'
 import { obstacles } from './structure'
+import { windowLights } from './lights'
 
 type Style = 'village' | 'workshop' | 'hangar' | 'terminal'
 
 // Upper half of each texture is the wall, lower half is the roof. Even
 // the large hangar doors, glazing, signs and roof seams are just pixels.
-function buildingTexture(style: Style) {
+function buildingMaterial(style: Style) {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = 512
   const c = canvas.getContext('2d')!
+  const windows = windowLights(canvas.width, canvas.height)
   function rect(color: string, x: number, y: number, w: number, h: number) {
     c.fillStyle = color
     c.fillRect(x, y, w, h)
@@ -35,6 +37,7 @@ function buildingTexture(style: Style) {
       for (let y = 63; y < 225; y += 13) rect('#47505644', x + 3, y, 58, 1)
       c.fillStyle = glass
       c.fillRect(x + 5, 87, 54, 36)
+      windows.pane(x + 5, 87, 54, 36)
       rect('#293336', x + 5, 154, 54, 17)
     }
     rect('#9e3429', 0, 30, 1024, 6)
@@ -48,6 +51,10 @@ function buildingTexture(style: Style) {
         rect('#f4edda', left - 4, y - 3, w + 8, 50)
         c.fillStyle = glass
         c.fillRect(left, y, w, 43)
+        if ((!terminal || y !== 98) && !(y === 162 && Math.abs(left - 488) < 70)) {
+          windows.pane(left, y, w / 2, 43)
+          windows.pane(left + w / 2 + 3, y, w / 2 - 3, 43)
+        }
         rect('#e1dccd', left + w / 2, y, 3, 43)
         rect('#302d2988', left - 5, y + 46, w + 10, 4)
       }
@@ -71,7 +78,9 @@ function buildingTexture(style: Style) {
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   texture.anisotropy = 4
-  return texture
+  const material = new T.MeshLambertMaterial({ map: texture })
+  windows.apply(material)
+  return material
 }
 
 export function samedan(boxes: Float32Array) {
@@ -92,7 +101,7 @@ export function samedan(boxes: Float32Array) {
   }
   const matrix = new T.Matrix4()
   for (const [style, indices] of batches) {
-    const material = new T.MeshLambertMaterial({ map: buildingTexture(style) })
+    const material = buildingMaterial(style)
     const mesh = new T.InstancedMesh(geometry, material, indices.length)
     mesh.castShadow = mesh.receiveShadow = true
     indices.forEach((i, index) => {

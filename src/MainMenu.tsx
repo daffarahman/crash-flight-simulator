@@ -9,6 +9,10 @@ import {
   CircleParkingOff,
   Plane,
   PlaneTakeoff,
+  Sun,
+  Sunrise,
+  Sunset,
+  Moon,
   Route as RouteIcon,
   TriangleAlert,
 } from 'lucide-react'
@@ -33,6 +37,75 @@ import {
 import { touchPortrait, usePwa } from './pwa'
 import './menu.css'
 import { Airports, Hangar } from './Hangar'
+import { clockText } from './time'
+
+const presets = [
+  { name: 'Sunrise', minutes: 390, icon: Sunrise },
+  { name: 'Noon', minutes: 720, icon: Sun },
+  { name: 'Sunset', minutes: 1050, icon: Sunset },
+  { name: 'Night', minutes: 1170, icon: Moon },
+]
+
+export function TimeIcon({ minutes }: { minutes: number }) {
+  if (minutes < 300 || minutes >= 1140) return <Moon />
+  if (minutes < 450) return <Sunrise />
+  if (minutes >= 990) return <Sunset />
+  return <Sun />
+}
+
+function TimePicker() {
+  const value = sim.startMinutes
+  const hour = Math.floor(value / 60)
+  const minute = value % 60
+  function change(time: number) {
+    sim.startMinutes = time
+    sim.dirty()
+  }
+  function digits(count: number) {
+    return Array.from({ length: count }, (_, i) => (
+      <option key={i} value={i}>
+        {String(i).padStart(2, '0')}
+      </option>
+    ))
+  }
+  return (
+    <div className="time-picker" role="group" aria-label="Start time">
+      <div className="time-digits">
+        <select aria-label="Hour" value={hour} onChange={(e) => change(+e.target.value * 60 + minute)}>
+          {digits(24)}
+        </select>
+        <span>:</span>
+        <select aria-label="Minute" value={minute} onChange={(e) => change(hour * 60 + +e.target.value)}>
+          {digits(60)}
+        </select>
+      </div>
+      <div className="time-scale">
+        <input
+          type="range"
+          aria-label="Time of day"
+          min={0}
+          max={1439}
+          value={value}
+          aria-valuetext={clockText(value)}
+          onChange={(e) => change(e.target.valueAsNumber)}
+        />
+        <small>Local time · 24-hour day</small>
+      </div>
+      <div className="time-presets">
+        {presets.map(({ name, minutes, icon: Icon }) => (
+          <button key={name} aria-pressed={minutes === value} onClick={() => change(minutes)}>
+            <Icon />
+            {name}
+          </button>
+        ))}
+      </div>
+      <button className="time-done" aria-label="Done" onClick={() => sim.menuBack()}>
+        <Check />
+        <span>Done</span>
+      </button>
+    </div>
+  )
+}
 
 function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?: Model }) {
   const { online, applying } = usePwa()
@@ -73,16 +146,28 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
     else label = 'Download'
   }
   return (
-    <button
-      className="menu-action"
-      onClick={missing ? () => download(missing) : launch}
-      disabled={applying || checking || (missing ? missing.busy || !online : !sim.ready)}
-    >
-      <span className="mode-symbol">
-        <PlaneTakeoff />
-      </span>
-      <strong>{label}</strong>
-    </button>
+    <>
+      <button
+        className="time-button"
+        aria-label={'Start time · ' + clockText(sim.startMinutes)}
+        onClick={() => sim.menuNext('time')}
+      >
+        <small>
+          <TimeIcon minutes={sim.startMinutes} /> Time
+        </small>
+        <strong>{clockText(sim.startMinutes)}</strong>
+      </button>
+      <button
+        className="menu-action"
+        onClick={missing ? () => download(missing) : launch}
+        disabled={applying || checking || (missing ? missing.busy || !online : !sim.ready)}
+      >
+        <span className="mode-symbol">
+          <PlaneTakeoff />
+        </span>
+        <strong>{label}</strong>
+      </button>
+    </>
   )
 }
 
@@ -275,12 +360,19 @@ export function MainMenu({ step }: { step: MenuStep }) {
   const plan = useMemo(() => (approach ? finalApproach(spot) : spot), [approach, spot])
   const { start, landing } = sim.route
   const leaving = step !== page
+  // Keep the departure preview and any ongoing downloads behind the time picker.
+  const setupPage = page === 'time' ? (leaving ? step : sim.menuHistory.at(-1) ?? 'mode') : page
   function previewField() {
-    if (page === 'scenarios' || page === 'scenario-ready') return scenario.field
-    if (page === 'landing') return landing.field
-    if (page === 'takeoff' || page === 'destination' || page === 'route' || page === 'route-map')
+    if (setupPage === 'scenarios' || setupPage === 'scenario-ready') return scenario.field
+    if (setupPage === 'landing') return landing.field
+    if (
+      setupPage === 'takeoff' ||
+      setupPage === 'destination' ||
+      setupPage === 'route' ||
+      setupPage === 'route-map'
+    )
       return start.field
-    if (page.startsWith('free-') || page === 'obstacle') return spot.field
+    if (setupPage.startsWith('free-') || setupPage === 'obstacle') return spot.field
   }
   const preview = previewField()
   useLayoutEffect(() => {
@@ -293,9 +385,13 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   // Browsing the scenario carousel shouldn't fetch its initially highlighted region.
   const other =
-    page === 'landing' ? start.field : page === 'route' || page === 'route-map' ? landing.field : undefined
+    setupPage === 'landing'
+      ? start.field
+      : setupPage === 'route' || setupPage === 'route-map'
+        ? landing.field
+        : undefined
   const maps = sceneryPacks(page === 'scenarios' ? undefined : preview, other)
-  const runwayModel = page === 'free-ready' || page === 'free-map' ? obstacle : undefined
+  const runwayModel = setupPage === 'free-ready' || setupPage === 'free-map' ? obstacle : undefined
   const player = aircraftPacks[sim.f.model]
   useFlightPack(maps[0])
   useFlightPack(maps[1])
@@ -320,6 +416,8 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   function choices() {
     switch (page) {
+      case 'time':
+        return <TimePicker />
       case 'mode':
         return <Modes />
       case 'normal':
@@ -448,7 +546,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
                 setPage(step)
             }}
           >
-            {page !== 'mode' && (
+            {page !== 'mode' && page !== 'time' && (
               <button className="menu-back" aria-label="Back" onClick={() => sim.menuBack()}>
                 <ArrowLeft />
                 <span>Back</span>

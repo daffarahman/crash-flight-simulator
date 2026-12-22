@@ -16,6 +16,12 @@ Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each 
 
 Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. **Sound** at the lower right toggles audio without opening the menu.
 
+Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
+
+The upper-right clock runs in real time from the start you choose. One minute of play advances it by one minute, and a full day takes 24 hours. Time keeps moving in Map view, pauses with the flight and stays continuous across scenery transfers. Resetting the flight restores your chosen start time.
+
+The simulator uses a repeating equinox day at 46° N with a full moon. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
+
 The Cessna 172 and shared sky download automatically. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
 
 The menu shows the selected aircraft in 3D over an airport photo until the terrain is ready. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
@@ -273,7 +279,7 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
 - `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. `src/cockpit/` draws live instruments into a single panel texture per aircraft. The A320 projects the artwork onto its original screens, buttons and gauges. Its two sidesticks replace the yokes. The Cessna uses its original recessed dial faces. The 707 panel, glare shield, floor and rear wall follow cross-sections of its nose mesh. Its reflective glazing uses the original window triangles. A second camera pass draws the same aircraft at close range without changing the terrain's depth precision.
-- `src/lens.ts` darkens the upper edge of the scene and adds a lens flare when the sun is in view. In **Alpine flight**, drag up and left on the scenery to orbit below the aircraft and look toward the sun.
+- `src/daylight.ts` drives sky color, fog, reflections and lighting from the flight clock. Terrain tiles store normals and sample a reduced elevation grid to shade slopes behind ridges. `src/lights.ts` places aircraft and ground lights. Street lighting in France is procedural, while Samedan uses the building footprints. `src/lens.ts` adds a flare when the sun is visible.
 
 ## Impact examples
 

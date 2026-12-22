@@ -5,7 +5,9 @@ import { sim, mouse, pauseForInterruption } from './sim'
 import { touchPortrait } from './pwa'
 import { FrameBudget } from './frameBudget'
 import { smoothCameraRoll } from './tilt'
-import { landscape, environment, woods, sunlight } from './terrain'
+import { landscape, environment, woods } from './terrain'
+import { daylight, setDaylight, starField } from './daylight'
+import { aircraftLights, groundLights } from './lights'
 import { aircraftLayer, cockpit } from './cockpit'
 import { models, type Model } from './aircraft'
 import { makePlane } from './plane'
@@ -30,10 +32,14 @@ function build() {
   const markers = guidance(),
     terrain = landscape(sim.images)
   const sky = environment(sim.images),
+    stars = starField(),
+    lights = aircraftLights(),
     shade = vignette(),
     flare = sunFlare(),
     sun = new T.DirectionalLight(0xffecd1, 2.05)
   const ambient = new T.HemisphereLight(0xd5e6ff, 0x968674, 1.7)
+  sky.add(stars.stars)
+  lights.points.layers.set(aircraftLayer)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -64, right: 64, top: 64, bottom: -64, near: 1, far: 360 })
   sun.shadow.mapSize.set(1024, 1024)
@@ -46,6 +52,12 @@ function build() {
   obstacles.length = 0
   const fields = airportTraffic(parked, sim.geos, sim.images.sky)
   scene.add(sky, shade, flare, terrain.group, markers.group, fields.group, ambient, sun, sun.target)
+  const ground = new Set<ReturnType<typeof groundLights>>()
+  function addLights(group: T.Group, buildings?: Float32Array) {
+    const lamps = groundLights(buildings)
+    ground.add(lamps)
+    group.add(lamps)
+  }
   function buildFrance() {
     const group = new T.Group()
     const lakes = water(sim.images.sky)
@@ -53,6 +65,7 @@ function build() {
     // The apron must be populated before the optional runway aircraft.
     fields.reset()
     group.add(lakes.group, forest, frenchAirports(fields.park))
+    addLights(group)
     scene.add(group)
     return { group, forest, lakes }
   }
@@ -111,6 +124,7 @@ function build() {
     if (loaded && !swiss) france ??= buildFrance()
     if (loaded && swiss && !village) {
       village = samedan(sim.buildings!)
+      addLights(village, sim.buildings)
       scene.add(village)
     }
     if (village) village.visible = swiss
@@ -125,6 +139,7 @@ function build() {
       fly.set(0, 0, 0)
       accumulator = 0
       preparePlanes(f.model)
+      planes[f.model]!.group.add(lights.points)
       fields.reset(sim.runwayObstacle)
     }
     if (sim.flying) {
@@ -135,6 +150,7 @@ function build() {
         accumulator -= stepTime
         if (sim.normalFlight?.transition) {
           accumulator = 0
+          sim.clock.setRunning(false)
           sim.dirty()
           break
         }
@@ -148,6 +164,7 @@ function build() {
     if (first) {
       first = false
       sim.ready = true
+      sim.clock.setRunning(sim.flying)
       sim.dirty()
     }
     if (lastTime > 0.05) {
@@ -165,16 +182,40 @@ function build() {
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
     const previewTime = sim.menu ? preview.time + previewDelta : -1
     const inside = sim.view === 'Cockpit'
+    const minutes = sim.localTime
+    setDaylight(minutes, sim.menu ? undefined : f.p)
+    for (const lamps of ground) lamps.visible = daylight.lamps.value > 0
+    stars.update(minutes)
+    lights.update(f, previewTime)
     plane.update(f, inside, previewTime)
     cabin.update(f, inside)
     propeller.visible = previewTime > 0 && f.model === '172'
     if (propeller.visible) propeller.rotation.z = previewTime * 18
     fields.update()
+    const { sun: solar, keyDir, keyTint, fillTint, horizon } = daylight
+    const direct = keyTint.value
+    sun.color.setHex(0xffecd1).multiply(direct).multiply(direct)
+    sun.intensity = 2.05 * daylight.exposureAtPlane.value
+    ambient.color.setHex(0xd5e6ff).multiply(fillTint.value).multiply(fillTint.value)
+    ambient.groundColor.setHex(0x968674).multiply(fillTint.value).multiply(fillTint.value)
+    world.fog?.color.copy(horizon.value).convertSRGBToLinear()
     sun.castShadow = !sim.menu && f.agl < 95
+    sun.shadow.intensity =
+      0.53 * smooth(0, 0.09, keyDir.value.y) * (1 - smooth(72, 95, f.agl)) * daylight.exposureAtPlane.value
     tiltRoll = fresh || !sim.flying || f.crashed ? 0 : smoothCameraRoll(tiltRoll, f.touch.cameraRoll, delta)
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
-      preview.update(f, plane.group, camera, sim.menu, previewDelta, window.innerHeight, field, sim.menuFrame)
+      preview.update(
+        f,
+        plane.group,
+        camera,
+        sim.menu,
+        previewDelta,
+        window.innerHeight,
+        field,
+        sim.menuFrame,
+        keyDir.value,
+      )
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
       fly.set(0, 0, 0)
@@ -188,8 +229,9 @@ function build() {
     if (!swiss) france?.lakes.update(f, camera, quality)
     fx.update(camera)
     sky.position.copy(camera.position)
-    flare.position.copy(camera.position).addScaledVector(sunlight, 40000)
-    sun.position.copy(plane.group.position).addScaledVector(sunlight, 160)
+    flare.visible = loaded && solar.value.y > 0
+    flare.position.copy(camera.position).addScaledVector(solar.value, 40000)
+    sun.position.copy(plane.group.position).addScaledVector(keyDir.value, 160)
     sun.target.position.copy(plane.group.position)
     if (inside) return cabin
   }
@@ -252,7 +294,8 @@ function build() {
     )
     if (sim.view === 'Wing' || sim.view === 'Flyby') {
       // These cameras have fixed positions, so zoom the lens instead of moving closer.
-      const fov = sim.view === 'Wing' ? 64 : clamp((2600 * scale) / camera.position.distanceTo(target), 12, 52)
+      const fov =
+        sim.view === 'Wing' ? 64 : clamp((2600 * scale) / camera.position.distanceTo(target), 12, 52)
       camera.fov = (2 * Math.atan(Math.tan((fov * rad) / 2) * sim.zoom)) / rad
     } else camera.fov = 42
     camera.clearViewOffset()
@@ -268,6 +311,11 @@ function build() {
     if (roll) camera.rotateZ(-roll * rad)
   }
   function dispose() {
+    for (const obj of [sky, stars.stars, lights.points, ...ground]) {
+      obj.geometry.dispose()
+      obj.material.dispose()
+    }
+    terrain.dispose()
     propeller.geometry.dispose()
     propeller.material.dispose()
     for (const cabin of Object.values(cabins)) cabin.dispose()

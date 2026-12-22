@@ -20,7 +20,8 @@ import {
   PlaneLanding,
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
-import { MainMenu } from './MainMenu'
+import { MainMenu, TimeIcon } from './MainMenu'
+import { clockText } from './time'
 import { Downloads, InstallHelp } from './Offline'
 import { toggleFullscreen, useFlightWakeLock } from './pwa'
 import {
@@ -531,6 +532,7 @@ function MapTransfer({ flight }: { flight: NormalFlight }) {
         if (flight !== sim.normalFlight) return
         if (transition === 'loading') flight.enterMap(sim.f)
         else flight.transition = undefined
+        sim.clock.setRunning(sim.flying)
         sim.dirty()
       },
       transition === 'loading' ? 600 : 950,
@@ -638,6 +640,8 @@ export function HUD() {
   }, [])
   const f = sim.f
   const status = useFlightStatus(f)
+  const minutes = sim.localTime
+  const time = clockText(minutes, true)
   const open = (p: Panel) => () => sim.open(p)
   if (sim.waitingForControls) {
     return (
@@ -692,6 +696,10 @@ export function HUD() {
               </button>
             )}
           </div>
+          <time className="flight-clock" aria-label={'Local time ' + time}>
+            <TimeIcon minutes={minutes} />
+            {time}
+          </time>
           {!cockpit && (
             <>
               <Compass />

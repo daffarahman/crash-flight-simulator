@@ -4,7 +4,8 @@ import { aircraft, type Model } from './aircraft'
 import { buildStructure, type Seam } from './structure'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { smooth } from './world'
-import { skyShader, sunlight } from './terrain'
+import { skyShader, daylight } from './daylight'
+import { beaconPulse, fixtures } from './lights'
 import { glassShader } from './cockpit/glass'
 import { airbusDeformation, airbusFinish } from './airbusMaterial'
 
@@ -195,11 +196,15 @@ function finish(sky: T.Texture, count: number, deformation: string, model: Model
     defines: { LIGHT_PLANE: +(model === '172'), AIRBUS: +(model === '320') },
     side: T.DoubleSide,
     uniforms: {
-      sun: { value: sunlight },
+      ...daylight,
       sky: { value: sky },
       propAngle: { value: 0 },
       previewTime: { value: -1 },
       throttle: { value: 0 },
+      powered: { value: false },
+      beacon: { value: 0 },
+      beaconPos: { value: new T.Vector3().fromArray(fixtures[model].beacon) },
+      tipPos: { value: new T.Vector3().fromArray(fixtures[model].tip) },
       bay: { value: 1 },
       panel: { value: null as T.Texture | null },
       inside: { value: false },
@@ -255,7 +260,9 @@ function finish(sky: T.Texture, count: number, deformation: string, model: Model
       varying float mat,cabinFacing;
       ${skyShader}
       uniform sampler2D panel;
-      uniform bool inside;
+      uniform bool inside, powered;
+      uniform float beacon;
+      uniform vec3 beaconPos,tipPos;
       uniform float previewTime,propAngle;
       varying float damage,soot;
       float grain(vec3 p){
@@ -279,6 +286,7 @@ function finish(sky: T.Texture, count: number, deformation: string, model: Model
         float x=abs(p.x),y=p.y,z=p.z;
         int m=int(mat+.5);
         vec3 N=normalize(n),eye=normalize(viewDir);
+        vec3 cabinLight=mix(vec3(.52,.5,.51),vec3(1.),day);
         if(dot(N,eye)<0.)N=-N;
         vec3 R=reflect(-eye,N);
         vec3 white=vec3(.955,.965,.98);
@@ -300,13 +308,13 @@ function finish(sky: T.Texture, count: number, deformation: string, model: Model
           vec3 trim=vec3(.135,.146,.16);
           if(z>-.3)trim=vec3(.34,.30,.265);
           if(z<-.62&&z>-.678&&abs(y-.0067)<.018&&abs(p.x-.047)<.018)trim=vec3(.69,.12,.07);
-          float shade=.61+.28*N.y+.28*max(0.,dot(N,sun));
-          gl_FragColor=vec4(trim*shade+vec3(.085)*pow(max(dot(R,sun),0.),12.),1.);
+          float shade=.61+.28*N.y+.28*max(0.,dot(N,keyDir));
+          gl_FragColor=vec4(cabinLight*trim*shade+keyTint*.085*pow(max(dot(R,keyDir),0.),12.),1.);
           return;
         }
         // The cabin lining and white outer shell share one material.
         if(m==0 && (inside || (cabinFacing>.1 && y>-.51)) && z>-.99&&z<1.45&&x<.52&&y<.635){
-          gl_FragColor=vec4(mix(vec3(.145,.14,.13),vec3(.66,.62,.55),smoothstep(-.46,.37,y))*(.91+.18*N.y),1.);
+          gl_FragColor=vec4(cabinLight*mix(vec3(.145,.14,.13),vec3(.66,.62,.55),smoothstep(-.46,.37,y))*(.91+.18*N.y),1.);
           return;
         }
         if(m==3){c=vec3(.59,.64,.68);metal=.52;}
@@ -321,7 +329,7 @@ function finish(sky: T.Texture, count: number, deformation: string, model: Model
         bool painted=m==1 || m==3 || (m>=11 && m<=15) || m==20 || m==24 || m==25;
         if((inside || !gl_FrontFacing) && z< -17.5 && m!=10){
           vec3 trim=m==1?vec3(.14,.17,.20):mix(vec3(.09,.10,.12),vec3(.35,.39,.42),smoothstep(-.41,1.34,y));
-          gl_FragColor=vec4(trim*(.88+.18*N.y+.17*dot(N,sun)),1.);
+          gl_FragColor=vec4(cabinLight*trim*(.88+.18*N.y+.17*dot(N,keyDir)),1.);
           return;
         }
         if(x<2.14 && y>-2.2 && z<23.8){
@@ -367,29 +375,44 @@ function finish(sky: T.Texture, count: number, deformation: string, model: Model
         if(m==24||m==25)c*=.96-.28*(1.-smoothstep(.003,.009,abs(p.x-.00416)));
         #endif
         if(m==31){c=vec3(.064,.07,.08);metal=.2;}
-        float direct=max(dot(N,sun),0.);
-        vec3 light=mix(vec3(.43,.413,.45),vec3(.76,.85,.99),N.y*.5+.5);
-        vec3 rgb=c*(light+direct*vec3(.48,.414,.312));
+        float direct=max(dot(N,keyDir),0.);
+        vec3 light=mix(vec3(.43,.413,.45),vec3(.76,.85,.99),N.y*.5+.5)*fillTint;
+        vec3 rgb=c*(light+direct*keyTint*exposureAtPlane*vec3(.48,.414,.312));
         float grazing=1.-clamp(dot(eye,N),0.,1.);
         if(painted){
           // Keep the white paint opaque. Its clear coat reflects the same
           // sky as the windshield, most visibly at shallow angles.
           vec3 ground=mix(vec3(.16,.19,.22),vec3(.26,.30,.33),smoothstep(-.55,0.,R.y));
-          vec3 env=mix(ground,1.18*skyColor(R),smoothstep(-.035,.05,R.y));
+          vec3 env=mix(ground*fillTint,1.18*skyColor(R),smoothstep(-.035,.05,R.y));
           rgb=mix(min(rgb,vec3(1.02)),env,.20+.24*grazing*grazing*grazing);
         }else{
-          vec3 env=texture2D(sky,vec2(fract(atan(R.z,R.x)*.159155+.229),.5+asin(clamp(R.y,-1.,1.))*.31831)).rgb;
-          if(R.y<0.)env=mix(vec3(.19,.235,.275),env,smoothstep(-.4,0.,R.y));
+          vec3 env=mix(vec3(.19,.235,.275)*fillTint,skyColor(R),smoothstep(-.4,.07,R.y));
           rgb=mix(rgb,env,metal*(.24+.76*grazing*grazing));
         }
-        rgb+=pow(max(dot(R,sun),0.),86.)*(.33+metal)*vec3(1.,.93,.81);
+        rgb+=pow(max(dot(R,keyDir),0.),86.)*(.33+metal)*keyTint*exposureAtPlane*vec3(1.,.93,.81);
+        if(powered && lamps>0.){
+          // Reflected red beacon, navigation lights and the jets' tail floodlights.
+          float scale=tipPos.x*.05;
+          vec3 nav=p.x<0. ? vec3(.91,.018,.006) : vec3(.008,.65,.25);
+          rgb+=lamps*(.61*nav*exp(-2.1*distance(vec3(x,y,z),tipPos)/scale)
+                +beacon*vec3(.62,.018,.006)*exp(-1.26*distance(p,beaconPos)/scale));
+          #if !LIGHT_PLANE
+          if(y>2.1 && z>10.)rgb+=c*vec3(.32,.33,.34)*lamps*smoothstep(2.1,4.,y)*(1.-smoothstep(5.,10.,y));
+          #endif
+        }
+        #if !LIGHT_PLANE
+        // Only the passenger glazing catches the cabin lights.
+        bool glazing=AIRBUS==1 ? m==2 : m==10;
+        if(powered && glazing && y>-.1 && x>1.3 && z>-15. && z<14.)
+          rgb+=lamps*vec3(.78,.56,.31)*(.48+.52*grain(vec3(floor(z*1.8))));
+        #endif
         if(damage+soot>0.){
           float ash=.68*noiseAt(p*1.45)+.32*noiseAt(p*4.7);
           float scrape=smoothstep(.34,.85,damage+.65*ash);
           rgb=mix(rgb,vec3(.45,.46,.47)*light,damage*scrape*.76);
           rgb*=1.-.72*soot*smoothstep(.17,.85,ash+.44*damage);
         }
-        gl_FragColor=vec4(mix(rgb,vec3(.63,.74,.84),smoothstep(700.,7300.,length(viewDir))),1.);
+        gl_FragColor=vec4(mix(rgb,horizon,smoothstep(700.,7300.,length(viewDir))),1.);
       }`,
   })
 }
@@ -495,6 +518,8 @@ export function makePlane(geos: PlaneData, sky: T.Texture, model: Model = '707')
     group.quaternion.copy(f.q)
     const u = mat.uniforms
     u.inside.value = inside
+    u.powered.value = !f.crashed && !f.parked
+    u.beacon.value = beaconPulse(previewTime >= 0 ? previewTime : f.elapsed)
     u.throttle.value = f.throttle
     u.bay.value = f.wheels[0].busted ? 1 : smooth(0, 0.32, f.gear)
     u.previewTime.value = previewTime

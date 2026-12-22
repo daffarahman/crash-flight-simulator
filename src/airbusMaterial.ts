@@ -71,9 +71,9 @@ export const airbusFinish = `
             gl_FragColor=vec4(pow(image,vec3(.4545))+.024*max(N.y,0.),1.);
             return;
           }
-          float ao=.68+.16*N.y+.21*max(0.,dot(N,sun))+.14*abs(dot(N,eye));
+          float ao=.68+.16*N.y+.21*max(0.,dot(N,keyDir))+.14*abs(dot(N,eye));
           float speck=(grain(floor(p*750.))-.5)*.03;
-          gl_FragColor=vec4(trim*ao+speck+.035*pow(max(dot(R,sun),0.),22.),1.);
+          gl_FragColor=vec4(cabinLight*(trim*ao+speck)+keyTint*.035*pow(max(dot(R,keyDir),0.),22.),1.);
           return;
         }
         if(m==2){c=vec3(.027,.072,.119);metal=.36;}

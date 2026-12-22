@@ -52,6 +52,8 @@ export class MenuFlight {
   private turn = 0
   private offset = 0
   private framing = 1
+  private yaw = 0
+  private high = 0
   private field = J
   private target = new Vector3()
 
@@ -64,6 +66,7 @@ export class MenuFlight {
     height: number,
     field = J,
     frame?: { top: number; height: number },
+    lightDirection?: Vector3,
   ) {
     if (field !== this.field) {
       this.field = field
@@ -90,19 +93,32 @@ export class MenuFlight {
     // Sweep past the wing, rising and falling slightly out of phase with
     // the orbit. Start closer to the nose on the 172 to show its prop.
     const angle = 1.74 - 0.86 * Math.cos(t * 0.16 + (light ? 2.22 : 0.34))
-    const yaw = angle - heading
-    const high = (light ? 0.085 : 0.14) + (field === J ? 0 : 0.065) + 0.075 * Math.sin(t * 0.27)
+    let yaw = angle - heading
+    let high = (light ? 0.085 : 0.14) + (field === J ? 0 : 0.065) + 0.075 * Math.sin(t * 0.27)
     // Fit the aircraft into the space left by the actual menu bars and route controls.
     const offset = frame ? 0.5 - (frame.top + frame.height / 2) / height : 0
     const fill = menu === 'normal' ? 0.68 : 0.65
     const framing = Math.max(1, 1.25 / camera.aspect, frame ? (fill * height) / Math.max(1, frame.height) : 1)
     const smooth = dt && t > dt
+    // While choosing a time, frame a low sun or moon beside the aircraft.
+    // Leave room above the horizon for the top menu on narrow displays.
+    if (menu === 'time' && lightDirection && lightDirection.y < 0.44) {
+      const side = Math.min(0.34, camera.aspect * 0.23)
+      yaw = Math.atan2(-lightDirection.x, -lightDirection.z) + side
+      high = -0.03 - Math.max(0, lightDirection.y - 0.14)
+    }
+    const delta = yaw - this.yaw
+    const track = menu === 'time' && smooth
+    this.yaw = track ? this.yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-6 * dt)) : yaw
+    this.high = track ? MathUtils.damp(this.high, high, 6, dt) : high
+    yaw = this.yaw
+    high = this.high
     this.offset = smooth ? MathUtils.damp(this.offset, offset, 12, dt) : offset
     this.framing = smooth ? MathUtils.damp(this.framing, framing, 12, dt) : framing
     const zoom = 1.03 + 0.035 * Math.sin(t * 0.37)
     const scale = f.spec.scale
     const distance = 61 * scale * zoom * this.framing
-    const trim = light ? 0 : scale * (2 + 2.6 * Math.sin(2 * angle))
+    const trim = light || menu === 'time' ? 0 : scale * (2 + 2.6 * Math.sin(2 * angle))
     this.target.copy(plane.position)
     this.target.x -= Math.cos(yaw) * trim
     this.target.z += Math.sin(yaw) * trim
@@ -115,7 +131,7 @@ export class MenuFlight {
 
     const width = camera.aspect * 1000
     const center = light ? 0.044 : 0.012
-    const wingOffset = light ? 10 : 90 * (1 - MathUtils.smoothstep(angle, 1.2, 2.5))
+    const wingOffset = menu === 'time' ? 0 : light ? 10 : 90 * (1 - MathUtils.smoothstep(angle, 1.2, 2.5))
     const top = wingOffset / this.framing + this.offset * 1000
     camera.fov = 42
     camera.setViewOffset(width, 1000, -width * center, top, width, 1000)

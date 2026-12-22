@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { daylight, lightShader, skyShader, beamShader } from './daylight'
 import {
   B,
   J,
@@ -31,34 +32,14 @@ export function bounds(key: string) {
     m = tile / 2 ** (z - 12)
   return new T.Vector4(x * m - 2123.5 * tile, y * m - 1467 * tile, w * m, h * m)
 }
-export const sunlight = new T.Vector3(-0.48, 0.72, 0.5).normalize()
-export const skyShader = `
-  uniform sampler2D sky;
-  uniform vec3 sun;
-  vec3 skyColor(vec3 d){
-    float y=max(0.,d.y);
-    float a=atan(d.z,d.x)*.159155+.5;
-    // Keep the panorama seam from selecting a blurry mip level in the
-    // windshield or its reflection when adjacent pixels wrap from 1 to 0.
-    vec2 uv=vec2(fract(a-.027),.5+asin(clamp(1.-pow(1.-y,1.84),0.,.999))*0.31831);
-    vec2 dx=dFdx(uv),dy=dFdy(uv);
-    dx.x-=round(dx.x);
-    dy.x-=round(dy.x);
-    vec3 cloud=textureGrad(sky,uv,dx,dy).rgb;
-    float haze=1.-smoothstep(.0,.42,y);
-    vec3 c=cloud * vec3(.81,1.04,1.25);
-    c=mix(c,vec3(.22,.48,.74),.22);
-    c=mix(c,vec3(.82,.89,.98),.39*haze*haze);
-    float light=clamp(dot(d,sun),0.,1.);
-    return c+vec3(1.,.86,.59)*(.17*pow(light,22.)+.25*pow(light,600.)+1.3*pow(light,8000.));
-  }`
+
 export function environment(textures: Images) {
   const sky = new T.Mesh(
     new T.SphereGeometry(45500, 48, 32),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { sky: { value: textures.sky }, sun: { value: sunlight } },
+      uniforms: { sky: { value: textures.sky }, ...daylight },
       vertexShader: `
       varying vec3 v;
       void main(){
@@ -77,10 +58,29 @@ export function environment(textures: Images) {
   sky.renderOrder = -100
   return sky
 }
+// A coarse copy of the loaded elevation grid lets the vertex shader test
+// for intervening ridgelines. No per-frame rebuild of the terrain tiles.
+function ridgeMap(swiss: boolean) {
+  const rect = bounds(swiss ? 'engadin' : 'region')
+  const w = swiss ? 512 : 1024,
+    h = swiss ? 512 : 768
+  const samples = new Uint8Array(w * h)
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      const y = terrainHeight(rect.x + ((x + 0.5) * rect.z) / w, rect.y + ((z + 0.5) * rect.w) / h)
+      samples[z * w + x] = clamp(Math.round(y / 20), 0, 255)
+    }
+  const map = new T.DataTexture(samples, w, h, T.RedFormat)
+  map.minFilter = map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return { ridges: { value: map }, regionBounds: { value: rect } }
+}
+
 function groundMaterial(textures: Images, swiss: boolean) {
   const uniforms: Record<string, T.IUniform> = {
     ...T.UniformsUtils.clone(T.UniformsLib.lights),
-    sun: { value: sunlight },
+    ...daylight,
+    ...ridgeMap(swiss),
   }
   const layers = swiss ? ['engadin', 'upperEngadin', 'lszs'] : Object.keys(photos)
   for (const key of layers) {
@@ -100,14 +100,29 @@ function groundMaterial(textures: Images, swiss: boolean) {
     lights: true,
     vertexShader: `
       #include <shadowmap_pars_vertex>
-      attribute float shade;
+      uniform vec3 keyDir;
+      uniform sampler2D ridges;
+      uniform vec4 regionBounds;
+      // Use longer steps on the far side of the valley and soften the penumbra.
+      float exposure(vec3 p){
+        if(keyDir.y>.64) return 1.;
+        float shade=0., t=220.;
+        for(int i=0;i<12;i++){
+          vec3 q=p+t*keyDir;
+          vec2 uv=(q.xz-regionBounds.xy)/regionBounds.zw;
+          float hill=texture2D(ridges,uv).r*5100.;
+          shade=max(shade,smoothstep(8.,58.+t*.02,hill-q.y));
+          t*=1.46;
+        }
+        return 1.-shade*(1.-smoothstep(.48,.64,keyDir.y));
+      }
       varying float light;
       varying vec3 p;
       void main(){
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
         vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*vec4(position,1.);
         #endif
-        light=shade;
+        light=max(0.,dot(normal,keyDir))*exposure(position);
         p=position;
         // Transform into camera space before projection. At Chambéry the
         // world offset is ~60 km, large enough to lose runway depth precision.
@@ -119,7 +134,8 @@ function groundMaterial(textures: Images, swiss: boolean) {
       #include <shadowmap_pars_fragment>
       varying vec3 p;
       varying float light;
-      uniform vec3 sun;
+      ${lightShader}
+      ${beamShader}
       #ifdef ENGADIN
       uniform sampler2D south, north;
       uniform vec4 strip;
@@ -176,18 +192,21 @@ function groundMaterial(textures: Images, swiss: boolean) {
         #endif
         float gray=dot(c,vec3(.3,.58,.12));
         c=mix(vec3(gray),c,1.32);
-        c*=mix(vec3(.57,.69,.83),vec3(1.45,1.36,1.15),light);
-        c+=vec3(.006,.017,.03);
+        vec3 fill=vec3(.57,.69,.83)*fillTint;
+        vec3 lit=vec3(.88,.67,.32)*keyTint*light;
+        vec3 albedo=c;
+        c=c*(fill+lit)+vec3(.006,.017,.03)*fillTint;
         float haze=1.-exp(-pow(.000066*dist,1.34));
-        vec3 fog=mix(vec3(.44,.59,.78),vec3(.82,.88,.955),smoothstep(3800.,26000.,dist));
-        fog+=vec3(.15,.115,.07)*pow(max(0.,dot(sun,normalize(p-cameraPosition))),4.);
+        vec3 fog=distantColor(normalize(p-cameraPosition),dist);
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
         if(dist<600.){
           DirectionalLightShadow sh=directionalLightShadows[0];
-          float shade=getShadow(directionalShadowMap[0],sh.shadowMapSize, .53,sh.shadowBias,sh.shadowRadius,vDirectionalShadowCoord[0]);
+          float shade=getShadow(directionalShadowMap[0],sh.shadowMapSize, sh.shadowIntensity,sh.shadowBias,sh.shadowRadius,vDirectionalShadowCoord[0]);
           c*=shade;
         }
         #endif
+        if(beamPower>0. && dist<620.)
+          c=mix(c,albedo*vec3(.94,.93,.86),landingBeam(p));
         c=mix(c,fog,haze);
         gl_FragColor=vec4(c,1.);
       }`,
@@ -198,7 +217,7 @@ function grid(x: number, z: number, w: number, res: number) {
   const n = res + 1,
     count = n * n + 4 * n
   const pos = new Float32Array(count * 3),
-    light = new Float32Array(count),
+    normals = new T.BufferAttribute(new Int8Array(count * 3), 3, true),
     idx = new Uint32Array((res * res + 4 * res) * 6)
   const step = w / res,
     eps = clamp(step * 0.65, 7, 62)
@@ -226,10 +245,8 @@ function grid(x: number, z: number, w: number, res: number) {
       pos[m * 3 + 2] = v
       const dx = height(u - eps, v) - height(u + eps, v),
         dz = height(u, v - eps) - height(u, v + eps)
-      light[m] = clamp(
-        (dx * sunlight.x + 2 * eps * sunlight.y + dz * sunlight.z) /
-          Math.sqrt(dx * dx + 4 * eps * eps + dz * dz),
-      )
+      const length = Math.sqrt(dx * dx + 4 * eps * eps + dz * dz)
+      normals.setXYZ(m, dx / length, (2 * eps) / length, dz / length)
       if (i < res && j < res) quads(m, m + 1, m + n, m + n + 1)
     }
   for (let a = 0; a < 4; a++) {
@@ -242,13 +259,13 @@ function grid(x: number, z: number, w: number, res: number) {
       pos[m * 3] = pos[b * 3]
       pos[m * 3 + 1] = pos[b * 3 + 1] - step * 2.4
       pos[m * 3 + 2] = pos[b * 3 + 2]
-      light[m] = light[b]
+      normals.copyAt(m, normals, b)
       if (i < res) quads(b, b + stride, m, m + 1)
     }
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(pos, 3))
-  g.setAttribute('shade', new T.BufferAttribute(light, 1))
+  g.setAttribute('normal', normals)
   g.setIndex(new T.BufferAttribute(idx, 1))
   return g
 }
@@ -262,7 +279,9 @@ export function landscape(textures: Images) {
     if (last.distanceToSquared(p) < 400 * 400) return
     last.copy(p)
     const swiss = inEngadin(p.x)
-    const mat = swiss ? (engadin ??= groundMaterial(textures, true)) : (french ??= groundMaterial(textures, false))
+    const mat = swiss
+      ? (engadin ??= groundMaterial(textures, true))
+      : (french ??= groundMaterial(textures, false))
     const size = swiss ? engadinSize / 8 : tile
     const cols = swiss ? 8 : 16
     const rows = swiss ? 8 : 12
@@ -307,7 +326,14 @@ export function landscape(textures: Images) {
         meshes.delete(id)
       }
   }
-  return { group, update }
+  function dispose() {
+    for (const material of [french, engadin]) {
+      material?.uniforms.ridges.value.dispose()
+      material?.dispose()
+    }
+    for (const { mesh } of meshes.values()) mesh.geometry.dispose()
+  }
+  return { group, update, dispose }
 }
 export function woods(textures: Images) {
   const group = new T.Group()

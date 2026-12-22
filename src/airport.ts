@@ -5,6 +5,31 @@ import { Flight, obstacles } from './flight'
 import { startsAt } from './starts'
 import { aircraft, type Model } from './aircraft'
 import { makePlane, type PlaneData } from './plane'
+import { beamShader, daylight } from './daylight'
+import { windowLights } from './lights'
+
+// Runway and apron meshes cover the orthophoto. Project the same cone on
+// them as on the terrain, here in the standard material's linear space.
+function pavement(options: T.MeshStandardMaterialParameters) {
+  const material = new T.MeshStandardMaterial(options)
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, daylight)
+    shader.vertexShader =
+      'varying vec3 pavementPoint;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\npavementPoint=(modelMatrix*vec4(transformed,1.)).xyz;',
+      )
+    shader.fragmentShader =
+      beamShader +
+      '\nvarying vec3 pavementPoint;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.84,.81,.71)*pow(landingBeam(pavementPoint),1.7);',
+      )
+  }
+  return material
+}
 
 function surface(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -66,7 +91,8 @@ function runwayTexture(f: Field) {
   })
 }
 function facade() {
-  return surface(512, 256, (c) => {
+  const windows = windowLights(512, 256)
+  const map = surface(512, 256, (c) => {
     c.fillStyle = '#b7b5aa'
     c.fillRect(0, 0, 512, 256)
     for (let i = 0; i < 512; i += 5) {
@@ -85,10 +111,15 @@ function facade() {
         c.fillRect(x + 2, y + 2, 31, 51)
         c.fillStyle = '#bac7ce'
         c.fillRect(x + 15, y, 2, 63)
+        windows.pane(x + 2, y + 2, 13, 51)
+        windows.pane(x + 17, y + 2, 15, 51)
       }
     c.fillStyle = '#51545a'
     c.fillRect(0, 224, 512, 32)
   })
+  const wall = new T.MeshStandardMaterial({ map })
+  windows.apply(wall)
+  return wall
 }
 type Spot = { stationary: T.Object3D; plane?: ReturnType<typeof makePlane> }
 type Parked = Partial<Record<Model, T.Mesh>>
@@ -167,10 +198,10 @@ export function airportTraffic(parked: Parked, geos: Geometry, sky: T.Texture) {
 
 export function frenchAirports(park: ReturnType<typeof airportTraffic>['park']) {
   const group = new T.Group()
-  const wall = new T.MeshStandardMaterial({ map: facade() })
+  const wall = facade()
   const roof = new T.MeshStandardMaterial({ color: 0x606267 })
-  const paint = new T.MeshStandardMaterial({ color: 0xfac64d })
-  const concrete = new T.MeshStandardMaterial({ color: 0x8b8987 })
+  const paint = pavement({ color: 0xfac64d })
+  const concrete = pavement({ color: 0x8b8987 })
   const lamp = new T.MeshBasicMaterial({ color: 0xfff6cd })
   for (const f of [J, B]) {
     const zone = new T.Group()
@@ -202,7 +233,7 @@ export function frenchAirports(park: ReturnType<typeof airportTraffic>['park']) 
     strips.computeVertexNormals()
     const road = new T.Mesh(
       strips,
-      new T.MeshStandardMaterial({
+      pavement({
         map: runwayTexture(f),
         roughness: 0.86,
         polygonOffset: true,
@@ -243,7 +274,7 @@ export function frenchAirports(park: ReturnType<typeof airportTraffic>['park']) 
       // Keep both stand exits clear all the way to the runway.
       for (const { d, r } of exits) {
         const sign = Math.sign(r)
-        block(d, (r + sign * f.width / 2) / 2, Math.abs(r) - f.width / 2, 0.015, 0.36, paint, 0.12)
+        block(d, (r + (sign * f.width) / 2) / 2, Math.abs(r) - f.width / 2, 0.015, 0.36, paint, 0.12)
         block(d + 28, r, 0.36, 0.015, 56, paint, 0.12)
         block(d + 48, r, 9, 0.015, 0.48, paint, 0.12)
         park('172', f, 495, sign * 58, sign * 0.75)

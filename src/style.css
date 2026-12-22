@@ -126,6 +126,27 @@ button.glass:hover {
   display: flex;
   gap: 8px;
 }
+.flight-clock {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: center;
+  height: var(--button-size);
+  gap: 8px;
+  padding-inline: 15px;
+  border-radius: var(--pill);
+  background: var(--control-bg);
+  font: 600 15px var(--mono);
+}
+.flight-clock svg {
+  width: 18px;
+  color: #ffae70;
+}
+@media (max-width: 500px) {
+  .flight-clock { padding-inline: 8px; font-size: 12px; }
+  .flight-clock svg { display: none; }
+}
 .pauseButton {
   padding: 0 10px;
   gap: 6px;

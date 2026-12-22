@@ -148,7 +148,150 @@
 }
 .menu-page .route-summary {
   grid-auto-columns: auto;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 0.8fr) minmax(0, 1fr);
+}
+.menu-page .hangar-row .time-button {
+  background: linear-gradient(155deg, #294765, #102339);
+  align-items: center;
+  justify-content: center;
+}
+.menu-page .time-button::before {
+  display: none;
+}
+.menu-page .time-button strong {
+  font: 600 clamp(18px, 2vw, 30px)/1 var(--mono);
+}
+.time-picker,
+.time-presets,
+.time-digits {
+  display: flex;
+  align-items: center;
+}
+.time-picker {
+  width: 100%;
+  gap: clamp(12px, 2.5vw, 32px);
+}
+.time-digits {
+  font: 600 clamp(20px, 2.3vw, 34px) var(--mono);
+  color: var(--accent);
+}
+.time-digits select {
+  appearance: none;
+  height: 48px;
+  width: max(44px, 2.1em);
+  text-align: center;
+  color: white;
+  background: #203b57;
+  border-bottom: 2px solid #678098;
+  border-radius: 3px;
+}
+.time-digits select:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+}
+.time-scale {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  color: #c8d8e9;
+}
+.time-scale input {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  accent-color: white;
+  background: linear-gradient(
+      90deg,
+      #274474,
+      #506ba0 18%,
+      #ffac63 26%,
+      #71bfff 38% 62%,
+      #ff8a47 74%,
+      #506ba0 82%,
+      #274474
+    )
+    center / 100% 8px no-repeat;
+}
+.time-scale input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 26px;
+  border-radius: 4px;
+  background: white;
+  box-shadow: 0 1px 6px #051a35;
+}
+.time-presets {
+  align-self: stretch;
+}
+.time-presets button {
+  flex-direction: column;
+  width: clamp(72px, 7vw, 102px);
+  height: 100%;
+  border-left: 1px solid var(--line);
+}
+.time-presets button:last-child {
+  border-right: 1px solid var(--line);
+}
+.time-presets button[aria-pressed='true'] {
+  background: #203b57;
+  box-shadow: inset 0 -4px var(--accent);
+}
+.time-presets svg {
+  color: var(--accent);
+}
+.menu .time-done {
+  background: var(--accent);
+  color: var(--bar);
+  min-width: 44px;
+  padding: 0 16px;
+  font-weight: 700;
+}
+.menu .time-done:hover {
+  background: #ffac68;
+}
+@media (max-width: 800px) {
+  .time-picker {
+    gap: 10px;
+  }
+  .time-presets button {
+    width: 58px;
+    font-size: 12px;
+  }
+  .menu .time-done {
+    padding: 0;
+  }
+  .time-done span {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  .time-picker {
+    display: grid;
+    grid-template: 44px 44px / auto 1fr auto;
+    gap: 0 10px;
+    align-self: center;
+  }
+  .time-digits select {
+    height: 44px;
+  }
+  .time-presets {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .time-presets button {
+    flex: 1;
+    flex-direction: row;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .time-scale small {
+    display: none;
+  }
+  .menu-page .time-button small svg {
+    display: none;
+  }
+  .menu-page .hangar-row:has(.time-button) :is(button, .flight-info) {
+    padding-inline: 5px;
+  }
 }
 .menu-page .hangar-row .menu-action {
   background: linear-gradient(155deg, #ffac58, var(--accent) 75%);
@@ -253,5 +396,8 @@
   }
   .menu-page .route-summary small {
     font-size: 9px;
+  }
+  .menu-page .route-summary .route-map small svg {
+    display: none;
   }
 }

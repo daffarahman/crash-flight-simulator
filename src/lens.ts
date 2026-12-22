@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { daylight } from './daylight'
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js'
 
 // Grade the top of the frame before the additive flare, leaving the sun core bright.
@@ -88,7 +89,7 @@ export function sunFlare() {
     if (!visibility) return
     for (const { element, size, tint } of elements) {
       element.size = scale * size
-      element.color.copy(tint).multiplyScalar(visibility)
+      element.color.copy(tint).multiply(daylight.keyTint.value).multiplyScalar(visibility * (1 - .55 * daylight.dusk.value))
     }
     draw.call(this, renderer, scene, camera, ...rest)
   }

@@ -10,6 +10,9 @@ import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
 import { sim } from '../src/sim.ts'
+import { clockText, FlightClock } from '../src/time.ts'
+import { daylight, setDaylight } from '../src/daylight.ts'
+import { aircraftLights } from '../src/lights.ts'
 import { makePlane, parseParts, splitWindshield, updateNoseDoors } from '../src/plane.ts'
 import { captainEye, flightDeck } from '../src/cockpit/section.ts'
 import { wells } from '../src/cockpit/cessna.ts'
@@ -56,6 +59,43 @@ for (const hz of [60, 90, 120, 144]) {
   assert.equal(budget.quality, 1)
 }
 console.log('Battery saver timing and adaptive resolution passed')
+const clock = new FlightClock()
+clock.setRunning(true, 0)
+assert.equal(clockText(clock.minutes(0, 180_000), true), '00:03:00')
+assert.equal(clockText(clock.minutes(0, 3_600_000)), '01:00')
+assert.equal(clockText(clock.minutes(1439, 59_999), true), '23:59:59')
+assert.equal(clockText(clock.minutes(1439, 60_000), true), '00:00:00')
+assert.equal(clock.minutes(773, 86_400_000), 773)
+clock.setRunning(false, 30_000)
+clock.setRunning(false, 32_000)
+assert.equal(clockText(clock.minutes(1439, 500_000), true), '23:59:30')
+clock.setRunning(true, 500_000)
+assert.equal(clockText(clock.minutes(1439, 530_000), true), '00:00:00')
+clock.reset()
+assert.equal(clock.minutes(1439, 530_000), 1439)
+for (let minute = 0; minute < 1440; minute++) {
+  setDaylight(minute)
+  const { sun, keyDir, lamps } = daylight
+  assert(Math.abs(sun.value.length() - 1) < 1e-6)
+  assert(keyDir.value.y >= 0)
+  if (minute === 360) assert(sun.value.x > 0.99)
+  if (minute === 1080) assert(sun.value.x < -0.99)
+  if (minute === 720) assert(sun.value.y > 0.65 && !lamps.value)
+  if (!minute) assert(sun.value.y < -0.65 && lamps.value === 1)
+}
+const lights = aircraftLights()
+for (const model of models) {
+  const plane = new Flight(model)
+  plane.reset(startsAt(S, 'Runway')[0])
+  lights.update(plane, -1)
+  assert.equal(daylight.beamPower.value, 1)
+  assert(Math.abs(daylight.beamAxis.value.length() - 1) < 1e-6)
+  plane.crashed = true
+  lights.update(plane, -1)
+  assert.equal(daylight.beamPower.value, 0)
+  assert(!lights.points.visible)
+}
+console.log('Local solar time, midnight rollover, sun path and aircraft lights passed')
 const f = new Flight()
 for (const model of models) {
   f.reset(airborne[0], model)
@@ -112,11 +152,17 @@ function testGuestFlights() {
   sim.launch(south, '320')
   assert.equal(sim.resetId, 0)
   assert.equal(sim.menu, 'mode')
+  sim.startMinutes = 1439
   for (const start of [...groundStarts.filter((s) => s.field === S), finalApproach(north), airborne[2], circuit]) {
     sim.launch(start)
     assert.equal(sim.menu, '')
+    assert.equal(sim.localTime, 1439)
+    sim.clock.setRunning(true, 0)
+    sim.clock.setRunning(false, 3_600_000)
+    assert.equal(clockText(sim.localTime), '00:59')
     assert.equal(sim.f.scenario, 'gates' in start ? start.start : start)
     sim.restart()
+    assert.equal(sim.localTime, 1439)
     assert.equal(sim.f.model, '172')
     assert.equal(sim.f.scenario.field, S)
     sim.mainMenu()

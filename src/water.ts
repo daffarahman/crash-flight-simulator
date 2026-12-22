@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Flight } from './flight'
-import { sunlight, skyShader } from './terrain'
+import { daylight, skyShader } from './daylight'
 import { clamp, lakes, waves } from './world'
 
 // Periodic wave slopes, with most of the energy along the prevailing wind.
@@ -176,25 +176,24 @@ const fragmentShader = `
     float shallows=1.-smoothstep(.46,1.,mix(wet,coast,.76)+.07*wind.b);
     vec3 body=mix(vec3(.027,.22,.264),vec3(.115,.43,.407),shallows);
     body+=vec3(.024,.096,.108)*(wind.b+.5*waveShape.z+.7*slope.y);
-    vec3 color=mix(body,env*vec3(.84,.957,1.),fresnel);
-    float spec=max(0.,dot(R,sun));
+    vec3 color=mix(body*fillTint,env*vec3(.84,.957,1.),fresnel);
+    float spec=max(0.,dot(R,keyDir));
     float sparkle=pow(spec,650.)*2.3+pow(spec,32.)*.16;
-    color+=vec3(1.,.91,.74)*sparkle;
+    color+=vec3(1.,.91,.74)*keyTint*sparkle;
     vec2 wakeUV=(q*2.-wakeOrigin)/512.;
     if(all(lessThan(abs(wakeUV-.5),vec2(.5)))){
       float froth=texture2D(foam,wakeUV+slope*.018).a;
       float bubbles=clamp(.6+a.b*.4+b.b*.75+c.b*.65,0.,1.);
-      color=mix(color,vec3(.86,.964,.98),smoothstep(.0,.85,froth)*bubbles);
+      color=mix(color,vec3(.86,.964,.98)*fillTint,smoothstep(.0,.85,froth)*bubbles);
     }
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     if(dist<600.){
       DirectionalLightShadow sh=directionalLightShadows[0];
-      color*=getShadow(directionalShadowMap[0],sh.shadowMapSize,.52,sh.shadowBias,sh.shadowRadius,vDirectionalShadowCoord[0]);
+      color*=getShadow(directionalShadowMap[0],sh.shadowMapSize,sh.shadowIntensity,sh.shadowBias,sh.shadowRadius,vDirectionalShadowCoord[0]);
     }
     #endif
     float haze=1.-exp(-pow(.000066*dist,1.34));
-    vec3 fog=mix(vec3(.44,.59,.78),vec3(.82,.88,.955),smoothstep(3800.,26000.,dist));
-    fog+=vec3(.15,.115,.07)*pow(max(0.,dot(sun,-V)),4.);
+    vec3 fog=distantColor(-V,dist);
     gl_FragColor=vec4(mix(color,fog,haze),1.);
   }`
 
@@ -203,7 +202,7 @@ export function water(sky: T.Texture) {
   const trail = wake()
   const shared = {
     sky: { value: sky },
-    sun: { value: sunlight },
+    ...daylight,
     ripple: { value: ripples() },
     wave: { value: waves.map((w) => new T.Vector4(w.kx, w.kz, w.amplitude, w.omega)) },
     time: { value: 0 },

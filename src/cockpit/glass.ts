@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { skyShader } from '../terrain'
+import { skyShader } from '../daylight'
 
 // All ten panes slope up and aft. A plan projection lets us paint the
 // seal along the actual boundaries, without building window trim.
@@ -40,7 +40,7 @@ export const glassShader = `
     vec3 R=reflect(-eye,N);
     float edge=pow(1.-clamp(abs(dot(N,eye)),0.,1.),3.);
     vec3 skyLight=skyColor(R);
-    vec3 env=mix(vec3(.11,.16,.19),skyLight,smoothstep(-.22,.08,R.y));
+    vec3 env=mix(vec3(.11,.16,.19)*fillTint,skyLight,smoothstep(-.22,.08,R.y));
     float sheen=.23+.56*edge+.16*smoothstep(.55,.91,p.y);
     vec3 color=mix(vec3(.035,.093,.13),env,sheen);
     float opacity=inside ? .06+.13*edge : .72+.23*edge;
