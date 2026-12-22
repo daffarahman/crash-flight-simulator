@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   LoaderCircle,
   Map,
   MountainSnow,
@@ -159,6 +160,17 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
           <TimeIcon minutes={sim.startMinutes} /> Time
         </small>
         <strong>{clockText(sim.startMinutes)}</strong>
+      </button>
+      <button
+        className="weather-button"
+        aria-label={'Weather · Cloud density ' + sim.clouds.density + '%'}
+        aria-haspopup="dialog"
+        onClick={() => sim.open('weather')}
+      >
+        <small>
+          <Cloud /> Weather
+        </small>
+        <strong>{sim.clouds.density}%</strong>
       </button>
       <button
         className="menu-action"

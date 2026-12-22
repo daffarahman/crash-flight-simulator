@@ -1,12 +1,9 @@
 import * as T from 'three'
 import { daylight, lightShader } from './daylight'
+import { defaultClouds, type CloudLayer } from './weather'
 import { smooth } from './world'
 
-// Metres above sea level. The layer sits above the approaches but intersects
-// the higher ridges and the cruise corridor.
-const base = 3000,
-  thickness = 2000,
-  span = 24000
+const span = 24000
 const width = 256,
   levels = 32,
   range = 24000
@@ -70,11 +67,14 @@ function cloudField() {
 const fieldShader = `
   uniform sampler3D field;
   uniform vec2 drift;
-  const float cloudBase=${base}., cloudTop=${base + thickness}.;
-  const vec3 cloudScale=vec3(1./${span}.,1./${span}.,1./${thickness}.);
+  uniform float cloudBase, cloudTop, cloudDensity;
   float shape(vec3 p){
-    vec3 uv=(p.xzy-vec3(drift,cloudBase))*cloudScale;
+    vec3 uv=vec3((p.xz-drift)/${span}.,(p.y-cloudBase)/(cloudTop-cloudBase));
     float body=textureLod(field,uv,0.).r;
+    // Thin the puffs below 50%. Above it, fill gaps from the bottom up
+    // while leaving the taller billows visible from above.
+    body*=.5+.5*min(1.,cloudDensity);
+    body+=max(0.,cloudDensity-1.)*(1.-smoothstep(.35,.92,uv.z));
     return body*smoothstep(0.,.09,uv.z)*(1.-smoothstep(.86,1.,uv.z));
   }`
 
@@ -84,12 +84,13 @@ export type CloudUniforms = ReturnType<typeof clouds>['uniforms']
 export const cloudShadow = `
   ${fieldShader}
   float cloudLight(vec3 p){
-    if(keyDir.y<.10 || p.y>=cloudTop) return 1.;
+    if(cloudDensity==0. || keyDir.y<.10 || p.y>=cloudTop) return 1.;
     vec3 slope=keyDir/keyDir.y;
     float h=max(cloudBase,p.y);
     vec3 q=p+slope*(h-p.y);
-    float cover=shape(q+slope*330.)+shape(q+slope*710.)+shape(q+slope*1100.);
-    return 1.-.46*smoothstep(.28,1.48,cover)*smoothstep(.10,.28,keyDir.y);
+    vec3 layer=slope*(cloudTop-h);
+    float cover=shape(q+layer*.165)+shape(q+layer*.355)+shape(q+layer*.55);
+    return 1.-.46*min(1.,cloudDensity)*smoothstep(.28,1.48,cover)*smoothstep(.10,.28,keyDir.y);
   }`
 
 const vertexShader = `
@@ -108,6 +109,9 @@ const march = `
   ${lightShader}
   ${fieldShader}
   varying vec3 ray;
+  varying vec2 st, depthTerms;
+  uniform sampler2D sceneDepth;
+  uniform bool clipToScene;
   uniform sampler3D detail;
   uniform float spacing, clearRadius;
   float density(vec3 p,float body){
@@ -122,31 +126,46 @@ const march = `
     vec2 hit=(vec2(cloudBase,cloudTop)-cameraPosition.y)/slope;
     float start=max(clearRadius,min(hit.x,hit.y));
     float end=min(${range}.,max(hit.x,hit.y));
+    // Integrate only the air between the camera and the visible surface.
+    // A road inside a cloud should fade continuously into the distance.
+    if(clipToScene){
+      float z=texture2D(sceneDepth,st).x*2.-1.;
+      float surface=depthTerms.y*length(ray)/(z-depthTerms.x);
+      end=min(end,surface);
+    }
     vec4 sum=vec4(0.);
     if(start<end){
       // Interleaved gradient noise breaks up bands without sparkling on pause.
       float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-      float t=start+45.*jitter;
+      // Even a steep view through a thin layer needs several samples.
+      float stepLimit=(cloudTop-cloudBase)/(16.*abs(slope));
+      float t=start;
       // Take long steps through empty air and resolve the nearest wisps first.
       for(int i=0;i<112;i++){
         if(t>=end) break;
-        vec3 p=cameraPosition+t*d;
+        float stride=min(min((48.+t*.005)*spacing,stepLimit),end-t);
+        float distanceAlongRay=t+stride*jitter;
+        vec3 p=cameraPosition+distanceAlongRay*d;
         float body=shape(p);
-        float stride=(48.+t*.005)*spacing;
         if(body<.015){
           t+=stride*4.;
           continue;
         }
-        float mass=density(p,body)*smoothstep(clearRadius,clearRadius*1.65,t);
+        // Resolve nearby cloud as a continuous veil of droplets. Large
+        // noise cutouts at eye level otherwise leave abrupt clear pockets.
+        float veil=(.15+.55*smoothstep(1.,2.,cloudDensity))*(1.-smoothstep(0.,1800.,distanceAlongRay));
+        float mass=mix(density(p,body),smoothstep(0.,.85,body),veil);
+        mass*=smoothstep(clearRadius,clearRadius*1.65,distanceAlongRay);
         if(mass>0.){
           vec3 probe=p+keyDir*120.;
           float shade=density(probe,shape(probe))*.87+
             max(0.,shape(p+keyDir*360.)-.36)*1.95+
             max(0.,shape(p+keyDir*830.)-.4)*1.6;
-          float light=exp(-shade-.32*mass);
-          float weight=(1.-sum.a)*(1.-exp(-mass*stride*.006));
+          float light=exp(-cloudDensity*(shade+.32*mass));
+          float extinction=mix(.002,.006,smoothstep(200.,1500.,distanceAlongRay));
+          float weight=(1.-sum.a)*(1.-exp(-cloudDensity*mass*stride*extinction));
           // Premultiply height, sunlight and distance for filtered upsampling.
-          sum+=vec4((p.y-cloudBase)/(cloudTop-cloudBase),light,t/${range}.,1.)*weight;
+          sum+=vec4((p.y-cloudBase)/(cloudTop-cloudBase),light,sqrt(distanceAlongRay/${range}.),1.)*weight;
           if(sum.a>.994) break;
         }
         t+=stride;
@@ -166,9 +185,8 @@ const composite = `
       texture2D(clouds,st+texel*vec2(1,-1))+texture2D(clouds,st+texel*vec2(-1,1)));
     if(cloud.a<.01) discard;
     vec3 data=cloud.rgb/cloud.a;
-    float dist=max(120.,data.b*${range}.);
-    // Depth test at the opacity-weighted distance, so nearby ridges and the
-    // aircraft keep their full-resolution silhouettes.
+    float dist=max(1.,data.b*data.b*${range}.);
+    // Keep foreground silhouettes sharp when upsampling the low-res rays.
     gl_FragDepth=.5+.5*(depthTerms.x+depthTerms.y*length(ray)/dist);
     vec3 d=normalize(ray);
     float forward=pow(max(0.,dot(keyDir,d)),9.);
@@ -178,6 +196,9 @@ const composite = `
     vec3 direct=mix(keyTint,glow,dusk)*(.52+.27*forward);
     direct*=1.-night*.73;
     vec3 color=ambient+direct*data.g;
+    // Close, enveloping mist scatters light from the whole sky.
+    vec3 mist=mix(horizon,vec3(.82,.86,.9)*fillTint,.78)+.06*forward*keyTint;
+    color=mix(mist,color,smoothstep(120.,1200.,dist));
     float haze=1.-exp(-dist*.000046);
     color=mix(color,distantColor(d,dist),haze);
     gl_FragColor=vec4(color,cloud.a*(1.-smoothstep(14000.,${range}.,dist)));
@@ -187,15 +208,37 @@ export function clouds() {
   const { field, data, detail } = cloudField()
   const geometry = new T.PlaneGeometry(2, 2)
   const buffer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const sceneDepth = new T.DepthTexture(1, 1, T.UnsignedInt248Type)
+  sceneDepth.format = T.DepthStencilFormat
+  const surface = new T.WebGLRenderTarget(1, 1, {
+    format: T.RedFormat,
+    stencilBuffer: true,
+    depthTexture: sceneDepth,
+  })
+  const clipToScene = { value: false }
   const drift = new T.Vector2()
-  const uniforms = { field: { value: field }, drift: { value: drift } }
+  const uniforms = {
+    field: { value: field },
+    drift: { value: drift },
+    cloudBase: { value: defaultClouds.base },
+    cloudTop: { value: defaultClouds.top },
+    cloudDensity: { value: 1 },
+  }
   const size = new T.Vector2()
   const spacing = { value: 1 }
-  const clearRadius = { value: 40 }
+  const clearRadius = { value: 3 }
   const pass = new T.Mesh(
     geometry,
     new T.ShaderMaterial({
-      uniforms: { ...daylight, ...uniforms, detail: { value: detail }, spacing, clearRadius },
+      uniforms: {
+        ...daylight,
+        ...uniforms,
+        detail: { value: detail },
+        sceneDepth: { value: sceneDepth },
+        clipToScene,
+        spacing,
+        clearRadius,
+      },
       vertexShader,
       fragmentShader: march,
       depthTest: false,
@@ -220,19 +263,41 @@ export function clouds() {
     const quality = gl.getPixelRatio()
     const { x, y } = gl.getSize(size)
     const ratio = Math.min(0.4, 560 / Math.max(x, y)) * quality
+    // Extra precision keeps faint mist smooth on the runway. WebGL 2
+    // devices without float attachments can still use the byte texture.
+    buffer.texture.type =
+      gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float')
+        ? T.HalfFloatType
+        : T.UnsignedByteType
     buffer.setSize(Math.max(1, Math.round(x * ratio)), Math.max(1, Math.round(y * ratio)))
     spacing.value = 1 / Math.sqrt(quality)
     try {
+      // Resolve the canvas depth on the GPU before drawing transparent clouds.
+      // The oblique lake reflection has its own depth buffer and projection.
+      clipToScene.value = !target
+      if (!target) {
+        const ctx = gl.getContext() as WebGL2RenderingContext
+        const w = ctx.drawingBufferWidth,
+          h = ctx.drawingBufferHeight
+        surface.setSize(w, h)
+        gl.setRenderTarget(surface)
+        ctx.bindFramebuffer(ctx.READ_FRAMEBUFFER, null)
+        ctx.blitFramebuffer(0, 0, w, h, 0, 0, w, h, ctx.DEPTH_BUFFER_BIT, ctx.NEAREST)
+      }
       gl.setRenderTarget(buffer)
       gl.render(pass, camera)
     } finally {
       gl.setRenderTarget(target)
     }
   }
-  function update(seconds: number, preview: boolean) {
+  function update(seconds: number, preview: boolean, layer: CloudLayer = defaultClouds) {
     drift.set(seconds * 8, seconds * -3)
+    uniforms.cloudBase.value = layer.base
+    uniforms.cloudTop.value = layer.top
+    uniforms.cloudDensity.value = layer.density / 50
+    mesh.visible = layer.density > 0
     // Keep the aircraft and valley visible throughout the menu's orbit.
-    clearRadius.value = preview ? 2500 : 40
+    clearRadius.value = preview ? 2500 : 3
   }
   // Match the texture's linear filtering across cell boundaries and tile seams.
   function sample(x: number, z: number, y: number) {
@@ -250,18 +315,26 @@ export function clouds() {
   // Trace just the light ray on the CPU so the plane and lens flare respond
   // to cloud cover without a synchronous readback from the GPU.
   function sunlight(p: T.Vector3) {
+    const base = uniforms.cloudBase.value
+    const top = uniforms.cloudTop.value
+    const density = uniforms.cloudDensity.value
+    if (!density || p.y >= top) return 1
+    const thickness = top - base
     const d = daylight.keyDir.value
     const slope = Math.max(d.y, 0.00001)
     const start = Math.max(clearRadius.value, (base - p.y) / slope)
-    const end = Math.min(range, (base + thickness - p.y) / slope)
+    const end = Math.min(range, (top - p.y) / slope)
+    const step = Math.min(100, thickness / (16 * slope))
     let depth = 0
-    for (let t = start + 50; t < end; t += 100) {
+    for (let t = start + step / 2; t < end; t += step) {
       const x = ((p.x + d.x * t - drift.x) * width) / span - 0.5
       const z = ((p.z + d.z * t - drift.y) * width) / span - 0.5
       const h = (p.y + d.y * t - base) / thickness
       const y = T.MathUtils.clamp(h * levels - 0.5, 0, levels - 1)
       const i = Math.floor(y)
-      const body = T.MathUtils.lerp(sample(x, z, i), sample(x, z, Math.min(levels - 1, i + 1)), y - i) / 255
+      const puff = T.MathUtils.lerp(sample(x, z, i), sample(x, z, Math.min(levels - 1, i + 1)), y - i) / 255
+      const body =
+        puff * (0.5 + 0.5 * Math.min(1, density)) + Math.max(0, density - 1) * (1 - smooth(0.35, 0.92, h))
       depth +=
         smooth(0.28, 0.88, body) *
         smooth(0, 0.09, h) *
@@ -269,13 +342,14 @@ export function clouds() {
         smooth(clearRadius.value, clearRadius.value * 1.65, t) *
         (1 - smooth(14000, range, t))
     }
-    return Math.exp(-depth * 0.52)
+    return Math.exp(-depth * density * step * 0.0052)
   }
   function dispose() {
     geometry.dispose()
     mesh.material.dispose()
     pass.material.dispose()
     buffer.dispose()
+    surface.dispose()
     field.dispose()
     detail.dispose()
   }

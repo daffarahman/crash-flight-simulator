@@ -158,17 +158,18 @@
 }
 .menu-page .route-summary {
   grid-auto-columns: auto;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 0.8fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 0.8fr)) minmax(0, 1fr);
 }
-.menu-page .hangar-row .time-button {
+.menu-page .hangar-row :is(.time-button, .weather-button) {
   background: linear-gradient(155deg, #294765, #102339);
   align-items: center;
   justify-content: center;
+  padding-inline: 5px;
 }
-.menu-page .time-button::before {
+.menu-page :is(.time-button, .weather-button)::before {
   display: none;
 }
-.menu-page .time-button strong {
+.menu-page :is(.time-button, .weather-button) strong {
   font: 600 clamp(18px, 2vw, 30px)/1 var(--mono);
 }
 .time-picker,
@@ -274,6 +275,29 @@
     display: none;
   }
 }
+@media (max-width: 660px) {
+  /* Stack time and weather in one column to leave room for the flight plan. */
+  .menu-page .route-summary {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .menu-page .hangar-row:has(.weather-button) > :not(.weather-button, .time-button) {
+    grid-row: span 2;
+  }
+  .menu-page .hangar-row :is(.weather-button, .time-button) {
+    padding: 0 3px;
+    gap: 2px;
+  }
+  .menu-page :is(.weather-button, .time-button) small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .menu-page :is(.weather-button, .time-button) small svg {
+    display: none;
+  }
+  .menu-page :is(.weather-button, .time-button) strong {
+    font-size: 14px;
+  }
+}
 @media (max-width: 580px) {
   .time-picker {
     display: grid;
@@ -294,9 +318,6 @@
     font-size: 11px;
   }
   .time-scale small {
-    display: none;
-  }
-  .menu-page .time-button small svg {
     display: none;
   }
   .menu-page .hangar-row:has(.time-button) :is(button, .flight-info) {

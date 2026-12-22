@@ -12,7 +12,7 @@ import { defaultTime, FlightClock } from './time'
 
 const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'settings' | 'pause' | 'downloads' | 'install' | 'account'
+export type Panel = 'controls' | 'settings' | 'weather' | 'pause' | 'downloads' | 'install' | 'account'
 export type MenuStep =
   | 'mode'
   | 'normal'
@@ -64,6 +64,7 @@ export const sim = {
   menu: 'mode' as MenuStep | '',
   menuHistory: [] as MenuStep[],
   menuFrame: undefined as { top: number; height: number } | undefined,
+  weatherFrame: undefined as { top: number; height: number } | undefined,
   departure: guestRunway,
   runwayObstacle: undefined as Flight | undefined,
   get airStart() {
@@ -127,6 +128,7 @@ export const sim = {
   battery: preferences.battery,
   volume: preferences.volume,
   shake: preferences.shake,
+  clouds: preferences.clouds,
   remember() {
     savePreferences(this)
     this.dirty()

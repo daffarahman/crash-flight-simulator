@@ -57,6 +57,8 @@ function build() {
   const ground = new Set<ReturnType<typeof groundLights>>()
   function addLights(group: T.Group, buildings?: Float32Array) {
     const lamps = groundLights(buildings)
+    // Draw before the clouds so runway and town lights fade into mist.
+    lamps.renderOrder = -91
     ground.add(lamps)
     group.add(lamps)
   }
@@ -159,7 +161,7 @@ function build() {
       lastTime = 0
     }
     // The map covers the scene, but audio and impact effects still follow the flight.
-    if (sim.view === 'Map') {
+    if (sim.view === 'Map' && sim.panel !== 'weather') {
       fx.update(camera)
       return
     }
@@ -171,8 +173,9 @@ function build() {
     const inside = sim.view === 'Cockpit'
     const minutes = sim.localTime
     setDaylight(minutes, sim.menu ? undefined : f.p)
-    weather.update(sim.menu ? previewTime : f.elapsed, !!sim.menu)
-    if (!sim.menu) daylight.exposureAtPlane.value *= 0.54 + 0.46 * weather.sunlight(f.p)
+    weather.update(sim.menu ? previewTime : f.elapsed, !!sim.menu, sim.clouds)
+    const sunlight = sim.menu ? 1 : weather.sunlight(f.p)
+    daylight.exposureAtPlane.value *= 0.54 + 0.46 * sunlight
     for (const lamps of ground) lamps.visible = daylight.lamps.value > 0
     stars.update(minutes)
     lights.update(f, previewTime)
@@ -190,7 +193,11 @@ function build() {
     world.fog?.color.copy(horizon.value).convertSRGBToLinear()
     sun.castShadow = !sim.menu && f.agl < 95
     sun.shadow.intensity =
-      0.53 * smooth(0, 0.09, keyDir.value.y) * (1 - smooth(72, 95, f.agl)) * daylight.exposureAtPlane.value
+      0.53 *
+      smooth(0, 0.09, keyDir.value.y) *
+      (1 - smooth(72, 95, f.agl)) *
+      daylight.exposureAtPlane.value *
+      (0.18 + 0.82 * sunlight)
     tiltRoll = fresh || !sim.flying || f.crashed ? 0 : smoothCameraRoll(tiltRoll, f.touch.cameraRoll, delta)
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
@@ -201,8 +208,9 @@ function build() {
         sim.menu,
         previewDelta,
         window.innerHeight,
-        sim.menuFrame,
+        sim.weatherFrame ?? sim.menuFrame,
         keyDir.value,
+        sim.panel === 'weather' ? sim.clouds : undefined,
       )
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
@@ -380,11 +388,12 @@ function Scene({ setLost }: ViewProps) {
     if (viewport.dpr !== quality) setDpr(quality)
     shown.current = f
     const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality, f)
-    if (sim.view !== 'Map') {
+    if (sim.view !== 'Map' || sim.panel === 'weather') {
       gl.render(world, camera)
       cabin?.render(gl, world)
       // The exterior HUD uses the player silhouette left in the stencil buffer.
-      sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height, gl)
+      if (sim.panel !== 'weather')
+        sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height, gl)
     }
     if (!sim.ready) {
       covered.current = false

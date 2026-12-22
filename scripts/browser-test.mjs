@@ -110,6 +110,17 @@ try {
     await click('.time-done')
     await wait(`.time-button:has-text("${expected}")`)
   }
+  const density = page.getByRole('slider', { name: 'Cloud density' })
+  const base = page.getByRole('slider', { name: 'Minimum altitude' })
+  const top = page.getByRole('slider', { name: 'Maximum altitude' })
+  const checkClouds = async (percent, low, high) => {
+    await wait('.panel.weather')
+    assert.deepEqual(await Promise.all([density, base, top].map((s) => s.inputValue())), [
+      String(percent),
+      String(low),
+      String(high),
+    ])
+  }
   const pauseMenu = page.getByRole('button', { name: 'Pause menu', exact: true })
   const openPause = async () => {
     await pauseMenu.click()
@@ -337,6 +348,17 @@ try {
   await fly('Normal Flight')
   await route('Courchevel', '04', 'Samedan', '03')
   await checkRoute('LFLJ 04 → LSZS 03')
+  await click('.weather-button')
+  await checkClouds(50, 3000, 5000)
+  assert.equal(await page.locator('.weather .circle-button').count(), 0)
+  await base.press('End')
+  await checkClouds(50, 11900, 12000)
+  await top.press('Home')
+  await checkClouds(50, 0, 100)
+  await top.fill('4000')
+  await density.press('Home')
+  await click('.weather [aria-label="Close"]')
+  await wait('.weather-button:has-text("0%")')
   await setTime('Sunrise', '06:30')
   await click('.route-summary .menu-action:has-text("Start flight")')
   await checkFlightTime(6 * 60 + 30)
@@ -345,6 +367,20 @@ try {
   assert.doesNotMatch(await page.locator('.hud').innerText(), /km left|gate \d/i)
   await press('r')
   await openMap('Courchevel taxi map')
+  await openPause()
+  await click('.pause .option:has-text("Settings")')
+  await click('.settings .setting:has-text("Weather")')
+  await checkClouds(0, 0, 4000)
+  await density.press('End')
+  await checkClouds(100, 0, 4000)
+  await click('.weather [aria-label="Restore defaults"]')
+  await checkClouds(50, 3000, 5000)
+  await press('Escape')
+  await wait('.panel.settings')
+  await press('Escape')
+  await wait('.panel.pause')
+  await press('Escape')
+  await wait('.flight-map')
   await press('m')
   await waitForView('Chase')
   await openPause()

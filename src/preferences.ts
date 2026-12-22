@@ -1,4 +1,5 @@
 import { models, starterModel, type Model } from './aircraft'
+import { readClouds } from './weather'
 
 const key = 'flight-settings-v1'
 const defaults = {
@@ -9,6 +10,7 @@ const defaults = {
   quality: 1,
   adaptive: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
   battery: false,
+  clouds: readClouds(),
 }
 
 function read() {
@@ -16,6 +18,7 @@ function read() {
   if (typeof window === 'undefined') return settings
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
+    settings.clouds = readClouds(saved.clouds)
     if (models.includes(saved.model)) settings.model = saved.model
     if ([0.7, 1, 1.5].includes(saved.quality)) settings.quality = saved.quality
     if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 1)
@@ -41,11 +44,12 @@ export function savePreferences({
   quality,
   adaptive,
   battery,
+  clouds,
 }: Omit<typeof defaults, 'model'>) {
   try {
     localStorage.setItem(
       key,
-      JSON.stringify({ model: preferences.model, muted, volume, shake, quality, adaptive, battery }),
+      JSON.stringify({ model: preferences.model, muted, volume, shake, quality, adaptive, battery, clouds }),
     )
   } catch {
     // Keep session preferences when persistent storage is unavailable.

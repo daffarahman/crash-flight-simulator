@@ -14,6 +14,7 @@ import { sim } from '../src/sim.ts'
 import { clockText, FlightClock } from '../src/time.ts'
 import { daylight, setDaylight } from '../src/daylight.ts'
 import { clouds } from '../src/clouds.ts'
+import { adjustClouds, altitudeStep, cloudCeiling, defaultClouds, readClouds } from '../src/weather.ts'
 import { aircraftLights } from '../src/lights.ts'
 import { makePlane, parseParts } from '../src/plane.ts'
 import { wells } from '../src/cockpit/cessna.ts'
@@ -102,11 +103,22 @@ for (let minute = 0; minute < 1440; minute++) {
   if (!minute) assert(sun.value.y < -0.65 && lamps.value === 1)
 }
 {
+  const custom = { density: 72, base: 800, top: 2100 }
+  assert.deepEqual(readClouds(custom), custom)
+  assert.deepEqual(readClouds(), defaultClouds)
+  for (const [base, top] of [[0, 0], [5000, 3000], [-100, 500], [100, 13000], [100, 150], [NaN, 700]])
+    assert.deepEqual(readClouds({ density: 101, base, top }), defaultClouds)
+  assert.deepEqual(adjustClouds(custom, 'base', cloudCeiling - altitudeStep), {
+    density: 72,
+    base: cloudCeiling - altitudeStep,
+    top: cloudCeiling,
+  })
+  assert.deepEqual(adjustClouds(custom, 'top', altitudeStep), { density: 72, base: 0, top: altitudeStep })
   const layer = clouds()
   setDaylight(870)
-  const sample = (seconds: number) => {
-    layer.update(seconds, false)
-    return Array.from({ length: 96 }, (_, i) => layer.sunlight(new Vector3(i * 250 - 12000, 3200, 0)))
+  const sample = (seconds: number, settings = defaultClouds, altitude = 3200) => {
+    layer.update(seconds, false, settings)
+    return Array.from({ length: 96 }, (_, i) => layer.sunlight(new Vector3(i * 250 - 12000, altitude, 0)))
   }
   const initial = sample(0)
   assert.ok(initial.every((light) => light >= 0 && light <= 1))
@@ -116,8 +128,25 @@ for (let minute = 0; minute < 1440; minute++) {
   assert.notDeepEqual(drifted, initial)
   assert.deepEqual(sample(180), drifted)
   assert.deepEqual(sample(0), initial)
+  const field = layer.uniforms.field.value
+  assert(sample(0, { ...defaultClouds, density: 0 }).every((light) => light === 1))
+  assert(!layer.mesh.visible)
+  const sparse = sample(0, { ...defaultClouds, density: 25 })
+  const dense = sample(0, { ...defaultClouds, density: 100 })
+  assert(layer.mesh.visible)
+  assert(sparse.every((light, i) => light >= initial[i] && initial[i] >= dense[i]))
+  assert(sparse.some((light, i) => light > initial[i]))
+  assert(dense.every((light) => light < 0.1))
+  assert(sample(0, custom).every((light) => light === 1))
+  const higher = sample(0, { ...defaultClouds, base: 5000, top: 7000 }, 5200)
+  assert(higher.every((light, i) => Math.abs(light - initial[i]) < 1e-10))
+  const thin = sample(0, { density: 100, base: 5100, top: 5200 })
+  assert(thin.every((light) => light > 0 && light < 1))
+  assert.equal(layer.uniforms.field.value, field)
+  assert.equal(layer.uniforms.cloudBase.value, 5100)
+  assert.equal(layer.uniforms.cloudTop.value, 5200)
   layer.dispose()
-  console.log('Cloud cover, sunlight above the layer, drift, pause and reset passed')
+  console.log('Cloud settings, altitude limits, lighting, drift, pause and reset passed')
 }
 setDaylight(0)
 const lights = aircraftLights()

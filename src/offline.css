@@ -178,10 +178,6 @@
 .panel:focus {
   outline: none;
 }
-.panel:is(.downloads, .install, .settings) header button {
-  width: 44px;
-  height: 44px;
-}
 .graphics-error {
   text-align: center;
   padding: 24px;

@@ -10,6 +10,7 @@ import {
 } from 'three'
 import type { Flight } from './flight'
 import type { MenuStep } from './sim'
+import type { CloudLayer } from './weather'
 import { S, rad } from './world'
 
 // A short exposure of the two blades at the Cessna's propeller hub.
@@ -63,6 +64,7 @@ export class MenuFlight {
     height: number,
     frame?: { top: number; height: number },
     lightDirection?: Vector3,
+    clouds?: CloudLayer,
   ) {
     const light = f.model === '172'
     // A negative radius banks left over Samedan and keeps the entire
@@ -93,9 +95,12 @@ export class MenuFlight {
     const fill = menu === 'normal' ? 0.68 : 0.65
     const framing = Math.max(1, 1.25 / camera.aspect, frame ? (fill * height) / Math.max(1, frame.height) : 1)
     const smooth = dt && t > dt
-    // While choosing a time, frame a low sun or moon beside the aircraft.
-    // Leave room above the horizon for the top menu on narrow displays.
-    if (menu === 'time' && lightDirection && lightDirection.y < 0.44) {
+    if (clouds) {
+      // Look toward the fuller, lower part of the layer about 12 km away.
+      const altitude = MathUtils.lerp(clouds.base, clouds.top, 0.35)
+      high = Math.atan2(plane.position.y - altitude, 12000)
+    } else if (menu === 'time' && lightDirection && lightDirection.y < 0.44) {
+      // While choosing a time, frame a low sun or moon beside the aircraft.
       const side = Math.min(0.34, camera.aspect * 0.23)
       yaw = Math.atan2(-lightDirection.x, -lightDirection.z) + side
       high = -0.03 - Math.max(0, lightDirection.y - 0.14)

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
+  Cloud,
   Keyboard,
   Maximize,
   Pause,
@@ -35,6 +36,7 @@ import { FlightMap } from './FlightMap'
 import { exteriorInstruments } from './exteriorInstruments'
 import { drawHeadUp } from './cockpit/headUp'
 import { sim, type Panel } from './sim'
+import { adjustClouds, altitudeStep, cloudCeiling, defaultClouds, type CloudLayer } from './weather'
 import { inEngadin, formatHeading as hdg, waterAt } from './world'
 const round = Math.round
 const bearing = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(d / 45) % 8]
@@ -154,27 +156,93 @@ function ExteriorDisplay() {
 type SliderProps = {
   label: string
   value: number
+  min?: number
   max: number
+  step?: number
   valueText: string
   vertical?: boolean
   onChange: (value: number) => void
 }
 
-function Slider({ label, value, max, valueText, vertical, onChange }: SliderProps) {
+function Slider({ label, value, min = 0, max, step = 1, valueText, vertical, onChange }: SliderProps) {
+  const fill = (value - min) / (max - min)
   return (
     <div className="slider">
-      {value > 0 && <div className="slider-fill" style={{ inlineSize: (value / max) * 100 + '%' }} />}
+      {fill > 0 && <div className="slider-fill" style={{ inlineSize: fill * 100 + '%' }} />}
       <input
         type="range"
         aria-label={label}
         aria-orientation={vertical ? 'vertical' : 'horizontal'}
         aria-valuetext={valueText}
-        min={0}
+        min={min}
         max={max}
+        step={step}
         value={value}
         onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
         onPointerUp={(e) => e.currentTarget.blur()}
       />
+    </div>
+  )
+}
+
+function setClouds(layer: CloudLayer) {
+  sim.clouds = layer
+  sim.remember()
+}
+
+function CloudControls() {
+  const controls = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!sim.menu) return
+    const panel = controls.current!.closest('.panel')!
+    const measure = () => {
+      sim.weatherFrame = { top: 0, height: panel.getBoundingClientRect().top }
+      sim.redraw()
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(panel)
+    observer.observe(document.documentElement)
+    measure()
+    return () => {
+      observer.disconnect()
+      sim.weatherFrame = undefined
+    }
+  }, [])
+  function control(key: keyof CloudLayer, label: string, min: number, max: number) {
+    const value = sim.clouds[key]
+    const altitude = key !== 'density'
+    const reading = altitude ? value.toLocaleString('en-US') + ' m' : value + '%'
+    const feet = round(value * 3.28084).toLocaleString('en-US') + ' ft'
+    return (
+      <div className="cloud-control">
+        <div className="cloud-reading">
+          {label}
+          <strong>{reading}</strong>
+        </div>
+        <Slider
+          label={label}
+          value={value}
+          valueText={altitude ? reading + ' / ' + feet + ' above sea level' : reading}
+          min={min}
+          max={max}
+          step={altitude ? altitudeStep : 1}
+          onChange={(n) => setClouds(adjustClouds(sim.clouds, key, n))}
+        />
+        {altitude ? (
+          <small>{feet}</small>
+        ) : (
+          <small>
+            Clear<span>Overcast</span>
+          </small>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="cloud-controls" ref={controls}>
+      {control('density', 'Cloud density', 0, 100)}
+      {control('base', 'Minimum altitude', 0, cloudCeiling - altitudeStep)}
+      {control('top', 'Maximum altitude', altitudeStep, cloudCeiling)}
     </div>
   )
 }
@@ -301,6 +369,7 @@ const titles = {
   install: 'Install game',
   controls: 'Flight controls',
   settings: 'Settings',
+  weather: 'Weather',
   pause: 'Flight paused',
 }
 function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltControls> }) {
@@ -334,11 +403,16 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
         <header>
           <div>
             <h2>{title}</h2>
+            {panel === 'weather' && <span className="pausedAircraft">Altitudes above sea level</span>}
             {panel === 'pause' && <span className="pausedAircraft">{f.spec.name}</span>}
           </div>
+          {panel === 'weather' && (
+            <button className="cloud-reset" aria-label="Restore defaults" onClick={() => setClouds(defaultClouds)}>
+              <RotateCcw /> <span>Restore defaults</span>
+            </button>
+          )}
           {!atLimit && (
             <button
-              className={sim.panels[0] === 'pause' ? undefined : 'circle-button'}
               aria-label={nested ? 'Back' : 'Close'}
               onClick={() => sim.close()}
             >
@@ -347,6 +421,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
           )}
         </header>
         {panel === 'account' && <Account />}
+        {panel === 'weather' && <CloudControls />}
         {panel === 'downloads' && <Downloads />}
         {panel === 'install' && <InstallHelp />}
         {panel === 'controls' && touch && (
@@ -456,6 +531,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
         {panel === 'settings' && (
           <>
             {touch && <TiltSetting tilt={tilt} />}
+            <button className="setting" aria-haspopup="dialog" onClick={() => sim.open('weather')}>
+              Weather <Cloud />
+            </button>
             <div className="setting">
               Engine volume
               <Slider

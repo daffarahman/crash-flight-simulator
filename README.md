@@ -18,6 +18,10 @@ Open **Menu** at the lower left for your account, settings, controls, downloads,
 
 Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
 
+Choose **Weather** next to **Time**, or open **Settings → Weather** from the main menu or while paused. Drag **Cloud density** from 0% for clear skies to 100% for overcast. Set the minimum and maximum altitudes between 0 and 12,000 m above sea level in 100 m steps. The panel also shows feet. Moving either limit past the other keeps the layer at least 100 m thick.
+
+For mist on the runway at Samedan, try 95% density from 1,500 to 2,000 m. Changes appear immediately and stay on this device, including offline. **Restore defaults** brings back 50% density from 3,000 to 5,000 m.
+
 Daylight advances in real time from the start you choose. Time keeps moving in Map view, pauses with the flight and stays continuous across scenery transfers. Resetting the flight restores your chosen start time.
 
 The simulator uses a repeating equinox day at 46° N with a full moon. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
@@ -285,7 +289,7 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - `node scripts/menu-valley.mjs` rebuilds the lightweight Samedan preview from the bundled Engadin elevation grid and imagery. It uses Chrome via Playwright. Both preview files are cached with the menu for offline use.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
 - `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The display in `headUp.ts` projects a separate high-resolution canvas onto the windshield. The exterior scales in `exteriorInstruments.ts` use the aircraft stencil to hide only the parts behind the aircraft. The flight-path marker in `exteriorHud.ts` uses the world camera.
-- `src/clouds.ts` renders drifting volumetric clouds between 3,000 and 5,000 m above sea level. Climb through the layer in **Alpine flight** to see the cloud tops. Cloud shadows move across the terrain as the sun moves. Render quality controls cloud resolution and sampling. Cloud drift is visual and has no effect on flight physics.
+- `src/clouds.ts` renders a drifting volumetric cloud layer. The main view uses scene depth to blend mist into terrain, buildings and runway lights. The same density and altitude settings drive terrain shadows, aircraft lighting and sun glare. Render quality controls cloud resolution and sampling. Clouds have no effect on flight physics.
 - `src/daylight.ts` drives sky color, fog, reflections and lighting from the flight clock. Terrain tiles store normals and sample a reduced elevation grid to shade slopes behind ridges. `src/lights.ts` places aircraft and ground lights. Street lighting in France is procedural, while Samedan uses the building footprints. `src/lens.ts` adds a flare when the sun is visible.
 
 ## Impact examples
