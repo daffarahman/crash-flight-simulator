@@ -161,7 +161,7 @@ export class Airframe {
     this.bodies = [...parts]
     hull.forEach((s, i) => {
       const joints = seams.filter((j) => j.a === s || j.b === s)
-      s.shell = new Shell(s, fuselage[i], fuselage[i + 1], joints)
+      s.shell = new Shell(s, fuselage[i], fuselage[i + 1], joints, model)
     })
     // Tyres can strike another aircraft. Keep these separate from terrain
     // probes because the suspension already handles normal wheel contact.

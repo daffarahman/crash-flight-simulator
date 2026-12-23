@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 as V } from 'three'
-import { profile, type Shell, type Panel } from './shell.ts'
+import type { Shell, Panel } from './shell.ts'
+import { profile } from './fuselage.ts'
 import { smooth } from './world.ts'
 import type { Section } from './structure.ts'
 
@@ -83,12 +84,12 @@ function refine(source: BufferGeometry, shell: Shell) {
       const start = shell.start + row * shell.pitch,
         end = start + shell.pitch
       const deck = (z: number, side: number) => {
-        const { y, rx, ry } = profile(z, scale)
+        const { y, rx, ry } = profile(z, shell.model)
         return new V(side * rx * 0.88, y - ry * 0.2, z)
       }
       quad(deck(start, -1), deck(end, -1), deck(end, 1), deck(start, 1), 32)
       const z = (start + end) / 2
-      const { y, rx, ry } = profile(z, scale)
+      const { y, rx, ry } = profile(z, shell.model)
       const rim = (i: number, radius: number) => {
         const a = (i * Math.PI) / 12
         return new V(rx * radius * Math.sin(a), y + ry * radius * Math.cos(a), z)

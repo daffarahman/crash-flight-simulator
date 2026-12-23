@@ -217,8 +217,8 @@ function OnlineAccount() {
       ) : (
         <>
           <p>
-            Fly a local circuit, try Free Flight or explore the Engadin valley. Sign in to fly the Ambus 330 and routes
-            between airports.
+            Fly a local circuit, try Free Flight or explore the Engadin valley. Sign in to fly the Ambus 330 or
+            Ambaing 747 and plan routes between airports.
           </p>
           <button className="google-login" disabled={changing} onClick={changeSession}>
             <img width="198" height="44" alt="Sign in with Google" src={googleSignIn} />

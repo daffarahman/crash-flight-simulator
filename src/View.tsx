@@ -258,8 +258,25 @@ function build() {
     }
     if (sim.view === 'Wing') {
       const light = f.model === '172'
-      camera.position.copy(f.at(light ? new T.Vector3(0.61, 0.32, -0.32) : new T.Vector3(2.97, 0.79, -10.7)))
-      target.copy(f.at(light ? new T.Vector3(4.2, 0.65, 0.43) : new T.Vector3(16.2, -0.3, 1.8)))
+      const jumbo = f.model === '747'
+      camera.position.copy(
+        f.at(
+          light
+            ? new T.Vector3(0.61, 0.32, -0.32)
+            : jumbo
+              ? new T.Vector3(3.45, 0.85, -13.7)
+              : new T.Vector3(2.97, 0.79, -10.7),
+        ),
+      )
+      target.copy(
+        f.at(
+          light
+            ? new T.Vector3(4.2, 0.65, 0.43)
+            : jumbo
+              ? new T.Vector3(16, -1.3, -0.3)
+              : new T.Vector3(16.2, -0.3, 1.8),
+        ),
+      )
     } else if (sim.view === 'Flyby') {
       if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
         fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))

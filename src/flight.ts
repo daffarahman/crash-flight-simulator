@@ -39,12 +39,17 @@ const rotate = (q: Quaternion, w: V, t: number) => {
     q.multiply(new Quaternion().setFromAxisAngle(axis.copy(w).normalize(), speed * t)).normalize()
 }
 
+function wheelState() {
+  return { bogie: 0, airborne: 0, spin: 0, angle: 0, stroke: 0, busted: false, fold: 0, skew: 0 }
+}
+
 export class Flight {
   frame: Airframe
   health: number[]
   fbw: JetControls | undefined
   constructor(public model: Model = '330') {
-    this.fbw = model === '330' ? new JetControls() : undefined
+    this.fbw = model !== '172' ? new JetControls() : undefined
+    this.wheels = this.spec.wheels.map(wheelState)
     this.frame = new Airframe(model)
     this.health = this.spec.engines.map(() => 1)
     if (this.spec.fixedGear) this.gear = this.gearTarget = 1
@@ -81,16 +86,7 @@ export class Flight {
   rollInput = 0
   pitchInput = 0
   yawInput = 0
-  wheels = Array.from({ length: 3 }, () => ({
-    bogie: 0,
-    airborne: 0,
-    spin: 0,
-    angle: 0,
-    stroke: 0,
-    busted: false,
-    fold: 0,
-    skew: 0,
-  }))
+  wheels: ReturnType<typeof wheelState>[]
   get debris() {
     return this.frame.separated
   }
@@ -218,7 +214,7 @@ export class Flight {
       this.throttle = scenario.kind === 'cruise' ? 0.3 : descent < -10 ? 0 : 0.22
     }
     if (!this.grounded && this.gear === 1 && this.spec.axleOffset)
-      this.wheels[1].bogie = this.wheels[2].bogie = hangingBogieAngle
+      for (const wheel of this.wheels.slice(1)) wheel.bogie = hangingBogieAngle
     this.power = this.throttle
     this.q.setFromEuler(new Euler(pitch * rad, -course * rad, roll, 'YXZ'))
     this.v.set(speed * Math.sin(course * rad), descent, -speed * Math.cos(course * rad))
@@ -365,7 +361,7 @@ export class Flight {
       const thrust =
         (this.reverse ? -0.44 : 1) *
         this.power *
-        (light ? Math.min(3100, 135000 / (speed + 16)) : 320000) *
+        (light ? Math.min(this.spec.thrust, 135000 / (speed + 16)) : this.spec.thrust) *
         this.health[i] *
         (rho / 1.225) *
         (light ? 1 : clamp(1 - speed * 0.0013, 0.5, 1))
@@ -413,10 +409,11 @@ export class Flight {
       torque.add(p.clone().cross(f.clone().applyQuaternion(inv)))
     }
     this.steer = this.yawInput * clamp(9 / (speed + 6), 0.08, 0.52)
-    // Both Cessna main struts load the same cabin section. Sample them at
-    // the same velocity before either impulse can roll the cabin.
+    // Several struts can load the same section. Sample all contacts
+    // at the same velocity before an impulse can roll that section.
     const suspension: { i: number; arm: V; impulse: V }[] = []
-    for (let i = 0; i < 3; i++) {
+    const mains = wheels.length - 1
+    for (let i = 0; i < wheels.length; i++) {
       const wheel = this.wheels[i],
         wp = wheels[i],
         mount = this.frame.rig.gear[i],
@@ -477,15 +474,13 @@ export class Flight {
         sink = -normal.dot(vel)
       const load = light
         ? clamp(depth * (i ? 86000 : 24000) + sink * (i ? 6200 : 2400), 0, i ? 29000 : 12000)
-        : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
+        : this.model === '747'
+          ? clamp(depth * (i ? 2.92e6 : 1.5e6) + sink * (i ? 410000 : 280000), 0, i ? 3.5e6 : 2.7e6)
+          : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
       if (depth > (light ? 0.23 : 0.71) || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
         this.frame.engage(this)
         wheel.busted = true
-        wheel.skew = clamp(
-          -vel.clone().applyQuaternion(inv).x * 0.035 + (i === 0 ? 0 : i === 1 ? -0.15 : 0.15),
-          -0.78,
-          0.78,
-        )
+        wheel.skew = clamp(-vel.clone().applyQuaternion(inv).x * 0.035 + Math.sign(wp.x) * 0.15, -0.78, 0.78)
         const transmitted = normal
           .clone()
           .multiplyScalar(Math.min(load * dt, (i ? 450 : 160) * massScale * Math.max(sink, 0)))
@@ -525,13 +520,13 @@ export class Flight {
       // Angular momentum of the twin nose tyres or four main tyres.
       // Limit the slip impulse to avoid changing its sign within one step.
       const inertia = light ? (i ? 0.115 : 0.075) : i ? 134 : 22
-      // Share the downhill load between the two locked mains while the
+      // Share the downhill load between the locked main trucks while the
       // airframe is rigid. After impact each truck has its own moving mass.
       const locked = !this.frame.active && braking && i !== 0 && wheel.spin === 0 && speed < 1
       const limit = locked ? Math.min(maxGrip, load * 0.54) : maxGrip
       const traction = clamp(
         locked
-          ? mass * ((0.3 * along) / dt - 0.5 * gravity * dir.y)
+          ? (mass / mains) * ((0.6 * along) / dt - gravity * dir.y)
           : (slipSpeed * inertia) / (radius * radius * dt),
         -limit,
         limit,

@@ -8,6 +8,13 @@ https://creativecommons.org/licenses/by/4.0/
 Changes include rescaling, a plain white finish, neutral ailerons and elevators, glazing,
 animated controls, flap track fairings, fans and landing gear, and partitioning into deformable sections.
 
+Ambaing 747 adapted from "Pan Am 747-100 (N657PA) | TEXTURING FIXED!" by LB&SCR E2
+(https://sketchfab.com/lbscr_e-2), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091
+https://creativecommons.org/licenses/by/4.0/
+Changes include a plain white finish, replacement windows and materials, moving fans, control
+surfaces and gear, and division into deformable sections and four detachable engines.
+
 "Cessna 172 (WIP)" by Meee, supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3
 https://creativecommons.org/licenses/by/4.0/

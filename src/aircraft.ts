@@ -11,6 +11,7 @@ export const aircraft = {
     name: 'Ambus 330',
     category: 'Twin-engine jet',
     mass: 185000,
+    thrust: 320000,
     inertia: new V(28.5e6, 43e6, 15.4e6),
     area: 361.6,
     engines: [new V(-9.335, -2.31, -5.48), new V(9.335, -2.31, -5.48)],
@@ -29,10 +30,45 @@ export const aircraft = {
     loadLimits: { positive: 2.5, negative: 1 },
     tipFlex: 0.68,
   },
+  '747': {
+    name: 'Ambaing 747',
+    category: 'Four-engine jet',
+    mass: 268000,
+    thrust: 215000,
+    inertia: new V(58e6, 80e6, 24e6),
+    area: 511,
+    // Inboard, outboard on each wing, in the order used by the damage rig.
+    engines: [
+      new V(-11.87, -2.89, -3.82),
+      new V(-21.04, -1.85, 4.84),
+      new V(11.93, -2.96, -3.82),
+      new V(21.04, -1.85, 4.84),
+    ],
+    wheels: [
+      new V(0, -5.599, -23.01),
+      new V(-5.33, -5.599, 1.422),
+      new V(5.33, -5.599, 1.422),
+      new V(-1.74, -5.599, 4.53),
+      new V(1.74, -5.599, 4.53),
+    ],
+    axleOffset: 0.706,
+    radii: [0.628, 0.628, 0.628, 0.628, 0.628],
+    clearance: 5.4,
+    rotate: 150,
+    ...flapSettings(10, [0, 1, 5, 10, 20, 25, 30]),
+    fixedGear: false,
+    scale: 1.62,
+    controlPressure: 3400,
+    spanWeights: [0.31, 0.26, 0.185, 0.125, 0.075, 0.045],
+    aileronStart: 13.5,
+    loadLimits: { positive: 2.5, negative: 1 },
+    tipFlex: 0.82,
+  },
   '172': {
     name: 'Cessna 172',
     category: 'Single-engine prop',
     mass: 1080,
+    thrust: 3100,
     inertia: new V(1950, 2840, 1320),
     area: 16.2,
     engines: [new V(0, -0.11, -1.62)],
@@ -53,4 +89,4 @@ export const aircraft = {
 }
 export type Model = keyof typeof aircraft
 export const starterModel: Model = '172'
-export const models: Model[] = ['330', '172']
+export const models: Model[] = ['330', '747', '172']

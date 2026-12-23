@@ -3,7 +3,7 @@ import type { Flight } from './flight.ts'
 import { clamp, rad, smooth } from './world.ts'
 
 function liftCoefficient(alpha: number, flap: number, stall: number, jet: boolean) {
-  // The Ambus 330's leading-edge slats deploy along with its trailing-edge flaps.
+  // The jet lift curve includes the effect of leading-edge devices.
   const cl = jet
     ? clamp(0.23 + 0.09 * alpha + 1.02 * flap, -1.15, 1.62 + 0.98 * flap)
     : clamp(0.18 + 0.084 * alpha + 0.43 * flap, -1.05, 1.75)

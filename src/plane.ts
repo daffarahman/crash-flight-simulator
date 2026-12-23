@@ -8,6 +8,7 @@ import { smooth } from './world'
 import { skyShader, daylight } from './daylight'
 import { beaconPulse, fixtures } from './lights'
 import { ambusDeformation, ambusFinish } from './ambusMaterial'
+import { ambaingDeformation, ambaingFinish } from './ambaingMaterial'
 
 export type PlaneData = Record<string, T.BufferGeometry>
 export function parseParts(meta: Record<string, number[]>, bin: ArrayBuffer) {
@@ -89,7 +90,7 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
     uniform vec4 dent[${count * 2}],pressure[${count * 2}];
     float failure(int id){return dent[id*2].w;}
     uniform float flap,ailerons,pitch,rudder,propAngle,throttle,bay;
-    uniform vec2 flex,bogie;
+    uniform vec2 flex,bogie,bodyBogie;
     uniform vec4 travel[${Math.ceil(count / 4)}];
     mat4 skinTransform(){
       if(crumple.w<0.)return mat4(1.);
@@ -137,9 +138,21 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
         #if !LIGHT_PLANE
         // The brake housings and axle beam share the strut mesh. Rotate
         // them around the truck pivot and taper into the fixed upper leg.
+        ${
+          model === '747'
+            ? `
+        if(surface==9. && a.z> -5. && a.y< -4.15){
+          bool inner=abs(a.x)<3.;
+          vec2 pivot=vec2(-4.971,inner ? 4.53 : 1.422);
+          vec2 tiltAngles=inner ? bodyBogie : bogie;
+          float angle=(a.x<0. ? tiltAngles.x : tiltAngles.y)*(1.-smoothstep(-4.73,-4.15,a.y));
+        `
+            : `
         if(surface==9. && abs(a.x)>4. && a.y< -3.58){
           vec2 pivot=vec2(${(aircraft[model].wheels[1].y + aircraft[model].radii[1]).toFixed(3)},${aircraft[model].wheels[1].z.toFixed(3)});
           float angle=(a.x<0. ? bogie.x : bogie.y)*(1.-smoothstep(-4.02,-3.58,a.y));
+        `
+        }
           float c=cos(angle),s=sin(angle);
           mat2 tilt=mat2(c,s,-s,c);
           a.yz=pivot+tilt*(a.yz-pivot);
@@ -167,7 +180,7 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
       if(surface==13.)deflect(a.yxz,norm.yxz,4.76,.39,rudder*.48*drive);
       if(a.y>.45 && a.z<1.2)a.y+=bend;
       #else
-      ${ambusDeformation}
+      ${model === '747' ? ambaingDeformation : ambusDeformation}
       #endif
       float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
       float edge=1.-smoothstep(.02,.64,edgeDistance/unitScale);
@@ -212,6 +225,7 @@ function finish(count: number, deformation: string, model: Model) {
       pressure: { value: Array.from({ length: count * 2 }, () => new T.Vector4(0, 0, 0, 0)) },
       flex: { value: new T.Vector2() },
       bogie: { value: new T.Vector2() },
+      bodyBogie: { value: new T.Vector2() },
       travel: { value: new Float32Array(Math.ceil(count / 4) * 4) },
       flap: { value: 0 },
       ailerons: { value: 0 },
@@ -319,7 +333,8 @@ function finish(count: number, deformation: string, model: Model) {
         if(x>.72&&y>.59&&z<1.2)c*=1.-.09*line(x,.66,.004);
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
         #else
-        ${ambusFinish}
+        float windowCoverage=1.,windowId=floor(z*1.8);
+        ${model === '747' ? ambaingFinish : ambusFinish}
         // The inner face exposed through a tear has no exterior paint.
         if(m==1 && dot(n,eye)<0.){
           c=mix(vec3(.24,.25,.26),vec3(.34,.35,.36),noiseAt(p*3.5));
@@ -360,7 +375,7 @@ function finish(count: number, deformation: string, model: Model) {
         #if !LIGHT_PLANE
         // Only the passenger glazing catches the cabin lights.
         if(powered && glazing)
-          rgb+=lamps*vec3(.78,.56,.31)*(.48+.52*grain(vec3(floor(z*1.8))));
+          rgb+=lamps*windowCoverage*vec3(.78,.56,.31)*(.48+.52*grain(vec3(windowId)));
         #endif
         if(damage+soot>0.){
           float ash=.68*noiseAt(p*1.45)+.32*noiseAt(p*4.7);
@@ -410,12 +425,15 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
       )
   }
   for (const mesh of Object.values(parts)) mesh.customDepthMaterial = depth
-  const legs = ['N', 'L', 'R'].map((id, i) => {
+  const legs = aircraft[model].wheels.map(({ x, z }, i) => {
+    const id = ['N', 'L', 'R', 'BL', 'BR'][i]
     const pivot = new T.Group()
-    const { x, z } = aircraft[model].wheels[i]
-    const joint = light
-      ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
-      : new T.Vector3(x, i ? -0.9 : -2.32, z)
+    const joint =
+      model === '747'
+        ? new T.Vector3(x, i === 0 ? -2.74 : i > 2 ? -2.98 : -1.45, z)
+        : light
+          ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
+          : new T.Vector3(x, i ? -0.9 : -2.32, z)
     group.add(pivot)
     const strut = parts['gear' + id]
     pivot.add(strut)
@@ -470,6 +488,7 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     u.rudder.value = f.yawInput
     u.flex.value.fromArray(f.wingFlex)
     u.bogie.value.set(f.wheels[1].bogie, f.wheels[2].bogie)
+    if (model === '747') u.bodyBogie.value.set(f.wheels[3].bogie, f.wheels[4].bogie)
     const inverse = f.q.clone().invert()
     function pose(s: Section, transform = new T.Matrix4()) {
       const q = inverse.clone().multiply(s.q)
@@ -525,9 +544,9 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
       pivot.position.copy(joint)
       pivot.position.y += w.stroke + retract * (nose ? 0.8 : 0.26) + w.fold * (light ? 0.05 : 0.23)
       pivot.rotation.set(
-        w.busted ? -1.47 * w.fold : i ? 0 : 1.68 * retract,
+        w.busted ? -1.47 * w.fold : i > 2 ? -1.56 * retract : i ? 0 : 1.68 * retract,
         i ? 0 : -f.steer * smooth(0.93, 1, f.gear),
-        w.busted ? w.skew * w.fold : i ? (i === 1 ? 1 : -1) * 1.53 * retract : 0,
+        w.busted ? w.skew * w.fold : i === 1 ? 1.53 * retract : i === 2 ? -1.53 * retract : 0,
       )
       const mount = f.frame.rig.gear[i]
       const m = u.pose.value[mount.index]

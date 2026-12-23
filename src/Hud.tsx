@@ -387,6 +387,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const nested = sim.panels.length > 1
   const volume = sim.muted ? 0 : round(sim.volume * 100)
   const allAircraft = sim.menu && sim.signedIn
+  const rotationSpeed = allAircraft
+    ? '55 kt in the Cessna, 140 kt in the Ambus 330 or 150 kt in the Ambaing 747'
+    : f.spec.rotate + ' kt'
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
   return (
@@ -436,7 +439,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <h3>Left joystick</h3>
             <p>
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
-              {allAircraft ? '55 kt in the Cessna or 140 kt in the Ambus 330' : f.spec.rotate + ' kt'}.
+              {rotationSpeed}.
             </p>
             <h3>Right sliders</h3>
             <p>
@@ -447,7 +450,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <p>
               Hold Brake to slow down on the ground. The button returns at touchdown.{' '}
               {allAircraft || !f.spec.fixedGear
-                ? 'Tap the wheel icon in flight on the Ambus 330 to raise or lower the landing gear.'
+                ? 'On either jet, tap the wheel icon in flight to raise or lower the landing gear.'
                 : 'The Cessna has fixed gear.'}
             </p>
             <h3>Camera</h3>
@@ -487,10 +490,10 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <p>
               Drag the right slider up or down for power and sideways to steer. The smaller slider sets flaps.
               Hold W for takeoff and gently pull back with ↓ at{' '}
-              {allAircraft ? '55 kt in the Cessna or 140 kt in the Ambus 330' : f.spec.rotate + ' kt'}. Hold B to
+              {rotationSpeed}. Hold B to
               brake after touchdown.{' '}
               {allAircraft
-                ? 'The Ambus 330 has retractable gear, speed brakes and reverse thrust.'
+                ? 'Both jets have retractable gear, speed brakes and reverse thrust.'
                 : f.spec.fixedGear
                   ? 'The Cessna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
@@ -503,7 +506,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
         )}
         {panel === 'controls' && f.fbw && (
           <p>
-            In flight the Ambus 330 trims automatically. Center the sidestick to hold a bank up to 33°. Above 33°,
+            In flight the {f.spec.name} trims automatically. Center the sidestick to hold a bank up to 33°. Above 33°,
             releasing the stick brings the bank back toward 33°.
           </p>
         )}
@@ -615,6 +618,13 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               · Ambus 330 by{' '}
               <a href="https://sketchfab.com/3d-models/32412796194a4b879ed3a8abbf71e43d" target="_blank">
                 Dave Love SketchFab
+              </a>{' '}
+              · Ambaing 747 by{' '}
+              <a
+                href="https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091"
+                target="_blank"
+              >
+                LB&amp;SCR E2
               </a>{' '}
               ·{' '}
               <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">

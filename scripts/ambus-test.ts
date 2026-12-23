@@ -3,8 +3,8 @@ import { Euler } from 'three'
 import { Flight, stepTime } from '../src/flight.ts'
 import { B, rad } from '../src/world.ts'
 
-export function testAmbus() {
-  const f = new Flight('330')
+export function testJet(model: '330' | '747') {
+  const f = new Flight(model)
   function level() {
     f.reset(0)
     f.q.setFromEuler(new Euler(f.pitch * rad, 0, 0))
@@ -75,18 +75,18 @@ export function testAmbus() {
   }
   f.reset(1)
   assert.equal(f.fbw!.phase, 'GROUND')
-  assert.equal(f.flaps, 15)
-  for (const expected of [20, 35, 35]) {
+  assert.equal(f.flaps, model === '747' ? 10 : 15)
+  for (const expected of model === '747' ? [20, 25, 30, 30] : [20, 35, 35]) {
     f.lever(1)
     assert.equal(f.flapTarget, expected)
   }
-  for (const expected of [20, 15, 10, 0, 0]) {
+  for (const expected of model === '747' ? [25, 20, 10, 5, 1, 0, 0] : [20, 15, 10, 0, 0]) {
     f.lever(-1)
     assert.equal(f.flapTarget, expected)
   }
   f.reset(1)
   f.keys.add('KeyW')
-  run(36, () => {
+  run(model === '747' ? 43 : 36, () => {
     if (f.ias >= f.spec.rotate && f.pitch < 14 && f.agl < 8) f.keys.add('ArrowDown')
     else f.keys.delete('ArrowDown')
     if (f.agl > 5 && !f.grounded && f.gearTarget) f.toggleGear()
@@ -111,7 +111,7 @@ export function testAmbus() {
   assert(flare && f.lastTouch > 0 && f.grounded && f.ias < 1 && stop > 0 && stop < B.length)
   assert.equal(f.integrity, 1)
   assert.equal(f.fbw!.phase, 'GROUND')
+  console.log(f.spec.name, 'roll rate, bank hold, protections, takeoff, flare and landing passed')
   f.reset(0, '172')
   assert.equal(f.fbw, undefined)
-  console.log('Ambus 330 roll rate, bank hold, protections, takeoff, flare and landing passed')
 }

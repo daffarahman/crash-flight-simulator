@@ -94,6 +94,8 @@ def partition(groups, model):
         for chunk in (lower, upper, tail):
             put("body", chunk)
         body = take("body")
+    elif "fin" in groups:
+        fin = take("fin")
     else:
         # Keep the small aerials above the cabin with their fuselage stations.
         front, tail = split(body, 2, cuts["fuselage"][-3])
@@ -105,10 +107,11 @@ def partition(groups, model):
     for i, z in enumerate(cuts["fuselage"][1:-1]):
         part, body = split(body, 2, z)
         put("hull" + str(i), part)
-    tailL, body = split(body, 0, -cuts["stabilizer"])
-    body, tailR = split(body, 0, cuts["stabilizer"])
-    put("stabL", tailL)
-    put("stabR", tailR)
+    if "stabL" not in groups:
+        tailL, body = split(body, 0, -cuts["stabilizer"])
+        body, tailR = split(body, 0, cuts["stabilizer"])
+        put("stabL", tailL)
+        put("stabR", tailR)
     put("hull" + str(len(cuts["fuselage"]) - 2), body)
     left, right = split(take("wing"), 0, 0)
     for side, chunk, sign in [("L", left, -1), ("R", right, 1)]:
@@ -208,8 +211,10 @@ def write_model(groups, model):
 
 if __name__ == "__main__":
     from ambus import ambus_parts
+    from ambaing import bake_747
 
     bake_cessna()
     load_model("models/ambus330.glb")
     elevator_ranges = g["meshes"][3]["primitives"][0]["extras"]["elevatorVertexRanges"]
     write_model(ambus_parts(attr, components, save, split, elevator_ranges), "330")
+    bake_747()

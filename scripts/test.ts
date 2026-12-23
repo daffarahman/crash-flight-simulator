@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
 import { testFlightDamage } from './flight-damage.ts'
 import { testShell } from './shell-test.ts'
-import { testAmbus } from './ambus-test.ts'
+import { testJet } from './ambus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
@@ -58,7 +58,8 @@ loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 loadEngadin(readFileSync('public/engadin.bin').buffer)
 testFlightDamage()
-testAmbus()
+testJet('330')
+testJet('747')
 for (const hz of [60, 90, 120, 144]) {
   const budget = new FrameBudget()
   let elapsed = 0,
@@ -984,7 +985,47 @@ assert.equal(f.frame.rig.parts.length, 26)
 assert.equal(f.gear, 0)
 console.log('Cessna uphill and water contact, repeatable soft-body breakup, reset and aircraft swap passed')
 
-const fleet = { '172': cessna, '330': ambus }
+const ambaing = parseParts(
+  JSON.parse(readFileSync('public/747.json', 'utf8')),
+  readFileSync('public/747.bin').buffer,
+)
+const fleet = { '172': cessna, '330': ambus, '747': ambaing }
+{
+  const jet = new Flight('747')
+  const plane = makePlane(ambaing, jet.model)
+  assert.equal(jet.frame.rig.parts.length, 28)
+  for (const section of jet.frame.rig.parts) assert(ambaing[section.id], section.id)
+  assert.equal(jet.frame.rig.gear.length, 5)
+  assert.equal(jet.frame.rig.nacelles.length, 4)
+  for (const [i, key] of ['N', 'L', 'R', 'BL', 'BR'].entries()) {
+    const contact = jet.spec.wheels[i]
+    for (const axle of i ? ['A', 'B'] : ['A']) {
+      const wheel = ambaing['gear' + key + 'tyre' + axle]
+      wheel.computeBoundingBox()
+      const box = wheel.boundingBox!
+      const center = box.getCenter(new Vector3())
+      const offset = i ? jet.spec.axleOffset * (axle === 'A' ? -1 : 1) : 0
+      assert(Math.abs(box.min.y - contact.y) < 0.001)
+      assert(Math.abs(center.x - contact.x) < 0.02 && Math.abs(center.z - contact.z - offset) < 0.01)
+    }
+  }
+  for (const i of [0, 1, 2, 3]) {
+    jet.reset(0)
+    jet.frame.engage(jet)
+    const engine = jet.frame.rig.nacelles[i]
+    assert(engine.center.equals(jet.spec.engines[i]))
+    assert(ambaing[engine.id].attributes.surface.array.includes(16))
+    for (const link of engine.parent!.links) link.wear = 1
+    jet.step()
+    assert.deepEqual(jet.health, jet.spec.engines.map((_, j) => +(i !== j)))
+    assert.deepEqual(jet.debris.map((part) => part.id), [engine.id])
+    plane.update(jet)
+  }
+  jet.reset(2)
+  assert(jet.wheels.slice(1).every((wheel) => wheel.bogie > 0))
+  assert(jet.health.every((value) => value === 1) && jet.debris.length === 0)
+  console.log('Ambaing 747 axle alignment, independent engine loss and reset passed')
+}
 {
   const jet = new Flight('330')
   for (const section of jet.frame.rig.parts) assert(ambus[section.id], section.id)
@@ -1147,7 +1188,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 }
 
 {
-  const meshes = { '172': new Mesh(), '330': new Mesh() }
+  const meshes = { '172': new Mesh(), '330': new Mesh(), '747': new Mesh() }
   const fields = airportTraffic(meshes, fleet)
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
@@ -1181,7 +1222,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
       const parked = sim.runwayObstacle!
       const slope = Math.atan(field.grade(field.length / 2))
       player.p.copy(
-        field.at(field.length / 2 - (model === '330' ? 68 : 50), 0, player.spec.clearance / Math.cos(slope)),
+        field.at(field.length / 2 - (model === '172' ? 50 : 68), 0, player.spec.clearance / Math.cos(slope)),
       )
       player.q.setFromEuler(new Euler(slope, -field.course * rad, 0, 'YXZ'))
       player.v.set(0, 0, -45).applyQuaternion(player.q)
@@ -1217,7 +1258,7 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0) {
   const parked = Flight.parkedAt(target, pos, yaw + Math.PI)
   const bystander = Flight.parkedAt('172', B.at(800, -60, 1.32), yaw)
   const traffic = [parked, bystander]
-  const nose = { '172': 2.45, '330': 26.34 }
+  const nose = { '172': 2.45, '330': 26.34, '747': 30.74 }
   player.p.copy(B.at(800 - nose[model] - nose[target] - 1, offset, player.spec.clearance))
   player.q.setFromEuler(new Euler(0, yaw, 0))
   player.v.set(B.s, 0, -B.c).multiplyScalar(speed)

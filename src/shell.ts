@@ -1,41 +1,13 @@
+import { profile } from './fuselage.ts'
 import { Quaternion, Vector3 as V } from 'three'
 import { Section, type Probe, type Seam } from './structure.ts'
 import { clamp } from './world.ts'
+import type { Model } from './aircraft.ts'
 
 // Local coordinates in the baked airframe, nose toward -Z. The shell
 // carries part of the section's mass until material actually separates.
 export const sectors = 12
 const arc = (2 * Math.PI) / sectors
-
-// [station, centre height, half width, half height] in metres. The floor
-// and systems inside the shell remain part of the underlying beam.
-const jet = [
-  [-26.34, -0.16, 0.42, 0.42],
-  [-23, 0.14, 1.99, 2.17],
-  [-19, 0.17, 2.71, 2.75],
-  [-17, 0.16, 2.8, 2.81],
-  [12, 0.2, 2.79, 2.81],
-  [18, 0.58, 2.41, 2.44],
-  [24, 1.32, 1.64, 1.7],
-  [31.12, 2.24, 0.42, 0.51],
-]
-const light = [
-  [-1.02, -0.17, 0.53, 0.52],
-  [-0.45, 0, 0.55, 0.7],
-  [0.67, 0, 0.55, 0.68],
-  [1.55, -0.15, 0.48, 0.45],
-  [3.84, -0.04, 0.22, 0.35],
-  [5.78, 0.06, 0.12, 0.15],
-]
-export function profile(z: number, scale: number) {
-  const table = scale > 1 ? jet : light
-  let i = 1
-  while (i < table.length - 1 && z > table[i][0]) i++
-  const a = table[i - 1],
-    b = table[i]
-  const t = clamp((z - a[0]) / (b[0] - a[0]))
-  return { y: a[1] + t * (b[1] - a[1]), rx: a[2] + t * (b[2] - a[2]), ry: a[3] + t * (b[3] - a[3]) }
-}
 
 export class Panel implements Probe {
   offset: V
@@ -73,6 +45,7 @@ export class Shell {
     public start: number,
     end: number,
     public joints: Seam[],
+    public model: Model,
   ) {
     const { scale, mass } = body
     this.rows = Math.max(2, Math.round((end - start) / (1.16 * scale)))
@@ -80,7 +53,7 @@ export class Shell {
     const panelMass = (0.14 * mass) / (this.rows * sectors)
     for (let i = 0; i < this.rows; i++) {
       const z = start + (i + 0.5) * this.pitch
-      const { y, rx, ry } = profile(z, scale)
+      const { y, rx, ry } = profile(z, model)
       const r = Math.min(0.72 * scale, 0.76 * Math.min(rx, ry))
       for (let j = 0; j < sectors; j++) {
         const x = Math.sin(arc * j),
@@ -108,7 +81,7 @@ export class Shell {
     return this.panels[clamp(row, 0, this.rows - 1) * sectors + ((sector + sectors) % sectors)]
   }
   coordinates(x: number, y: number, z: number) {
-    const section = profile(z, this.body.scale)
+    const section = profile(z, this.model)
     return {
       row: (z - this.start) / this.pitch - 0.5,
       sector: Math.atan2(x / section.rx, (y - section.y) / section.ry) / arc,
