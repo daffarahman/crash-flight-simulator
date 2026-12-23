@@ -118,7 +118,7 @@
   cursor: default;
   opacity: 0.8;
 }
-@media (max-height: 410px) {
+@media (max-height: 460px) {
   #game-options {
     width: min(372px, 100vw - 20px - 2 * var(--safe-x));
   }
@@ -129,8 +129,7 @@
   #game-options hr {
     display: none;
   }
-  #game-options button[title='Account'],
-  #game-options button[title='Downloads']:last-child {
+  #game-options > div > button:last-child:nth-child(odd of button) {
     grid-column: 1 / -1;
   }
   #game-options > button {

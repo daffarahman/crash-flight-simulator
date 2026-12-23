@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileText,
   HardDriveDownload,
   Keyboard,
   LoaderCircle,
@@ -214,6 +215,9 @@ function GameMenu() {
           </button>
           <button title="Controls" aria-haspopup="dialog" onClick={() => sim.open('controls')}>
             <Keyboard /> Controls
+          </button>
+          <button title="Credits" aria-haspopup="dialog" onClick={() => sim.open('credits')}>
+            <FileText /> Credits
           </button>
           <hr />
           <button title="Downloads" aria-haspopup="dialog" onClick={() => sim.open('downloads')}>

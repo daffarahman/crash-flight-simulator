@@ -1,0 +1,102 @@
+.panel.credits {
+  width: 1020px;
+  padding-block: 0;
+  scroll-padding-top: 72px;
+}
+.panel.credits header {
+  position: sticky;
+  top: 0;
+  background: var(--bar);
+  margin-bottom: 0;
+  padding-block: 14px;
+}
+.credit-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 36px;
+}
+.panel.credits h3,
+.credit-list footer a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.credit-list svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+.credit-list article {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 23% 1fr;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.credit-list article:last-child {
+  border: 0;
+}
+.credit-list img {
+  width: 100%;
+  aspect-ratio: 1.5;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.aircraft-credits img {
+  object-fit: contain;
+}
+.credit-list h4 {
+  font-size: 16px;
+  font-weight: 620;
+  margin: 0;
+}
+.panel.credits p {
+  margin: 5px 0 0;
+  line-height: 1.5;
+  user-select: text;
+}
+.credit-list strong {
+  color: white;
+  font-weight: 550;
+}
+.credit-list a {
+  text-underline-offset: 3px;
+  text-decoration-color: var(--muted);
+}
+.credit-list a[href*='creativecommons.org'] {
+  white-space: nowrap;
+}
+.credit-list a:is(:hover, :focus-visible) {
+  color: var(--accent-hover);
+  text-decoration-color: currentColor;
+}
+.credit-list footer {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  padding-block: 4px;
+}
+.credit-list footer a {
+  width: fit-content;
+  min-height: 44px;
+}
+@media (max-width: 880px) {
+  .credit-list {
+    grid-template-columns: 1fr;
+    row-gap: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .panel.credits header {
+    padding-block: 4px;
+  }
+}
+@media (max-width: 480px) {
+  .credit-list article {
+    grid-template-columns: 1fr;
+  }
+  .credit-list img {
+    display: none;
+  }
+}

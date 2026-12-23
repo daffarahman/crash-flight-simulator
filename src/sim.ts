@@ -13,7 +13,7 @@ import { FlightRecorder, sampleTime, type Replay } from './replay'
 
 const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'settings' | 'weather' | 'pause' | 'downloads' | 'install' | 'account'
+export type Panel = 'controls' | 'settings' | 'weather' | 'pause' | 'downloads' | 'install' | 'account' | 'credits'
 export type MenuStep =
   | 'mode'
   | 'normal'

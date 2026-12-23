@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Account } from './Account'
+import { Credits } from './Credits'
 import {
   ArrowLeft,
   ArrowRight,
@@ -403,20 +404,24 @@ const titles = {
   downloads: 'Downloads',
   install: 'Install game',
   controls: 'Flight controls',
+  credits: 'Credits',
   settings: 'Settings',
   weather: 'Weather',
   pause: 'Flight paused',
 }
 function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltControls> }) {
   const dialog = useRef<HTMLDivElement>(null)
+  // Keep the original opener as panels change, including Settings → Credits → Back.
   useLayoutEffect(() => {
     const previous = document.activeElement
-    dialog.current?.focus({ preventScroll: true })
     return () => {
       // React removes inert from the flight menu after this cleanup runs.
       if (previous instanceof HTMLElement) queueMicrotask(() => previous.focus({ preventScroll: true }))
     }
   }, [])
+  useLayoutEffect(() => {
+    dialog.current?.focus({ preventScroll: true })
+  }, [panel])
   const f = sim.f
   const touch = useTouchMode()
   const nested = sim.panels.length > 1
@@ -428,7 +433,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
   return (
-    <div className="overlay" onPointerDown={() => sim.close()}>
+    <div key={panel} className="overlay" onPointerDown={() => sim.close()}>
       <div
         ref={dialog}
         tabIndex={-1}
@@ -459,6 +464,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
           )}
         </header>
         {panel === 'account' && <Account />}
+        {panel === 'credits' && <Credits />}
         {panel === 'weather' && <CloudControls />}
         {panel === 'downloads' && <Downloads />}
         {panel === 'install' && <InstallHelp />}
@@ -651,43 +657,10 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                 Hide instruments {!touch && <kbd>H</kbd>}
               </button>
             )}
+            <button className="setting" aria-haspopup="dialog" onClick={() => sim.open('credits')}>
+              Credits <ArrowRight />
+            </button>
             <p>
-              Zezna 172 by{' '}
-              <a
-                href="https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3"
-                target="_blank"
-              >
-                Meee
-              </a>{' '}
-              · Ambus 330 by{' '}
-              <a href="https://sketchfab.com/3d-models/32412796194a4b879ed3a8abbf71e43d" target="_blank">
-                Dave Love SketchFab
-              </a>{' '}
-              · Ambus 380 by{' '}
-              <a
-                href="https://sketchfab.com/3d-models/airbus-a380-98d21f9c8104445f814cef47ef992889"
-                target="_blank"
-              >
-                Brout
-              </a>{' '}
-              · Ambaing 747 by{' '}
-              <a
-                href="https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091"
-                target="_blank"
-              >
-                LB&amp;SCR E2
-              </a>{' '}
-              ·{' '}
-              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">
-                CC BY 4.0
-              </a>{' '}
-              · Modified geometry and materials. Scenery © IGN France, Mapzen &amp; contributors, ©swisstopo.
-              Canary Islands © IGN Spain, CC BY 4.0 scne.es, and Copernicus DEM. Contains modified Copernicus
-              Sentinel data.{' '}
-              <a href="/credits.txt" target="_blank">
-                Credits
-              </a>
-              {' · '}
               <a href="/about/" target="_blank" rel="noopener">About</a>
               {' · '}
               <a href="/privacy/" target="_blank" rel="noopener">Privacy policy</a>
@@ -991,7 +964,7 @@ export function HUD() {
           <Eye />
         </button>
       )}
-      {sim.panel && <Modal key={sim.panel} panel={sim.panel} tilt={tilt} />}
+      {sim.panel && <Modal panel={sim.panel} tilt={tilt} />}
       {sim.normalFlight?.transition && <MapTransfer flight={sim.normalFlight} />}
     </div>
   )

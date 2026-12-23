@@ -14,7 +14,7 @@ Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end o
 
 Choose **Normal flight**, **Free flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
-Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. **Sound** at the lower right toggles audio without opening the menu.
+Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. Choose **Menu → Credits** to see the creators, sources and licenses for each aircraft and terrain. During a flight, pause and open **Settings → Credits**. **Sound** at the lower right toggles audio without opening the menu.
 
 Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
 

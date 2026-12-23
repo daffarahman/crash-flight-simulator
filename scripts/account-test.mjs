@@ -177,7 +177,7 @@ try {
     }
     await menu.click()
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
-    assert.equal(await page.locator('#game-options button:visible').count(), 6)
+    assert.equal(await page.locator('#game-options button:visible').count(), 7)
     assert.ok(
       await page.locator('#game-options').evaluate((list) => {
         const box = list.getBoundingClientRect()
@@ -197,11 +197,49 @@ try {
     await page.keyboard.press('Escape')
     assert.equal(await menu.getAttribute('aria-expanded'), 'false')
     assert.ok(await menu.evaluate((button) => button === document.activeElement))
+    await openMenuItem(page, 'Credits')
+    const credits = page.getByRole('dialog', { name: 'Credits' })
+    await credits.waitFor()
+    assert.ok(await credits.evaluate((el) => el.scrollWidth <= el.clientWidth), 'credits clipped at ' + width)
+    if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/credits-' + width + '.png' })
+    await page.keyboard.press('Escape')
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+    assert.ok(await menu.evaluate((button) => button === document.activeElement))
   }
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
+  await page.locator('.panel.settings').waitFor()
+  await page.getByRole('button', { name: 'Credits' }).click()
+  const credits = page.getByRole('dialog', { name: 'Credits' })
+  for (const [name, author] of [
+    ['Ambus 330', 'Dave Love SketchFab'],
+    ['Ambus 380', 'Brout'],
+    ['Ambaing 747', 'LB&SCR E2'],
+    ['Zezna 172', 'Meee'],
+  ]) {
+    const entry = credits.getByRole('article').filter({ hasText: name })
+    assert.ok((await entry.innerText()).includes(author))
+    assert.equal(await entry.locator('a[href^="https://sketchfab.com/3d-models/"]').count(), 1)
+    assert.equal(
+      await entry.getByRole('link', { name: 'CC BY 4.0' }).getAttribute('href'),
+      'https://creativecommons.org/licenses/by/4.0/',
+    )
+  }
+  for (const [name, terms] of [
+    ['Swiss Alps', ['Open data terms', 'Sentinel terms', 'Data terms']],
+    ['French Alps', ['Open Licence 2.0', 'Data terms']],
+    ['Canary Islands', ['CC BY 4.0', 'Sentinel terms', 'GLO-30 license']],
+  ]) {
+    const entry = credits.getByRole('article').filter({ hasText: name })
+    for (const term of terms) assert.equal(await entry.getByRole('link', { name: term, exact: true }).count(), 1)
+  }
+  assert.equal(
+    await credits.getByRole('link', { name: 'Full credits and sources' }).getAttribute('href'),
+    '/credits.txt',
+  )
+  await credits.getByRole('button', { name: 'Back' }).click()
   await page.locator('.panel.settings').waitFor()
   await page.keyboard.press('Escape')
   assert.ok(await menu.evaluate((button) => button === document.activeElement))
@@ -448,6 +486,12 @@ async function testLocalPilot(browser) {
     await page.getByLabel('Moving map of the French Alps').waitFor()
     await click('Pause menu')
     await page.locator('.pausedAircraft:has-text("Ambus 330")').waitFor()
+    await click('Settings')
+    await click('Credits')
+    await page.getByRole('dialog', { name: 'Credits' }).waitFor()
+    await click('Back')
+    await click('Back')
+    await page.getByRole('dialog', { name: 'Flight paused' }).waitFor()
     assert.deepEqual(errors, [])
     console.log('Local pilot, guest switching, reload and French jet flight without an API passed')
   } finally {
