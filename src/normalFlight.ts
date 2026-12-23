@@ -15,6 +15,15 @@ export class NormalFlight {
     return this.route.gates[this.captured]
   }
 
+  get visibleGates() {
+    if (this.result) return []
+    const gates = this.route.gates.slice(this.captured)
+    // Beyond END the route uses the destination map's coordinate system.
+    const exit = gates.findIndex((gate) => gate.entry)
+    if (exit >= 0) gates.length = exit + 1
+    return gates
+  }
+
   remaining(p: Vector3) {
     if (this.result === 'complete') return 0
     if (this.next) return p.distanceTo(this.next.position) + this.next.remaining

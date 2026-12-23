@@ -1,5 +1,5 @@
 import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
-import { Joystick as JoystickIcon, Smartphone } from 'lucide-react'
+import { ChevronsDown, Joystick as JoystickIcon, Smartphone } from 'lucide-react'
 import { pauseForInterruption, sim } from './sim'
 import { touchPortrait } from './pwa'
 import { staleMotion, TiltStick } from './tilt'
@@ -292,6 +292,7 @@ export function Joystick() {
 export function Throttle() {
   const f = sim.f
   const { touch } = f
+  const [pull, setPull] = useState<number | null>(null)
   const handlers = useGesture((start) => {
     const { top, width, height } = start.currentTarget.getBoundingClientRect()
     const travel = height - width
@@ -301,9 +302,12 @@ export function Throttle() {
     const steeringTravel = Math.min(width * 0.8, window.innerWidth - x - 2)
     // A track tap sets power. Grabbing the thumb off-centre keeps its current setting.
     const offset = y - (idle - f.throttle * travel)
-    if (Math.abs(offset) > width / 2) f.setThrottle((idle - y) / travel)
+    const grabbed = Math.abs(offset) <= width / 2
+    if (!grabbed) f.setThrottle((idle - y) / travel)
+    const extension = grabbed ? start.currentTarget.nextElementSibling?.getBoundingClientRect().height : 0
     const power = f.throttle
     let sliding = false
+    setPull(0)
     return {
       move(e) {
         const dx = e.clientX - x
@@ -311,23 +315,36 @@ export function Throttle() {
         // Ignore small cross-axis movements while steering or changing power.
         touch.yaw = Math.sign(dx) * clamp((Math.abs(dx) - 7) / (steeringTravel - 7))
         if (Math.abs(dy) > 5) sliding = true
-        if (sliding) f.setThrottle(power + dy / travel)
+        if (!sliding) return
+        // Track the thumb below idle. Only a drag to the bottom engages reverse.
+        const aboveIdle = power * travel + dy
+        const distance = extension && f.grounded ? clamp(-aboveIdle / extension) : 0
+        setPull(distance)
+        f.setThrottle(aboveIdle / travel)
+        if (distance >= 0.8) f.holdReverse('throttle')
+        else f.releaseReverse('throttle')
       },
       release() {
         touch.yaw = 0
+        f.releaseReverse('throttle')
+        setPull(null)
       },
     }
   })
+  const belowIdle = f.reverse ? 1 : f.grounded && !f.throttle ? pull ?? 0 : 0
   return (
     <div
       className="throttle"
       role="slider"
       tabIndex={0}
       aria-label="Throttle"
-      aria-description="Drag up or down for power and sideways for rudder"
+      aria-description={
+        'Drag up or down for power and sideways for rudder.' +
+        (f.spec.reverseThrust ? ' On the ground, drag THR to the bottom for reverse. Release to idle.' : '')
+      }
       aria-orientation="vertical"
       aria-valuenow={Math.round(f.throttle * 100)}
-      aria-valuetext={Math.round(f.throttle * 100) + '%'}
+      aria-valuetext={f.reverse ? 'Reverse thrust' : Math.round(f.throttle * 100) + '%'}
       onKeyDown={(e) => {
         const power = Math.round(f.throttle * 100)
         const targets: Record<string, number> = {
@@ -345,16 +362,27 @@ export function Throttle() {
         sim.dirty()
       }}
       data-centered={!touch.yaw}
-      {...handlers}
+      data-reverser={f.spec.reverseThrust || undefined}
+      data-dragging={pull !== null || undefined}
     >
-      <div className="leverTravel">
-        <div
-          className="thumb"
-          style={{ top: (1 - f.throttle) * 100 + '%', left: (1 + touch.yaw) * 50 + '%' }}
-        >
-          THR
+      <div className="throttle-range" {...handlers}>
+        <div className="leverTravel">
+          <div
+            className="thumb"
+            style={{
+              top: belowIdle ? `calc(100% + ${belowIdle} * var(--system-size))` : (1 - f.throttle) * 100 + '%',
+              left: (1 + touch.yaw) * 50 + '%',
+            }}
+          >
+            {f.reverse ? 'REV' : 'THR'}
+          </div>
         </div>
       </div>
+      {f.spec.reverseThrust && (
+        <div className="reverse-zone" aria-hidden="true">
+          {f.grounded && !belowIdle && <ChevronsDown />}
+        </div>
+      )}
     </div>
   )
 }

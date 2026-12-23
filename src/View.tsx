@@ -166,6 +166,7 @@ function build() {
       accumulator += Math.min(0.16, delta)
       while (accumulator >= stepTime) {
         f.step(stepTime, fields.traffic)
+        sim.stats.step(f)
         sim.normalFlight?.update(f)
         sim.recorder.record(f, fields.traffic, sim.localTime, sim.normalFlight)
         accumulator -= stepTime
@@ -249,7 +250,7 @@ function build() {
       exterior(camera, scale, flyPosition)
     }
     if (!sim.menu) terrain.update(plane.group.position)
-    markers.update(sim.displayedRoute, f.p, camera)
+    markers.update(sim.displayedRoute, f.p)
     if (canaries) ocean?.update(f, camera, quality, sim.replay)
     if (french) france?.lakes.update(f, camera, quality, sim.replay)
     fx.update(camera)

@@ -7,11 +7,10 @@ import { clamp, fieldsAt, nearest, regionKey, regionName } from './world'
 
 function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number) => number; scale: number }) {
   const { displayedFlight: f, displayedRoute: flight } = sim
-  // Stop at the transfer gate. The rest of the route is in a different coordinate system.
-  const gates = flight && !flight.result ? flight.route.gates.slice(flight.captured) : []
-  const exit = gates.findIndex((gate) => gate.entry)
-  const track = gates.slice(0, exit < 0 ? gates.length : exit + 1).map((gate) => gate.position)
-  if (flight && !flight.result && exit < 0) track.push(flight.route.threshold)
+  const gates = flight?.visibleGates ?? []
+  const exit = gates.find((gate) => gate.entry)?.position
+  const track = gates.map((gate) => gate.position)
+  if (flight && !flight.result && !exit) track.push(flight.route.threshold)
   const points = [f.p, ...track].map((p) => x(p.x) + ',' + z(p.z)).join(' ')
   return (
     <>
@@ -19,16 +18,20 @@ function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number)
         <g fill="none" strokeLinejoin="round">
           <polyline points={points} stroke="var(--frame)" strokeOpacity=".72" strokeWidth="7" />
           <polyline points={points} stroke="#64ffab" strokeWidth="3" />
-          <rect
-            x={x(track[0].x) - 5}
-            y={z(track[0].z) - 5}
-            width="10"
-            height="10"
-            fill="#64ffab"
-            stroke="#052d24"
-          />
-          {exit >= 0 && (
-            <g transform={`translate(${x(track[exit].x)} ${z(track[exit].z)})`}>
+          {track.map((point, i) => (
+            <rect
+              key={i}
+              transform={`translate(${x(point.x)} ${z(point.z)}) scale(${i === 0 ? 1 : 0.65})`}
+              x="-5"
+              y="-5"
+              width="10"
+              height="10"
+              fill="#64ffab"
+              stroke="#052d24"
+            />
+          ))}
+          {exit && (
+            <g transform={`translate(${x(exit.x)} ${z(exit.z)})`}>
               <rect x="-22" y="-12" width="44" height="24" rx="4" fill="#013825" stroke="#64ffab" />
               <text textAnchor="middle" y="5" fill="white">
                 END

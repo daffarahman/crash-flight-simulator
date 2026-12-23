@@ -3,105 +3,118 @@ import type { NormalFlight } from './normalFlight'
 
 const green = '#3cff81'
 
-// A flat, open aiming frame in world space. The second gate is a dim preview
-// of the next turn. Both use the same depth buffer as the mountains.
+// Local +Z points back down the incoming leg, with +Y kept upright. The
+// first leg on a new map starts at the transfer's entry, not its exit.
+export function placeGates(flight: NormalFlight, frames: T.InstancedMesh) {
+  const { route, captured } = flight
+  const gates = flight.visibleGates
+  const previous = route.gates[captured - 1]
+  let from = previous?.entry ?? previous?.position ?? route.start.field.at(route.start.d)
+  const pose = new T.Object3D()
+  frames.count = gates.length
+  for (const [i, gate] of gates.entries()) {
+    pose.position.copy(gate.position)
+    pose.scale.setScalar(gate.radius)
+    pose.lookAt(from)
+    pose.updateMatrix()
+    frames.setMatrixAt(i, pose.matrix)
+    from = gate.position
+  }
+  frames.instanceMatrix.needsUpdate = true
+  frames.computeBoundingSphere()
+  return gates.at(-1)?.entry ? gates.length - 1 : -1
+}
+
 export function guidance() {
   const group = new T.Group()
   const geometry = new T.PlaneGeometry(2.1, 2.1)
-  const frames = [1, 0.34].map((opacity) => {
-    const material = new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        opacity: { value: opacity },
-        green: { value: new T.Color(green) },
-        exitGate: { value: false },
-      },
-      vertexShader: `
-        varying vec2 point;
-        void main() {
-          point = position.xy;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-        }`,
-      fragmentShader: `
-        varying vec2 point;
-        uniform float opacity;
-        uniform vec3 green;
-        uniform bool exitGate;
-        void main() {
-          vec2 p = abs(point);
-          float d = max(abs(max(p.x,p.y) - .955) - .045, .42 - min(p.x,p.y));
-          float edge = max(fwidth(d), .001);
-          float alpha = 1. - smoothstep(0., edge, d);
-          gl_FragColor = vec4(green, alpha * opacity);
-          if (exitGate) {
-            float r = max(p.x, p.y);
-            float fill = 1. - smoothstep(1., 1. + fwidth(r), r);
-            float rim = smoothstep(.89, .90, r);
-            vec3 emerald = vec3(.001, .064, .031);
-            gl_FragColor = vec4(mix(emerald, green, .72 * alpha), fill * (.54 + .46 * rim) * opacity);
-          }
-          #include <colorspace_fragment>
-        }`,
-    })
-    const frame = new T.Mesh(geometry, material)
-    group.add(frame)
-    return frame
+  // All remaining gates share one draw call and the terrain's depth buffer.
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    uniforms: {
+      green: { value: new T.Color(green) },
+      exitIndex: { value: -1 },
+    },
+    vertexShader: `
+      uniform int exitIndex;
+      varying vec2 point;
+      varying float opacity;
+      varying float isExit;
+      void main() {
+        point = position.xy;
+        opacity = gl_InstanceID == 0 ? 1. : .48;
+        isExit = gl_InstanceID == exitIndex ? 1. : 0.;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 point;
+      varying float opacity;
+      varying float isExit;
+      uniform vec3 green;
+      void main() {
+        vec2 p = abs(point);
+        float d = max(abs(max(p.x,p.y) - .955) - .045, .42 - min(p.x,p.y));
+        float edge = max(fwidth(d), .001);
+        float alpha = 1. - smoothstep(0., edge, d);
+        gl_FragColor = vec4(green, alpha * opacity);
+        if (isExit > .5) {
+          float r = max(p.x, p.y);
+          float fill = 1. - smoothstep(1., 1. + fwidth(r), r);
+          float rim = smoothstep(.89, .90, r);
+          vec3 emerald = vec3(.001, .064, .031);
+          gl_FragColor = vec4(mix(emerald, green, .72 * alpha), fill * (.54 + .46 * rim) * opacity);
+        }
+        #include <colorspace_fragment>
+      }`,
   })
+  let frames: T.InstancedMesh | undefined
+  let active: NormalFlight['next']
 
-  // Keep the text anchored to the active gate, with a readable screen size
-  // even when the gate is several kilometres away.
   const canvas = document.createElement('canvas')
   canvas.width = 640
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
-  const label = new T.Sprite(
-    new T.SpriteMaterial({ map: texture, depthWrite: false, toneMapped: false, fog: false }),
+  const label = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false, fog: false }),
   )
   label.renderOrder = 1
   group.add(label)
-  const right = new T.Vector3()
-  const up = new T.Vector3()
-  const local = new T.Vector3()
-  const forward = new T.Vector3()
   let lastText = ''
-  function update(flight: NormalFlight | undefined, p: T.Vector3, camera: T.PerspectiveCamera) {
+  function update(flight: NormalFlight | undefined, p: T.Vector3) {
     group.visible = !!flight?.next && !flight.result
     if (!flight?.next || flight.result) return
-    frames.forEach((frame, i) => {
-      const gate = flight.route.gates[flight.captured + i]
-      frame.visible = !!gate && !(i && flight.next?.entry)
-      if (!frame.visible) return
-      frame.material.uniforms.exitGate.value = !!gate.entry
-      frame.position.copy(gate.position)
-      frame.scale.setScalar(gate.radius)
-      frame.quaternion.copy(camera.quaternion)
-    })
-    const { position, radius, entry } = flight.next
-    local.copy(position).sub(camera.position)
-    right.set(1, 0, 0).applyQuaternion(camera.quaternion)
-    const depth = local.dot(camera.getWorldDirection(forward))
-    const units = (2 * depth) / (camera.projectionMatrix.elements[5] * window.innerHeight)
-    const portrait = camera.aspect < 1
-    const size = Math.min(Math.max(31, window.innerHeight * 0.06), 64, window.innerWidth * 0.061)
-    const x = local.dot(right)
-    const half = (window.innerWidth * units) / 2
-    const scale = (size * units) / (entry ? 135 : 96)
-    const width = scale * (portrait ? 385 : canvas.width)
-    const side = x + radius + width > half ? -1 : 1
-    label.visible =
-      depth > 0 && Math.abs(x) < half + radius && (!!entry || Math.abs(x) + half > radius + width)
-    if (!label.visible) return
-    if (entry) {
-      up.set(0, 1, 0).applyQuaternion(camera.quaternion)
-      label.position.copy(position).addScaledVector(up, Math.min(radius * 0.48, 84 * units))
-    } else label.position.copy(position).addScaledVector(right, side * (radius + width / 2))
-    label.scale.set(canvas.width * scale, canvas.height * scale, 1)
+    const { radius, entry } = flight.next
+    if (flight.next !== active) {
+      active = flight.next
+      if (!frames || frames.instanceMatrix.count < flight.route.gates.length) {
+        frames?.removeFromParent().dispose()
+        frames = new T.InstancedMesh(geometry, material, flight.route.gates.length)
+        group.add(frames)
+      }
+      material.uniforms.exitIndex.value = placeGates(flight, frames)
+      // Mount the distance label on the same plane as the active frame.
+      frames.getMatrixAt(0, label.matrix)
+      label.matrix.decompose(label.position, label.quaternion, label.scale)
+      const width = radius * (entry ? 1.7 : 2.4)
+      label.scale.set(width, (width * canvas.height) / canvas.width, 1)
+      if (entry) label.translateY(radius * 0.45)
+      else {
+        // Leave the inside of the turn clear for the upcoming gates.
+        const next = flight.route.gates[flight.captured + 1]?.position ?? flight.route.threshold
+        const right = new T.Vector3().setFromMatrixColumn(label.matrix, 0)
+        const turn = right.dot(next.clone().sub(active.position))
+        label.translateX((turn > 0 ? -1 : 1) * (radius * 1.1 + width / 2))
+      }
+    }
     const text = entry
       ? 'END\n→ ' + flight.route.destination.name
-      : (flight.remaining(p) / 1000).toFixed(1) + (portrait ? '\n' : ' ') + 'km left'
+      : (flight.remaining(p) / 1000).toFixed(1) + ' km left'
     if (text === lastText) return
     lastText = text
     ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -123,9 +136,11 @@ export function guidance() {
     texture.needsUpdate = true
   }
   function dispose() {
+    frames?.dispose()
     geometry.dispose()
-    for (const frame of frames) frame.material.dispose()
+    material.dispose()
     texture.dispose()
+    label.geometry.dispose()
     label.material.dispose()
   }
   return { group, update, dispose }

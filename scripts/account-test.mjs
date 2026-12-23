@@ -43,6 +43,8 @@ try {
     (await page.context().cookies(api + '/v1/me')).filter((c) => c.name === cookieName)
   let sessionActive = false
   let fail = false
+  let failStats = false
+  const uploads = []
   const calls = []
   await page.route(api + '/**', async (route) => {
     const req = route.request()
@@ -51,7 +53,7 @@ try {
       'Access-Control-Allow-Origin': new URL(game).origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Methods': 'GET, POST',
-      'Access-Control-Allow-Headers': 'X-Game-Request',
+      'Access-Control-Allow-Headers': 'X-Game-Request, Content-Type',
     }
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     calls.push(path)
@@ -60,6 +62,20 @@ try {
     if (path === '/v1/auth/google')
       return route.fulfill({ headers, json: { url: 'https://accounts.google.com/test-sign-in' } })
     const hasCookie = (await req.headerValue('cookie'))?.includes(cookieName + '=signed-in')
+    if (path === '/v1/flight/stats') {
+      assert.ok(sessionActive && hasCookie, 'stats must include the session cookie')
+      const { playerId, deviceId, stats } = req.postDataJSON()
+      assert.equal(playerId, 'test-1')
+      assert.match(deviceId, /^[0-9a-f-]{36}$/)
+      uploads.push(structuredClone(stats))
+      if (failStats) return route.fulfill({ status: 503, headers })
+      // Another device already has 26 hours and four flights in the 747.
+      stats.flightMs += 26 * 3600000 + 62000
+      stats.flights['747'] += 4
+      stats.crashes += 3
+      stats.planesHit += 2
+      return route.fulfill({ headers, json: { playerId, stats } })
+    }
     if (path === '/v1/auth/logout') {
       assert.ok(sessionActive && hasCookie, 'logout must include the session cookie')
       sessionActive = false
@@ -88,8 +104,8 @@ try {
     return route.fulfill({ status: 302, headers: { location: game + '#account=connected' } })
   })
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.goto(game)])
-  const account = () => openMenuItem(page, 'Account')
-  const dialog = page.getByRole('dialog', { name: 'Player account' })
+  const account = () => openMenuItem(page, 'Profile')
+  const dialog = page.getByRole('dialog', { name: 'Player profile' })
   const button = (name) => dialog.getByRole('button', { name, exact: true })
   const menu = page.getByRole('button', { name: 'Menu', exact: true })
   await menu.waitFor()
@@ -176,7 +192,7 @@ try {
       await back('landing', 'takeoff', 'normal', 'mode')
     }
     await menu.click()
-    await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Profile · Sign in', exact: true }).waitFor()
     assert.equal(await page.locator('#game-options button:visible').count(), 7)
     assert.ok(
       await page.locator('#game-options').evaluate((list) => {
@@ -197,6 +213,24 @@ try {
     await page.keyboard.press('Escape')
     assert.equal(await menu.getAttribute('aria-expanded'), 'false')
     assert.ok(await menu.evaluate((button) => button === document.activeElement))
+    await account()
+    const stats = dialog.getByRole('region', { name: 'Player stats' })
+    await stats.getByText('No flights yet').waitFor()
+    const guestHeader = dialog.locator('.account-profile')
+    assert.equal(await guestHeader.innerText(), 'Guest pilot')
+    assert.equal(await guestHeader.evaluate((el) => getComputedStyle(el).borderBottomWidth), '0px')
+    assert.equal(
+      await dialog.locator('.account-profile + p').innerText(),
+      'Log in to get access to more aircraft and scenery!',
+    )
+    assert.equal(await button('Continue as guest').count(), 0)
+    assert.deepEqual(await stats.locator('dd').allTextContents(), ['No flights yet', '00:00:00', '0', '0'])
+    assert.ok(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+      'profile clipped at ' + width,
+    )
+    if (process.env.PROFILE_SHOTS) await page.screenshot({ path: '.cache/profile-guest-' + width + '.png' })
+    await page.keyboard.press('Escape')
     await openMenuItem(page, 'Credits')
     const credits = page.getByRole('dialog', { name: 'Credits' })
     await credits.waitFor()
@@ -248,7 +282,7 @@ try {
   assert.deepEqual(jetRequests, [], 'A locked tile or remembered jet must not fetch assets as a guest')
   assert.equal(await dialog.getByRole('link', { name: 'Privacy policy' }).getAttribute('href'), '/privacy/')
   if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/account-guest.png' })
-  await button('Continue as guest').click()
+  await button('Close').click()
   await dialog.waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 1280, height: 760 })
   await guest()
@@ -287,10 +321,39 @@ try {
   await page.locator('.scenery button:has-text("Courchevel")').click()
   await button('Sign in with Google').click()
   await dialog.getByText('Sasha').waitFor()
+  assert.equal(
+    await dialog.locator('.account-profile').evaluate((el) => getComputedStyle(el).borderBottomWidth),
+    '0px',
+  )
+  assert.equal(await button('Sign out').evaluate((el) => getComputedStyle(el).justifyContent), 'center')
   assert.equal(new URL(page.url()).hash, '')
   if (process.env.ACCOUNT_SHOTS) await page.screenshot({ path: '.cache/account-connected.png' })
   await button('Close').click()
   assert.equal((await sessionCookies()).length, 1)
+  failStats = true
+  await account()
+  const stats = dialog.getByRole('region', { name: 'Player stats' })
+  await stats.getByText(/Sync failed/).waitFor()
+  failStats = false
+  await stats.getByRole('button', { name: 'Retry' }).click()
+  await stats.getByText('Synced across devices').waitFor()
+  assert.deepEqual(await stats.locator('dd').allTextContents(), ['Ambaing 747', '26:01:02', '3', '2'])
+  if (process.env.PROFILE_SHOTS) {
+    await stats.locator('img').evaluate((img) => img.decode())
+    for (const [width, height] of [[1280, 760], [844, 390], [568, 320], [320, 650], [390, 844]]) {
+      await page.setViewportSize({ width, height })
+      await page.screenshot({ path: '.cache/profile-' + width + '.png' })
+    }
+    await page.setViewportSize({ width: 1280, height: 760 })
+  }
+  await page.keyboard.press('Escape')
+  await account()
+  await stats.getByText('Synced across devices').waitFor()
+  assert.ok(
+    uploads.every((snapshot) => snapshot.flightMs === 0 && snapshot.flights['747'] === 0),
+    'never send another device’s counters back as local flights',
+  )
+  await page.keyboard.press('Escape')
   const downloads = () => openMenuItem(page, 'Downloads')
   const closeDownloads = () => page.locator('.panel.downloads [aria-label="Close"]').click()
   const savedJet = (name) => page.getByRole('button', { name: 'Remove ' + name })
@@ -420,7 +483,7 @@ try {
   await button('Retry').waitFor()
   fail = false
   await button('Retry').click()
-  await button('Continue as guest').waitFor()
+  await button('Sign in with Google').waitFor()
   await page.context().setOffline(true)
   await dialog.getByText('Offline', { exact: true }).waitFor()
   await button('Close').click()
@@ -429,7 +492,7 @@ try {
   await page.goto(game + '#account=connected')
   await page.reload()
   await dialog.getByText('Could not finish sign-in.', { exact: false }).waitFor()
-  await button('Continue as guest').click()
+  await button('Close').click()
   await guest()
   await page.goto(game + '#account=cancelled')
   await page.reload()
@@ -466,7 +529,7 @@ async function testLocalPilot(browser) {
     await page.locator('.airports').waitFor()
     assert.equal(await page.locator('.airports button:not(.locked)').count(), 4)
     await page.locator('.fleet button:has-text("Ambus 330")').click()
-    await openMenuItem(page, 'Account')
+    await openMenuItem(page, 'Profile')
     await click('Switch to guest')
     await page.locator('.menu-mode .fleet .locked').first().waitFor()
     await page.reload()
@@ -486,12 +549,26 @@ async function testLocalPilot(browser) {
     await page.getByLabel('Moving map of the French Alps').waitFor()
     await click('Pause menu')
     await page.locator('.pausedAircraft:has-text("Ambus 330")').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Player stats' }).count(), 0)
     await click('Settings')
     await click('Credits')
     await page.getByRole('dialog', { name: 'Credits' }).waitFor()
     await click('Back')
     await click('Back')
     await page.getByRole('dialog', { name: 'Flight paused' }).waitFor()
+    await click('Main menu')
+    await openMenuItem(page, 'Profile')
+    await page.locator('.favorite-plane dd:has-text("Ambus 330")').waitFor()
+    const saved = await page.locator('.pilot-stats dd').allTextContents()
+    await page.reload()
+    await openMenuItem(page, 'Profile')
+    await page.locator('.pilot-stats').waitFor()
+    assert.deepEqual(await page.locator('.pilot-stats dd').allTextContents(), saved)
+    await click('Close')
+    await openMenuItem(page, 'Profile')
+    await click('Switch to guest')
+    await openMenuItem(page, 'Profile')
+    await page.getByText('No flights yet').waitFor()
     assert.deepEqual(errors, [])
     console.log('Local pilot, guest switching, reload and French jet flight without an API passed')
   } finally {

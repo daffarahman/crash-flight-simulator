@@ -157,7 +157,10 @@ try {
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   // A built game on loopback must still start as a guest without a backend.
   assert.equal(await page.locator('.fleet .locked').count(), 3)
-  assert.equal(await page.getByTitle('Account', { exact: true }).count(), 0)
+  await openMenuItem('Profile')
+  await wait('.account-profile:has-text("Guest pilot")')
+  assert.equal(await page.locator('.google-login').count(), 0)
+  await close()
   await shot('light-preview')
   for (const file of ['/preview-valley.bin', '/preview-valley.webp']) {
     assert(await page.evaluate(async (path) => !!(await caches.match(path)), file), file)
@@ -418,6 +421,11 @@ try {
   await network(true)
   await page.reload()
   await wait('.game canvas')
+  await openMenuItem('Profile')
+  await wait('.stats-status:has-text("Saved on this device")')
+  await wait('.favorite-plane:has-text("Zezna 172")')
+  await page.locator('.favorite-plane img').evaluate((img) => img.decode())
+  await close()
   await click('.flight-modes button:has-text("Normal flight")')
   await wait('[aria-label="Departure"] button:first-child img')
   assert(

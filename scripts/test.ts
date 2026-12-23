@@ -11,10 +11,12 @@ import { FrameBudget } from '../src/frameBudget.ts'
 import { flightPath, flightPathTarget } from '../src/exteriorHud.ts'
 import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
+import { placeGates } from '../src/guidance.ts'
 import { planRoute } from '../src/routes.ts'
 import { pauseForInterruption, sim } from '../src/sim.ts'
 import { FlightRecorder, sampleTime } from '../src/replay.ts'
 import { clockText, FlightClock } from '../src/time.ts'
+import { favoritePlane, flightDuration, PlayerStats } from '../src/stats.ts'
 import { daylight, setDaylight } from '../src/daylight.ts'
 import { clouds } from '../src/clouds.ts'
 import { adjustClouds, altitudeStep, cloudCeiling, defaultClouds, readClouds } from '../src/weather.ts'
@@ -51,9 +53,12 @@ import {
   DoubleSide,
   Euler,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
+  PlaneGeometry,
   Raycaster,
   ReplaceStencilOp,
   Vector3,
@@ -576,6 +581,12 @@ console.log('Free Flight final approaches start clear of terrain on every runway
 const runways = groundStarts.filter((s) => s.kind === 'Runway')
 const routes = runways.flatMap((start) => runways.map((landing) => planRoute(start, landing)))
 assert.equal(routes.length, 26 ** 2)
+const frames = new InstancedMesh(
+  new PlaneGeometry(2.1, 2.1),
+  new MeshBasicMaterial(),
+  Math.max(...routes.map((route) => route.gates.length)),
+)
+const matrix = new Matrix4()
 for (const route of routes) {
   const flight = new NormalFlight(route)
   f.reset(route.start, '172')
@@ -593,8 +604,23 @@ for (const route of routes) {
   flight.update(f)
   assert.equal(flight.captured, 0)
   let previous = origin
+  const exit = route.gates.findIndex((gate) => gate.entry)
   for (const [i, gate] of route.gates.entries()) {
     assert.equal(flight.next, gate)
+    assert.equal(placeGates(flight, frames), exit >= i ? exit - i : -1)
+    assert.equal(frames.count, (exit >= i ? exit + 1 : route.gates.length) - i)
+    if (!i || i === exit + 1) {
+      // Every frame on this map faces its approach, including turns and map arrivals.
+      let from = i ? previous : route.start.field.at(route.start.d)
+      for (let j = 0; j < frames.count; j++) {
+        const { position } = route.gates[i + j]
+        frames.getMatrixAt(j, matrix)
+        assert(new Vector3().setFromMatrixPosition(matrix).distanceTo(position) < 0.05)
+        const normal = new Vector3().setFromMatrixColumn(matrix, 2).normalize()
+        assert(normal.dot(from.clone().sub(position).normalize()) > 0.99999)
+        from = position
+      }
+    }
     assert(boundary(gate.position.x, gate.position.z) > 1000 + gate.radius)
     const length = previous.distanceTo(gate.position)
     assert(length > gate.radius * 2)
@@ -629,6 +655,7 @@ for (const route of routes) {
     previous = gate.entry ?? gate.position
   }
   assert(!flight.next && !flight.result)
+  assert.equal(flight.visibleGates.length, 0)
   const field = route.destination
   assert(Math.abs(field.across(previous.x, previous.z)) < 1e-6)
   const course = route.landing.course
@@ -666,8 +693,11 @@ for (const route of routes) {
   sim.reset(route.start)
   assert.equal(sim.normalFlight, undefined)
 }
+frames.dispose()
+frames.geometry.dispose()
+frames.material.dispose()
 console.log(
-  'All 676 Normal Flight routes passed clearance, gate order, transfers, distance, landing direction, crash and restart checks',
+  'All 676 Normal Flight routes passed clearance, gate placement and order, transfers, distance, landing direction, crash and restart checks',
 )
 f.reset(groundStarts[0], '172')
 f.touch.yaw = -0.4
@@ -700,6 +730,41 @@ Object.assign(f.touch, { roll: 0, pitch: 0, yaw: 0 })
 run(0.3)
 assert.deepEqual([f.rollInput, f.pitchInput, f.yawInput], [0, 0, 0])
 console.log('Proportional flight controls, nose-wheel steering and held wheel brakes passed')
+for (const model of models) {
+  f.reset(groundStarts[0], model)
+  run(1)
+  f.holdReverse('throttle')
+  if (model === '172') {
+    assert(!f.reverse && !f.spec.speedBrakes)
+    continue
+  }
+  assert(f.spec.speedBrakes)
+  run(2)
+  assert(f.reverse && f.ias < 1)
+  f.releaseReverse('throttle')
+  f.setThrottle(0.7)
+  run(8)
+  const rolling = f.ias
+  assert(rolling > 10)
+  f.holdReverse('keyboard')
+  f.holdReverse('throttle')
+  f.releaseReverse('keyboard')
+  run(3)
+  assert(f.reverse && f.throttle === 0 && f.ias < rolling)
+  f.releaseReverse('throttle')
+  assert(!f.reverse && f.power === 0)
+  f.holdReverse('throttle')
+  f.setThrottle(0.1)
+  assert(!f.reverse)
+  f.holdReverse('keyboard')
+  f.clearInputs()
+  assert(!f.reverse)
+  f.reset(0, model)
+  const power = f.throttle
+  f.holdReverse('keyboard')
+  assert(!f.reverse && f.throttle === power)
+}
+console.log('Jet reverse thrust, overlapping holds, release to idle and airborne interlock passed')
 // The same right bank and pull-up in each screen orientation, from a tilted grip.
 for (const [angle, x, y, bankX, bankY] of [
   [0, 0, 4, -3, 7],
@@ -1493,8 +1558,10 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0, rec
   return { player, parked, pos }
 }
 const clear = apronImpact('172', '172', 24, 15)
+assert.equal(clear.player.frame.planesHit.size, 0)
 assert(!clear.player.frame.active && !clear.parked.frame.active && clear.parked.p.equals(clear.pos))
 const bump = apronImpact('172', '172', 1)
+assert.equal(bump.player.frame.planesHit.size, 0)
 assert(B.along(bump.parked.p.x, bump.parked.p.z) > 800.1)
 for (const plane of [bump.player, bump.parked]) {
   assert(plane.frame.active && plane.grounded && plane.integrity === 1)
@@ -1503,6 +1570,7 @@ for (const plane of [bump.player, bump.parked]) {
 for (const model of models) {
   const speed = model === '172' ? 22 : 36
   const { player, parked } = apronImpact(model, model, speed)
+  assert.deepEqual([...player.frame.planesHit], [parked.frame])
   for (const plane of [player, parked]) {
     assert(plane.frame.surfaces.has('structure') && plane.frame.damage > 0)
     assert(plane.frame.rig.parts.some((s) => s.dents.some((d) => d.depth > 0)))
@@ -1545,4 +1613,44 @@ engine.v.set(B.s, 0, -B.c).multiplyScalar(40)
 engine.w.setScalar(0)
 for (let i = 0; i < 30; i++) mixed.player.step(stepTime, [mixed.parked, next])
 assert(next.frame.active && next.frame.damage > 0 && next.v.length() > 0)
+assert.equal(mixed.player.frame.planesHit.size, 1)
 console.log('Parked aircraft near miss, gentle bump, repeatable two-way damage and debris impact passed')
+
+{
+  const stats = new PlayerStats()
+  const plane = new Flight('172')
+  assert.equal(favoritePlane(stats.local), undefined)
+  assert.equal(flightDuration(100 * 3600000 + 62000), '100:01:02')
+  plane.reset(groundStarts[0])
+  stats.begin()
+  for (let i = 0; i < 120; i++) stats.step(plane)
+  stats.save()
+  assert.equal(stats.local.flightMs, 0)
+  assert.equal(stats.local.flights['172'], 1)
+  stats.begin()
+  plane.reset(airborne[0], '330')
+  for (let i = 0; i < 120; i++) {
+    plane.step()
+    stats.step(plane)
+  }
+  stats.save()
+  assert.equal(stats.local.flightMs, 1000)
+  plane.frame.planesHit.add(bump.parked.frame)
+  plane.frame.planesHit.add(clear.parked.frame)
+  plane.crashed = true
+  for (let i = 0; i < 120; i++) stats.step(plane)
+  stats.save()
+  assert.equal(stats.local.flightMs, 1000)
+  assert.equal(stats.local.crashes, 1)
+  assert.equal(stats.local.planesHit, 2)
+  stats.begin()
+  plane.reset(airborne[0], '172')
+  stats.step(plane)
+  plane.crashed = true
+  stats.step(plane)
+  assert.equal(stats.local.crashes, 2)
+  assert.equal(stats.local.planesHit, 2)
+  assert.equal(favoritePlane(stats.local), '172')
+  assert.deepEqual(stats.local.flights, { '172': 2, '330': 1, '380': 0, '747': 0 })
+}
+console.log('Player stats, airborne time, crash and aircraft deduplication, and favorite airplane passed')

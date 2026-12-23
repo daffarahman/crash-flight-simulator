@@ -8,13 +8,15 @@ Fly an Ambus 330, Ambus 380, Ambaing 747 or Zezna 172 over the Canary Islands or
 
 From the project folder, run `npm ci` once and `npm run dev`. Open the local URL Vite prints. The simulator needs a browser with WebGL 2 and works best with hardware acceleration. For offline use, run `npm run build` and `npm run preview`, then open the preview URL. The development server does not install a service worker.
 
-On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Local pilot** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Guest → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
+On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Profile** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Profile → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
 
 Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, Ambus 380, Ambaing 747, French and Canary Islands airports, other scenarios and routes between airports.
 
 Choose **Normal flight**, **Free flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
 Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. Choose **Menu → Credits** to see the creators, sources and licenses for each aircraft and terrain. During a flight, pause and open **Settings → Credits**. **Sound** at the lower right toggles audio without opening the menu.
+
+Open **Menu → Profile** to see your stats alongside your pilot details. **Total flight time** counts simulated time airborne in hours, minutes and seconds. Pauses, replays, taxiing and time after a crash are excluded. **Crashes** counts an airframe failure once per flight. **Planes crashed into** counts each aircraft struck directly once per flight, excluding gentle bumps and loose debris. **Favorite airplane** is the model with the most flight starts, including resets. Previews don't count. Ties follow the order of the aircraft strip.
 
 Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
 
@@ -102,9 +104,11 @@ The service worker caches the menu, renderer, fonts, icons and previews. Map and
 
 The local pilot is available only on the Vite development server at `localhost`, `127.0.0.1` or `[::1]`. Builds, including `npm run preview`, use guest mode without a backend. To test real sign-in, set `VITE_GAME_API_ORIGIN=http://localhost:8080` in `.env.local` and restart Vite. This disables the local pilot even if the API is unreachable. Use `http://localhost:5173` for the game. The separate `madebydap-game-api` project documents Google credentials, Turso migrations and the allowed game origins. Keep all secrets in the backend.
 
-Choose a locked tile or **Menu → Sign in**, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
+Choose a locked tile or **Menu → Profile · Sign in**, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
 
-Run `npm run test:account` for the browser tests with simulated endpoints. They cover account changes, locked aircraft, per-aircraft saves, download retries and switching aircraft during a download. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
+Signed-in stats sync across devices via `POST /v1/flight/stats`. Deploy the game API with migration `004_flight_stats.sql` before releasing the game. Each browser keeps separate counters for each player. If a save fails, the next checkpoint, sign-in or visit to **Profile** retries it. Guest and local pilot stats stay separate on this device. Clearing site data removes local stats and unsynced changes.
+
+Run `npm run test:account` for the browser tests with simulated endpoints. They cover player stats, account changes, locked aircraft, per-aircraft saves, download retries and switching aircraft during a download. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
 
 ### Release to Cloudflare
 
@@ -148,7 +152,7 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 Press **I** to move into the left seat or return to Chase. Resetting a flight keeps you in the cockpit. An airframe failure in the cockpit switches to Chase.
 
-The **Ambus 330**, **Ambus 380** and **Ambaing 747** share a fixed forward view through the captain’s windshield. The Ambaing pilot sits above the main deck. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the sliders on the right for flaps and throttle and the wheel icon at the bottom for landing gear. Press **H** to hide or restore the instruments.
+The **Ambus 330**, **Ambus 380** and **Ambaing 747** share a fixed forward view through the captain’s windshield. The Ambaing pilot sits above the main deck. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the throttle on the right and the bottom bar for flaps, gear, speed brakes and reverse thrust. Press **H** to hide or restore the instruments.
 
 ![Ambus 330 cockpit over the Alps](docs/cockpit-330.jpg)
 
@@ -214,7 +218,7 @@ Select **Route map** to preview the route or **Start flight** to go straight to 
 | Courchevel 04 | Samedan 21 | Leave France to the east and enter the Engadin |
 | Samedan 21 | Courchevel 22 | Leave the Engadin to the west and return to France |
 
-Fly through the bright green brackets in order. Fainter brackets show the next turn. If you miss a gate, circle back. Press **M** for the next gate's heading and altitude. After the last gate, touch down on the runway in the selected direction. **R** restarts the whole route at your original departure airport.
+All remaining gates on the current map appear together. Each set of brackets faces the incoming leg of the route and stays fixed as you move the camera. Fly through the brightest gate first. If you miss it, circle back. Press **M** for the moving map. After the last gate, touch down on the runway in the selected direction. **R** restarts the whole route at your original departure airport.
 
 On flights between maps, fly through the dark green **END** gate near the edge of the first map. The flight pauses briefly while the next region loads. You resume in the air on the other map with the same speed, heading and aircraft settings. The distance counter excludes the jump between maps. Reaching an unmarked edge still pauses the flight.
 
@@ -284,13 +288,15 @@ On a phone or tablet, hold your device in landscape. If the game shows a rotatio
 
 On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
 
-On touch devices, the joystick and sliders fade out after three seconds without input. The bottom buttons also fade except in the jet cockpit, where the brake and landing gear controls stay visible. Tap the view to bring back the controls. They stay visible while you hold a control.
+On touch devices, the joystick and throttle fade out after three seconds without input. The bottom buttons also fade except in the jet cockpit. Tap the view to bring back the controls. They stay visible while you hold a control.
 
 - **Camera** — Tap the camera to cycle views. In exterior views and the Zezna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpit faces forward. Map follows the aircraft automatically.
 - **Left joystick** — The stick sits to the left of the speed scale. Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
-- **Flaps** — The smaller slider sits between the altitude scale and the throttle. Drag down to extend the flaps or up toward 0° to retract them.
-- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on any jet in flight. The arrow shows the selected position. The wheel outline is dashed while the gear moves. A cross indicates damage. The Zezna has fixed gear.
+- **Reverse thrust** — On any jet after touchdown, drag the **THR** circle past idle to the bottom of the track. It changes to **REV** until you release it, then returns to idle.
+- **Flaps** — Tap the round **Flaps** button on the bottom bar. Slide right to extend or left to retract. The slider snaps to the aircraft’s flap settings. Tap the button again or tap outside to close it.
+- **Speed brakes** — On jets, tap **SPD BRK** to deploy the speed brakes. Tap again to retract them. They deploy partway in flight and fully on the ground.
+- **Wheel brakes and gear** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on any jet in flight. The arrow shows the selected position. The wheel outline is dashed while the gear moves. A cross indicates damage. The Zezna has fixed gear.
 
 ### Tilt
 
@@ -314,9 +320,10 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | [ / ] | Trim nose down / up (automatic in normal flight on the Ambus 330 and 380) |
 | G | Extend or retract gear, subject to weight-on-wheels interlock |
 | F / V | Extend / retract flaps one step |
-| X | Speed brakes |
+| X | Toggle speed brakes on jets |
 | B | Hold wheel brakes |
-| L / T | Toggle parking brake / reverse thrust on the ground |
+| L | Toggle parking brake |
+| Hold T | Apply reverse thrust on jets while on the ground. Release to return to idle |
 | C / H | Change camera / hide or restore instruments |
 | I | Switch between cockpit and chase |
 | Drag / scroll / double-click | Look around / zoom / recenter in Orbit or the Zezna cockpit |
@@ -324,7 +331,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | P / R | Pause or resume / reset the current start |
 | J | Open or exit instant replay |
 
-The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The right slider follows the throttle setting in every flight view, including when you use W and S. The smaller slider to its left follows the flap setting. Opening a dialog suspends simulation.
+The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The right slider follows the throttle setting in every flight view, including when you use W and S. The Flaps button shows the selected angle. Opening a dialog suspends simulation.
 
 In exterior views the winged circle (birdie) marks where the current flight path from wheel height meets the runway, terrain or water. It assumes constant velocity, so a flare or turn changes the indicated spot. With clear sky ahead it shows the direction of travel. It disappears on the ground and when you look away from the flight path.
 

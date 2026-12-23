@@ -10,6 +10,7 @@ import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 import { defaultTime, FlightClock } from './time'
 import { FlightRecorder, sampleTime, type Replay } from './replay'
+import { statsFor } from './stats'
 
 const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
@@ -51,6 +52,7 @@ export function guestFlight(plan: FlightStart | Route, model: Model, obstacle?: 
 export const sim = {
   // Start with guest access even if this device remembers a signed-in pilot's jet.
   player: null as Player | null,
+  stats: statsFor(),
   get signedIn() {
     return !!this.player
   },
@@ -91,7 +93,7 @@ export const sim = {
     return this.signedIn || model === starterModel
   },
   setPlayer(player: Player | null) {
-    const changed = this.signedIn !== !!player
+    const changed = this.player?.id !== player?.id
     this.player = player
     if (changed) {
       const runway = player ? groundStarts[0] : guestRunway
@@ -99,6 +101,8 @@ export const sim = {
       this.startMinutes = defaultTime
       this.route = planRoute(runway, runway)
       if (!this.menu) this.mainMenu()
+      this.stats = statsFor(player?.id)
+      this.stats.retry()
       this.menu = 'mode'
       this.menuHistory.length = 0
       this.resetPreview(player ? preferences.model : starterModel)
@@ -153,6 +157,7 @@ export const sim = {
   sound: () => {},
   notify: () => {},
   mainMenu() {
+    this.stats.save()
     this.replay = undefined
     this.recorder.clear()
     this.clock.reset()
@@ -203,6 +208,7 @@ export const sim = {
     const start = 'gates' in plan ? plan.start : plan
     if (!this.normalFlight && 'd' in start) this.departure = start
     this.f.reset(start, model)
+    this.stats.begin()
     this.clock.reset()
     this.replay = undefined
     this.recorder.clear()
@@ -244,8 +250,9 @@ export const sim = {
     if (!this.flying && this.panel !== 'pause') return
     const replay = this.recorder.playback(this.f, this.localTime, this.normalFlight)
     if (!replay) return
+    this.stats.save()
     this.clock.setRunning(false)
-    this.f.keys.clear()
+    this.f.clearInputs()
     this.panels.length = 0
     const { view, mapReturnView, angle, elevation, zoom } = this
     this.liveCamera = { view, mapReturnView, angle, elevation, zoom }
@@ -267,7 +274,8 @@ export const sim = {
     this.dirty()
   },
   open(p: Panel) {
-    this.f.keys.clear()
+    this.stats.save()
+    this.f.clearInputs()
     this.panels.push(p)
     this.clock.setRunning(false)
     this.dirty()
@@ -363,15 +371,11 @@ export const sim = {
         f.lever(-1)
         break
       case 'KeyX':
-        if (f.model === '172') return f.message('No speed brakes')
+        if (!f.spec.speedBrakes) return f.message('No speed brakes')
         f.spoiler = !f.spoiler
         break
       case 'KeyT':
-        if (f.model === '172') return f.message('No reverse thrust')
-        if (f.grounded) {
-          f.throttle = 0
-          f.reverse = !f.reverse
-        } else f.message('Reverse requires touchdown')
+        f.holdReverse('keyboard')
         break
       case 'KeyL':
         f.brake = !f.brake
@@ -383,7 +387,7 @@ export const sim = {
   },
 }
 export function pauseForInterruption() {
-  sim.f.keys.clear()
+  sim.f.clearInputs()
   if (sim.replay) {
     sim.replay.playing = false
     return sim.dirty()
@@ -446,7 +450,13 @@ export function keyboard() {
       sim.f.keys.add(e.code)
     } else sim.action(e.code)
   }
-  window.onkeyup = (e) => sim.f.keys.delete(e.code)
+  window.onkeyup = (e) => {
+    sim.f.keys.delete(e.code)
+    if (e.code === 'KeyT') {
+      sim.f.releaseReverse('keyboard')
+      sim.dirty()
+    }
+  }
   const visibility = () => {
     if (document.hidden) pauseForInterruption()
     sim.redraw()

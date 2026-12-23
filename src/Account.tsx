@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { CloudOff, LogOut, RefreshCw, UserRound } from 'lucide-react'
 import googleSignIn from './google-sign-in.svg'
 import { starter } from './downloads'
+import { api, request } from './gameApi'
 import { usePwa } from './pwa'
+import { StatsPanel } from './StatsPanel'
 import { sim, type Player } from './sim'
 
 declare const __FLIGHT_DEV_SERVER__: boolean
-const api = import.meta.env.VITE_GAME_API_ORIGIN?.replace(/\/$/, '')
 // Even a development-mode build or a failed API request must never enable this profile.
 export const localPilot =
   __FLIGHT_DEV_SERVER__ && !api && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
@@ -26,14 +27,15 @@ export function startLocalPilot() {
   sim.setPlayer(localPilot)
 }
 
-function Profile({ access }: { access: string }) {
+function Profile() {
   const { player } = sim
+  const access = localPilot ? 'All aircraft and airports' : 'Signed in with Google'
   return (
     <div className="account-profile">
       <UserRound aria-hidden="true" />
       <div>
         <strong>{player?.displayName ?? 'Guest pilot'}</strong>
-        <span>{player ? access : starter.label + ' · Samedan (LSZS)'}</span>
+        {player && <span>{access}</span>}
       </div>
     </div>
   )
@@ -51,7 +53,6 @@ function LocalAccount() {
   }
   return (
     <>
-      <Profile access="All aircraft and airports" />
       <p>Local development only. Switching profiles resets the flight setup and keeps your downloads.</p>
       <button className="option" onClick={switchProfile}>
         <UserRound /> {player ? 'Switch to guest' : 'Switch to local pilot'}
@@ -79,30 +80,13 @@ export function AccountButton() {
       checking = undefined
     }
   }, [online])
-  if (!accountsEnabled) return null
-  const label = localPilot ? (sim.player?.displayName ?? 'Guest') : sim.signedIn ? 'Account' : 'Sign in'
+  const label = api && online && !sim.signedIn ? 'Profile · Sign in' : 'Profile'
   return (
-    <button title="Account" aria-haspopup="dialog" onClick={() => sim.open('account')}>
+    <button title="Profile" aria-haspopup="dialog" onClick={() => sim.open('account')}>
       <UserRound />
       <span>{label}</span>
     </button>
   )
-}
-
-// Only the API host receives the session cookie. Neither tokens nor player
-// details are persisted in the game's offline cache.
-async function request(path: string, method: 'GET' | 'POST', signal?: AbortSignal) {
-  const timeout = AbortSignal.timeout(12000)
-  const response = await fetch(api + '/v1/' + path, {
-    method,
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    credentials: 'include',
-    cache: 'no-store',
-    redirect: 'error',
-    headers: method === 'POST' ? { 'X-Game-Request': '1' } : {},
-  })
-  if (!response.ok) throw new Error('Account service unavailable')
-  return response
 }
 
 // For real accounts only a valid /me response grants access. The redirect hash is for feedback only.
@@ -138,7 +122,26 @@ export async function checkSession() {
 }
 
 export function Account() {
-  return localPilot ? <LocalAccount /> : <OnlineAccount />
+  // Wait for the session check before loading this pilot's stats.
+  const [opened, setOpened] = useState(!api)
+  useEffect(() => {
+    if (api && !checking) void checkSession()
+    setOpened(true)
+  }, [])
+  const ready = opened && !checking
+  return (
+    <div className={accountsEnabled ? 'profile-layout' : 'profile-guest'}>
+      <div className="profile-details">
+        {ready && <Profile />}
+        {localPilot ? <LocalAccount /> : api && <OnlineAccount />}
+      </div>
+      {ready && (
+        <section aria-label="Player stats">
+          <StatsPanel key={sim.player?.id} />
+        </section>
+      )}
+    </div>
+  )
 }
 
 function OnlineAccount() {
@@ -150,7 +153,6 @@ function OnlineAccount() {
   useEffect(() => {
     if (location.hash.startsWith('#account='))
       history.replaceState(null, '', location.pathname + location.search)
-    if (!checking) void checkSession()
   }, [])
 
   async function changeSession() {
@@ -202,7 +204,6 @@ function OnlineAccount() {
     )
   return (
     <>
-      <Profile access="Signed in with Google" />
       {error && <p role="alert">{error}</p>}
       {result === 'cancelled' && <p role="status">Google sign-in cancelled.</p>}
       {(result === 'failed' || (result === 'connected' && !player)) && (
@@ -211,21 +212,15 @@ function OnlineAccount() {
       {player ? (
         <>
           <p>Signing out ends your session in all Made by Dap games on this browser.</p>
-          <button className="option" disabled={changing} onClick={changeSession}>
+          <button className="option sign-out" disabled={changing} onClick={changeSession}>
             <LogOut /> {changing ? 'Signing out…' : 'Sign out'}
           </button>
         </>
       ) : (
         <>
-          <p>
-            Fly a local circuit, try Free flight or explore the Engadin valley. Sign in to fly the Ambus 330,
-            Ambus 380 or Ambaing 747 and plan routes between airports.
-          </p>
+          <p>Log in to get access to more aircraft and scenery!</p>
           <button className="google-login" disabled={changing} onClick={changeSession}>
             <img width="198" height="44" alt="Sign in with Google" src={googleSignIn} />
-          </button>
-          <button className="guest-flight" onClick={() => sim.close()}>
-            Continue as guest
           </button>
         </>
       )}

@@ -216,6 +216,7 @@ export class Airframe {
   private sleepTime = 0
   resting = false
   surfaces = new Set<Surface>()
+  planesHit = new Set<Airframe>()
   headingAtImpact: number | undefined
   crashTime = 0
   get losses() {
@@ -336,7 +337,7 @@ export class Airframe {
         f.message('Water contact  ·  ' + Math.round(Math.max(0, sink) * 196.85) + ' ft/min', 5)
       }
       f.throttle = 0
-      f.reverse = false
+      f.releaseReverse()
       f.impact = Math.max(f.impact, clamp((planing + slam) * 0.06, 0, 12))
     }
     if (sink > 6 && slam > 45) {
@@ -646,6 +647,12 @@ export class Airframe {
         for (const { f } of motions) f.frame.solvePass(pass)
       }
       for (const { left, right, contact: c } of hits) {
+        // A single strike can involve dozens of panels and many solver steps.
+        // Only credit direct impacts, not a detached part hitting a bystander.
+        if (c.normalImpulse > 0 && c.sink > 1.2 && c.a.attached && c.b!.attached) {
+          left.frame.planesHit.add(right.frame)
+          right.frame.planesHit.add(left.frame)
+        }
         left.frame.markImpact(left, c, 'left')
         right.frame.markImpact(right, c, 'right')
         // Separate overlap in inverse mass proportion without adding energy.
@@ -667,7 +674,7 @@ export class Airframe {
         this.crashTime = f.elapsed
       }
       f.throttle = 0
-      f.reverse = false
+      f.releaseReverse()
       f.spoiler = true
     }
     if (f.crashed || f.parked) {

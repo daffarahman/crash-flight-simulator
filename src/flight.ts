@@ -23,6 +23,7 @@ import {
 } from './world.ts'
 
 const gravity = 9.81
+type ReverseInput = 'keyboard' | 'throttle'
 export const stepTime = 1 / 120
 type ParticleKind = 'burst' | 'smoke' | 'sparks' | 'rubber' | 'dust' | 'spray'
 export type Effect = {
@@ -84,7 +85,7 @@ export class Flight {
   trim = 0
   brake = false
   spoiler = false
-  reverse = false
+  private reverseHolds = new Set<ReverseInput>()
   rollInput = 0
   pitchInput = 0
   yawInput = 0
@@ -265,12 +266,33 @@ export class Flight {
     // Partial speed brakes in flight, full lift dump on the runway.
     return this.spoiler ? (this.isJet && !this.grounded ? 0.33 : 1) : 0
   }
+  get reverse() {
+    return this.reverseHolds.size > 0
+  }
+  holdReverse(input: ReverseInput) {
+    if (!this.spec.reverseThrust) return this.message('No reverse thrust')
+    if (this.crashed) return
+    if (!this.grounded) return this.message('Reverse requires touchdown')
+    this.throttle = 0
+    this.reverseHolds.add(input)
+  }
+  releaseReverse(input?: ReverseInput) {
+    if (!this.reverse) return
+    if (input) this.reverseHolds.delete(input)
+    else this.reverseHolds.clear()
+    // Stowing the reversers must not turn their remaining power into forward thrust.
+    if (!this.reverse) this.power = 0
+  }
+  clearInputs() {
+    this.keys.clear()
+    this.releaseReverse()
+  }
   setThrottle(value: number) {
     const power = clamp(value)
     if (this.throttle === power) return
     this.throttle = power
     this.brake = false
-    this.reverse = false
+    this.releaseReverse()
   }
   at(local: V) {
     return local.clone().applyQuaternion(this.q).add(this.p)
@@ -316,7 +338,7 @@ export class Flight {
       const thrust = down('KeyW', 'ShiftLeft') - down('KeyS')
       if (thrust > 0) {
         this.brake = false
-        this.reverse = false
+        this.releaseReverse()
       }
       const automatic = this.fbw && this.fbw.phase !== 'DIRECT'
       if (down('BracketRight', 'BracketLeft'))
@@ -372,9 +394,11 @@ export class Flight {
     force.x -= qS * slip * 0.85
     const torque = new V()
     let totalThrust = 0
+    // Fade reverse force near a stop so holding the control cannot back up the aircraft.
+    const thrustDirection = this.reverse ? -0.44 * smooth(0, 2, -air.z) : 1
     for (let i = 0; i < engines.length; i++) {
       const thrust =
-        (this.reverse ? -0.44 : 1) *
+        thrustDirection *
         this.power *
         (light ? Math.min(this.spec.thrust, 135000 / (speed + 16)) : this.spec.thrust) *
         this.health[i] *
@@ -572,9 +596,11 @@ export class Flight {
     }
     for (const { i, arm, impulse } of suspension) this.frame.rig.gear[i].impulse(arm, impulse)
     this.grounded = contact
-    if (!contact) this.touch.braking = false
+    if (!contact) {
+      this.touch.braking = false
+      this.releaseReverse()
+    }
     this.airTime = contact ? 0 : this.airTime + dt
-    if (this.airTime > 1 || speed < 2) this.reverse = false
     // The section solver adds gravity to both attached and detached parts.
     if (this.frame.check(this)) {
       torque.z /= rollScale

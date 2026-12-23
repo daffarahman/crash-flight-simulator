@@ -162,11 +162,10 @@ type SliderProps = {
   max: number
   step?: number
   valueText: string
-  vertical?: boolean
   onChange: (value: number) => void
 }
 
-function Slider({ label, value, min = 0, max, step = 1, valueText, vertical, onChange }: SliderProps) {
+function Slider({ label, value, min = 0, max, step = 1, valueText, onChange }: SliderProps) {
   const fill = (value - min) / (max - min)
   return (
     <div className="slider">
@@ -174,7 +173,7 @@ function Slider({ label, value, min = 0, max, step = 1, valueText, vertical, onC
       <input
         type="range"
         aria-label={label}
-        aria-orientation={vertical ? 'vertical' : 'horizontal'}
+        aria-orientation="horizontal"
         aria-valuetext={valueText}
         min={min}
         max={max}
@@ -286,27 +285,76 @@ function FlapControl() {
   const f = sim.f
   const stops = f.spec.flapDetents
   const selected = stops.indexOf(f.flapTarget)
+  const [open, setOpen] = useState(false)
+  const control = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    function outside(e: PointerEvent) {
+      if (!control.current?.contains(e.target as Node)) setOpen(false)
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+      control.current?.querySelector('button')?.focus()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
   return (
-    <div className="flap-slider" title="Flaps · F extends, V retracts">
-      <Slider
-        vertical
-        label="Flaps"
-        valueText={f.flapTarget + '°'}
-        max={stops.length - 1}
-        value={selected}
-        onChange={(index) => {
-          f.flapTarget = stops[index]
-          sim.dirty()
-        }}
-      />
-      <div className="flap-angles" aria-hidden="true">
-        {stops.map((angle, index) => (
-          <b key={angle} data-filled={index <= selected} data-selected={index === selected}>
-            {angle}°
-          </b>
-        ))}
-      </div>
+    <div ref={control} className="flap-control">
+      <button
+        title="Flaps · F extends, V retracts"
+        aria-expanded={open}
+        aria-controls={open ? 'flap-slider' : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <span>Flaps</span>
+        <strong>{f.flapTarget}°</strong>
+      </button>
+      {open && (
+        <div className="flap-slider" id="flap-slider">
+          <Slider
+            label="Flaps"
+            valueText={f.flapTarget + '°'}
+            max={stops.length - 1}
+            value={selected}
+            onChange={(index) => {
+              f.flapTarget = stops[index]
+              sim.dirty()
+            }}
+          />
+          <div className="flap-angles" aria-hidden="true">
+            {stops.map((angle, index) => (
+              <b key={angle} data-filled={index <= selected} data-selected={index === selected}>
+                {angle}°
+              </b>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
+  )
+}
+
+function SpeedBrakes() {
+  return (
+    <button
+      className="speed-brakes"
+      title="Toggle speed brakes · X"
+      aria-label="Speed brakes"
+      aria-pressed={sim.f.spoiler}
+      onClick={() => sim.action('KeyX')}
+    >
+      <span>SPD BRK</span>
+      <svg viewBox="0 0 32 20" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
+        <path d="M29 16H7C1 16 1 9 7 9h8l14 7ZM15 9l8-7" />
+      </svg>
+    </button>
   )
 }
 
@@ -359,13 +407,13 @@ function LandingGear() {
   )
 }
 function Systems({ touch }: { touch: boolean }) {
-  const showBrake = touch && sim.f.grounded
-  const showGear = !sim.f.spec.fixedGear
-  if (!showBrake && !showGear) return null
+  const { spec, grounded } = sim.f
   return (
     <div className="systems" role="group" aria-label="Aircraft systems">
-      {showBrake && <WheelBrake />}
-      {showGear && <LandingGear />}
+      {touch && grounded && <WheelBrake />}
+      {spec.speedBrakes && <SpeedBrakes />}
+      {spec.flapDetents.length > 1 && <FlapControl key={sim.resetId} />}
+      {!spec.fixedGear && <LandingGear />}
     </div>
   )
 }
@@ -382,9 +430,9 @@ const bindings = [
     'Takeoff & landing',
     ['Landing gear', 'G'],
     ['Flaps out / in', 'F', 'V'],
-    ['Speed brakes', 'X'],
+    ['Toggle speed brakes', 'X'],
     ['Wheel brakes', 'B'],
-    ['Reverse thrust', 'T'],
+    ['Hold reverse thrust', 'T'],
     ['Parking brake', 'L'],
   ],
   [
@@ -400,7 +448,7 @@ const bindings = [
   ],
 ] as const
 const titles = {
-  account: 'Player account',
+  account: 'Player profile',
   downloads: 'Downloads',
   install: 'Install game',
   controls: 'Flight controls',
@@ -482,17 +530,17 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
               {rotationSpeed}.
             </p>
-            <h3>Right sliders</h3>
+            <h3>Throttle</h3>
             <p>
-              Slide THR up or down to set power. Drag sideways to steer. Pull the smaller slider down
-              to extend flaps or up to retract them.
+              Slide THR up or down to set power. Drag sideways to steer.{' '}
+              {(allAircraft || f.spec.reverseThrust) &&
+                'On the ground, drag the THR circle to the bottom for reverse thrust. Release to return to idle.'}
             </p>
             <h3>Bottom buttons</h3>
             <p>
-              Hold Brake to slow down on the ground. The button returns at touchdown.{' '}
-              {allAircraft || !f.spec.fixedGear
-                ? 'On any jet, tap the wheel icon in flight to raise or lower the landing gear.'
-                : 'The Zezna has fixed gear.'}
+              Hold Brake on the ground. Tap Flaps and slide right to extend or left to retract.{' '}
+              {(allAircraft || f.spec.speedBrakes) && 'Tap SPD BRK to toggle speed brakes. '}
+              {(allAircraft || !f.spec.fixedGear) && 'Tap the wheel icon in flight to raise or lower the gear.'}
             </p>
             <h3>Camera</h3>
             <p>
@@ -515,7 +563,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                     .filter(
                       ([, key]) =>
                         (!f.fbw || key !== '[') &&
-                        (allAircraft || !f.spec.fixedGear || !['G', 'X', 'T'].includes(key)),
+                        (allAircraft || key !== 'G' || !f.spec.fixedGear) &&
+                        (allAircraft || key !== 'X' || f.spec.speedBrakes) &&
+                        (allAircraft || key !== 'T' || f.spec.reverseThrust),
                     )
                     .map(([text, ...keys]) => (
                       <div key={text}>
@@ -531,15 +581,10 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               ))}
             </div>
             <p>
-              Drag the right slider up or down for power and sideways to steer. The smaller slider sets flaps.
-              Hold W for takeoff and gently pull back with ↓ at{' '}
-              {rotationSpeed}. Hold B to
-              brake after touchdown.{' '}
-              {allAircraft
-                ? 'All three jets have retractable gear, speed brakes and reverse thrust.'
-                : f.spec.fixedGear
-                  ? 'The Zezna has fixed landing gear.'
-                  : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
+              Drag THR up or down for power and sideways to steer. Click Flaps to select an angle.
+              Hold W for takeoff and gently pull back with ↓ at {rotationSpeed}. Hold B to brake after touchdown.{' '}
+              {(allAircraft || !f.spec.fixedGear) && 'Lower the gear with G before landing. '}
+              {(allAircraft || f.spec.reverseThrust) && 'On the ground, hold T or drag THR to the bottom for reverse thrust.'}
             </p>
             <p>
               The jet cockpit faces forward. In the Zezna cockpit, drag to look around, scroll to zoom
@@ -712,7 +757,7 @@ function useFlightStatus(f: typeof sim.f) {
     f.fbw?.protection,
     f.brake && 'Parking brake engaged',
     f.reverse && 'Reverse thrust',
-    f.spoiler && 'Speed brakes',
+    f.spec.speedBrakes && f.spoiler && 'Speed brakes',
     f.grounded && f.ias >= f.spec.rotate - 1 && 'Rotate',
     f.integrity < 0.9 && 'Airframe damage',
     landing,
@@ -949,12 +994,11 @@ export function HUD() {
                 </button>
               </div>
             )}
-            <Systems touch={touch} />
+            {sim.flying && <Systems touch={touch} />}
           </div>
           {sim.flying && (
             <div className="flight-inputs">
               {touch && !tilt.enabled && <Joystick />}
-              <FlapControl />
               <Throttle />
             </div>
           )}

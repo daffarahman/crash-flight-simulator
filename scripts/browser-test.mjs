@@ -34,6 +34,16 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const game = process.env.TEST_URL || server.resolvedUrls.local[0]
   let player = { id: 'test', displayName: 'Test pilot' }
+  await page.route('**/v1/flight/stats', (route) =>
+    route.fulfill({
+      headers: {
+        'Access-Control-Allow-Origin': new URL(game).origin,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Headers': 'X-Game-Request, Content-Type',
+      },
+      json: route.request().postDataJSON(),
+    }),
+  )
   await page.route('**/v1/me', (route) =>
     route.fulfill({
       headers: {
@@ -152,9 +162,17 @@ try {
     for (const digit of '12345') await press(digit)
   }
   const cycleCamera = page.getByRole('button', { name: 'Cycle camera' })
+  const flapButton = page.locator('.systems .flap-control button')
   const flapSlider = page.getByRole('slider', { name: 'Flaps', exact: true })
+  const reverse = page.locator('.throttle .reverse-zone')
+  const checkFlaps = async (angle) => {
+    await wait(`.flap-control button:has-text("${angle}°")`)
+    assert.equal(await flapButton.getAttribute('aria-expanded'), 'false')
+    assert.equal(await flapSlider.count(), 0)
+  }
   const waitForGear = (state) => wait(`[aria-label="Landing gear ${state}"]`)
-  const noGearButton = async () => assert.equal(await page.locator('.landing-gear').count(), 0)
+  const noJetControls = async () =>
+    assert.equal(await page.locator('.landing-gear, .speed-brakes, .reverse-zone').count(), 0)
   const checkSoundPosition = async () => {
     const pause = await pauseMenu.boundingBox()
     const camera = await cycleCamera.boundingBox()
@@ -185,7 +203,7 @@ try {
     page
       .locator('.aircraft-hud > :is(.compass, .tape)')
       .evaluateAll((scales) => scales.map((scale) => scale.getBoundingClientRect().toJSON()))
-  const checkFlightButtons = async (count = 4) => {
+  const checkFlightButtons = async (count = 6) => {
     const buttons = page.locator('.flightTools button, .systems button')
     assert.equal(await buttons.count(), count)
     assert.ok(
@@ -196,7 +214,7 @@ try {
             style.backgroundImage === 'none' &&
             style.boxShadow === 'none' &&
             style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-            getComputedStyle(button.querySelector('svg')).color === 'rgb(255, 255, 255)' &&
+            (button.disabled || style.color === 'rgb(255, 255, 255)') &&
             getComputedStyle(button, '::after').content === 'none'
           )
         }),
@@ -474,7 +492,7 @@ try {
   await checkFlightTime(17 * 60 + 30)
   await wait('.hdg:has-text("357°")')
   await wait('.alt .tape-speed span:has-text("-")')
-  await wait('.flap-slider [aria-valuetext="30°"]')
+  await checkFlaps(30)
   await openPause()
   await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Ambaing 747")')
@@ -504,7 +522,7 @@ try {
   await waitForMotion()
   await press('i')
   await waitForView('Cockpit')
-  await wait('.flap-slider [aria-valuetext="35°"]')
+  await checkFlaps(35)
   await press('g')
   await openPause()
   await wait('.pause header:has-text("Ambus 380")')
@@ -539,9 +557,9 @@ try {
   await notice.waitFor({ state: 'hidden' })
   await press('r')
   await wait('.status:has-text("Parking brake")')
-  await wait('.flap-slider [aria-valuetext="0°"]')
-  await noGearButton()
-  assert.equal(await page.locator('.systems').count(), 0)
+  await checkFlaps(0)
+  await noJetControls()
+  assert.equal(await page.locator('.systems button').count(), 1)
   assert.equal(await page.locator('.systems .thr, .systems [aria-label=Throttle], .joystick, .wheelBrake').count(), 0)
   assert.equal(await power.getAttribute('aria-orientation'), 'vertical')
   assert.equal(await power.locator('.thumb').innerText(), 'THR')
@@ -611,11 +629,11 @@ try {
   for (const view of ['Chase', 'Cockpit', 'Wing', 'Flyby', 'Map', 'Orbit']) {
     await cycleCamera.click()
     await waitForView(view)
-    await noGearButton()
+    await noJetControls()
     if (view !== 'Map' && view !== 'Cockpit') assert.deepEqual(await instrumentPositions(), fixedScales)
     await checkSoundPosition()
     assert.ok(await power.isVisible())
-    assert.ok(await flapSlider.isVisible())
+    assert.ok(await flapButton.isVisible())
     if (view === 'Chase' && server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0.165, zoom: 1 })
     if (view === 'Orbit' && server) assert.ok((await cameraState()).angle > 0.5)
     if (view === 'Map') {
@@ -634,7 +652,7 @@ try {
     } else assert.equal(await page.locator('.flight-map, .minimap').count(), 0)
     if (view === 'Cockpit') {
       await wait('.cockpit')
-      assert.equal(await page.locator('.tape, .compass, .systems, .cockpit.jet').count(), 0)
+      assert.equal(await page.locator('.tape, .compass, .cockpit.jet').count(), 0)
       const glass = page.locator('.windshield-display')
       await page.waitForFunction(() => document.querySelector('.windshield-display')?.style.transform)
       const start = await glass.boundingBox()
@@ -738,18 +756,23 @@ try {
   await press('m')
   assert.equal(await pauseMenu.innerText(), '')
   assert.equal(await page.locator('.alt .tape-value span').innerText(), '0')
-  await noGearButton()
+  await noJetControls()
   await press('g')
   await press('r')
   assert.equal(await pauseMenu.innerText(), '')
-  await noGearButton()
+  await noJetControls()
+  await checkFlaps(10)
+  await flapButton.click()
   await wait('.flap-slider [aria-valuetext="10°"]')
-  assert.equal(await flapSlider.getAttribute('aria-orientation'), 'vertical')
+  assert.equal(await flapSlider.getAttribute('aria-orientation'), 'horizontal')
   await flapSlider.press('End')
   assert.equal(await flapSlider.getAttribute('aria-valuetext'), '30°')
   await flapSlider.blur()
   await press('v')
   assert.equal(await flapSlider.getAttribute('aria-valuetext'), '20°')
+  await press('Escape')
+  await checkFlaps(20)
+  assert.equal(await page.locator('.panel.pause').count(), 0)
   await chooseScenario('Alpine flight')
   await openMap('Moving map of the French Alps')
   const marker = await page.locator('.map-aircraft').evaluate((g) => {
@@ -767,6 +790,9 @@ try {
   await press('p')
   const timeline = page.getByRole('slider', { name: 'Replay timeline' })
   const frozen = await page.locator('.flight-map image').getAttribute('x')
+  const readStats = () => page.evaluate(() => localStorage.getItem('flight-stats-v1:test'))
+  const beforeReplay = await readStats()
+  assert.ok(beforeReplay)
   await click('.pause .option:has-text("Instant replay")')
   await timeline.waitFor()
   await press('Home')
@@ -794,6 +820,7 @@ try {
   await wait('.panel.pause')
   await waitForView('Map')
   assert.equal(await page.locator('.flight-map image').getAttribute('x'), frozen)
+  assert.equal(await readStats(), beforeReplay)
   console.log('Instant replay, scrubbing, speed, camera and frozen live map passed')
   await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Ambus 330")')
@@ -819,6 +846,11 @@ try {
   await wait('.cockpit.jet')
   await waitForGear('up')
   await checkFlightButtons()
+  assert.ok(await reverse.isVisible())
+  await page.keyboard.down('t')
+  await wait('.status:has-text("Reverse requires touchdown")')
+  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  await page.keyboard.up('t')
   assert.equal(await page.locator('.landing-gear svg').count(), 1)
   await click('.cockpit [title="Landing gear · G"]')
   await waitForGear('extending')
@@ -883,7 +915,17 @@ try {
   await wait('.cockpit.jet')
   await waitForGear('down')
   await checkFlightButtons()
-  await wait('.cockpit .flap-slider')
+  await checkFlaps(15)
+  await page.keyboard.down('t')
+  await wait('.throttle .thumb:has-text("REV")')
+  await page.keyboard.up('t')
+  await wait('.throttle .thumb:has-text("THR")')
+  await page.keyboard.down('t')
+  await press('p')
+  await wait('.panel.pause')
+  await page.keyboard.up('t')
+  await press('p')
+  await wait('.throttle .thumb:has-text("THR")')
   assert.ok(await power.isVisible())
   await press('r')
   await waitForView('Cockpit')
@@ -971,18 +1013,29 @@ try {
   const compactBar = await page.locator('.systems').boundingBox()
   assert.ok(compactBar.height <= 60 && compactBar.width <= 320)
   assert.ok(Math.abs(compactBar.x + compactBar.width / 2 - 160) < 1)
-  assert.equal(await page.locator('.systems button').count(), 1)
+  assert.equal(await page.locator('.systems button').count(), 3)
   const checkSliders = async () => {
-    const flaps = await page.locator('.flap-slider .slider').boundingBox()
     const throttle = await power.boundingBox()
-    assert.ok((await flapSlider.boundingBox()).width >= 44)
-    assert.ok(flaps.height > flaps.width && flaps.height < throttle.height && flaps.width < throttle.width)
-    assert.ok(flaps.x + flaps.width < throttle.x)
-    assert.ok(Math.abs(flaps.y + flaps.height - throttle.y - throttle.height) < 1)
-    const tracks = await page.locator('.flap-slider .slider, .throttle').evaluateAll((nodes) =>
-      nodes.map((node) => getComputedStyle(node).backgroundColor),
-    )
-    assert.equal(tracks[0], tracks[1])
+    const rev = await reverse.boundingBox()
+    const button = await flapButton.boundingBox()
+    assert.ok(Math.abs(rev.x - throttle.x) < 1 && Math.abs(rev.width - throttle.width) < 1)
+    assert.ok(Math.abs(rev.y + rev.height - throttle.y - throttle.height) < 1)
+    assert.equal(await reverse.innerText(), '')
+    assert.ok(Math.abs(rev.y - button.y) < 1 && rev.height >= 44)
+    await flapButton.click()
+    const flaps = await flapSlider.boundingBox()
+    assert.ok(flaps.width > flaps.height && flaps.height >= 44)
+    assert.ok(flaps.x >= 0 && flaps.x + flaps.width < throttle.x)
+    assert.ok(flaps.y + flaps.height < button.y)
+    if (await page.locator('.joystick').count()) {
+      const readings = await page.locator('.tape-speed').evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().toJSON()),
+      )
+      for (const { right, left, bottom } of readings)
+        assert.ok(bottom <= flaps.y || right <= flaps.x || left >= flaps.x + flaps.width)
+    }
+    await flapButton.click()
+    assert.ok(await flapSlider.isHidden())
     return flaps
   }
   await checkSliders()
@@ -995,7 +1048,7 @@ try {
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await launchRunway36()
   await wait('.joystick')
-  await checkFlightButtons(5)
+  await checkFlightButtons(7)
   assert.equal(await page.locator('.thr').count(), 0)
   const center = async (selector, id) => {
     const { x, y, width, height } = await page.locator(selector).boundingBox()
@@ -1003,13 +1056,72 @@ try {
   }
   const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   const slider = await checkSliders()
+  await touch('touchStart', await center('.flap-control button', 1))
+  await touch('touchEnd')
+  await wait('.flap-slider input')
+  await page.waitForFunction(() =>
+    getComputedStyle(document.querySelector('.flap-control button')).backgroundColor ===
+    getComputedStyle(document.querySelector('.flap-slider .slider-fill')).backgroundColor,
+  )
+  const selectedStyle = await flapButton.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return [style.backgroundColor, style.color]
+  })
+  assert.match(selectedStyle[0], /^rgba\(/)
+  assert.equal(await page.locator('.flap-slider .slider-fill').evaluate((el) => getComputedStyle(el).backgroundColor), selectedStyle[0])
+  assert.ok(await page.locator('.flap-control *').evaluateAll((items) =>
+    items.every((el) => getComputedStyle(el).boxShadow === 'none' && getComputedStyle(el).textShadow === 'none'),
+  ))
   await touch('touchStart', await center('.flap-slider input', 1))
-  await touch('touchMove', { x: slider.x + slider.width / 2, y: slider.y + 4, id: 1 })
+  await touch('touchMove', { x: slider.x + 4, y: slider.y + slider.height / 2, id: 1 })
   await touch('touchEnd')
   await wait('.flap-slider [aria-valuetext="0°"]')
+  const speedBrake = await center('.speed-brakes', 1)
+  await touch('touchStart', speedBrake)
+  await touch('touchEnd')
+  await checkFlaps(0)
+  await wait('.speed-brakes[aria-pressed=true]')
+  await page.waitForFunction(([bg, text]) => {
+    const style = getComputedStyle(document.querySelector('.speed-brakes'))
+    return style.backgroundColor === bg && style.color === text
+  }, selectedStyle)
+  await press('x')
+  await wait('.speed-brakes[aria-pressed=false]')
   const stick = await center('.joystick', 1)
   const knob = await center('.throttle .thumb', 2)
   const brake = await center('.wheelBrake', 3)
+  const rev = await center('.reverse-zone', 2)
+  // A press in the lower section does nothing, even when held.
+  await touch('touchStart', rev)
+  await page.waitForTimeout(250)
+  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  assert.deepEqual(await center('.throttle .thumb', 2), knob)
+  await touch('touchEnd')
+  await touch('touchStart', knob, brake)
+  await touch('touchMove', { ...knob, y: (knob.y + rev.y) / 2 }, brake)
+  await page.waitForFunction((y) => document.querySelector('.throttle .thumb').getBoundingClientRect().top > y, knob.y)
+  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  await touch('touchMove', rev, brake)
+  await wait('.throttle .thumb:has-text("REV")')
+  assert.ok((await center('.throttle .thumb')).y >= rev.y)
+  await wait('.wheelBrake[aria-pressed=true]')
+  await touch('touchMove', knob, brake)
+  await wait('.throttle .thumb:has-text("THR")')
+  await touch('touchMove', rev, brake)
+  await wait('.throttle .thumb:has-text("REV")')
+  await touch('touchCancel')
+  await wait('.throttle .thumb:has-text("THR")')
+  await wait('.wheelBrake[aria-pressed=false]')
+  await touch('touchStart', knob)
+  await touch('touchMove', rev)
+  await wait('.throttle .thumb:has-text("REV")')
+  await touch('touchEnd')
+  await wait('.throttle .thumb:has-text("THR")')
+  await wait('.throttle[aria-valuenow="0"]')
+  await page.waitForFunction((y) => {
+    const box = document.querySelector('.throttle .thumb').getBoundingClientRect()
+    return Math.abs(box.y + box.height / 2 - y) < 1
+  }, knob.y)
   const steer = { ...knob, x: knob.x - 50, y: knob.y + 2 }
   const roll = { ...stick, x: stick.x + 26, y: stick.y - 20 }
   await cycleCamera.click()
@@ -1063,7 +1175,7 @@ try {
   const mapStick = await page.locator('.joystick').boundingBox()
   assert.ok(mapStick.x + mapStick.width < (await page.locator('.ias').boundingBox()).x)
   const mapAltitude = await page.locator('.alt').boundingBox()
-  assert.ok(mapAltitude.x + mapAltitude.width < (await flapSlider.boundingBox()).x)
+  assert.ok(mapAltitude.x + mapAltitude.width < (await power.boundingBox()).x)
   await touch('touchStart', stick, knob, brake)
   await touch('touchMove', roll, steer, brake)
   await wait('.wheelBrake[aria-pressed=true]')
@@ -1076,8 +1188,8 @@ try {
   assert.ok(displaced.x > stick.x + 15 && displaced.y < stick.y - 10)
   const fullLeft = await page.locator('.throttle .thumb').boundingBox()
   assert.ok(fullLeft.x + fullLeft.width / 2 < knob.x - 15)
-  assert.ok(fullLeft.x > slider.x + slider.width)
-  const half = await center('.throttle', 2)
+  assert.ok(fullLeft.x > mapAltitude.x + mapAltitude.width)
+  const half = await center('.throttle-range', 2)
   await touch('touchMove', roll, { ...half, x: page.viewportSize().width - 1 }, brake)
   await wait('.throttle[aria-valuenow="50"]')
   const fullRight = await page.locator('.throttle .thumb').boundingBox()
@@ -1110,7 +1222,7 @@ try {
   await click('.pause .option:has-text("Resume flight")')
   await wait('.joystick[data-centered=true]')
   await wait('.throttle[data-centered=true][aria-valuenow="50"]')
-  const throttle = await center('.throttle', 1)
+  const throttle = await center('.throttle-range', 1)
   await touch('touchStart', throttle)
   await touch('touchMove', { ...throttle, y: throttle.y - 150 })
   await wait('.throttle[aria-valuenow="100"]')
@@ -1151,7 +1263,6 @@ try {
     assert.ok(card.y + card.height <= bar.y || card.x + card.width < bar.x)
     assert.ok(left.y + left.height <= card.y || left.x + left.width < card.x)
     assert.ok(right.y + right.height <= card.y || right.x > card.x + card.width)
-    assert.ok(flaps.y + flaps.height <= card.y || flaps.x > card.x + card.width)
     assert.ok(left.x + left.width < flaps.x)
     assert.ok(left.x >= side && left.x + left.width < width / 2)
     assert.ok(right.x > width / 2 && right.x + right.width <= width - side && right.height > right.width)
@@ -1163,7 +1274,7 @@ try {
     await checkSoundPosition()
     assert.equal(await page.locator('.minimap, .flight-map').count(), 0)
     assert.ok(tools.y >= top && left.y > tools.y + tools.height)
-    assert.ok(left.y + left.height < bar.y && right.y + right.height < bar.y)
+    assert.ok(left.y + left.height < bar.y && right.y + right.height <= height - bottom)
     const circles = await page.locator('.flightTools button, .systems button').evaluateAll((buttons) =>
       buttons.every((button) => {
         const style = getComputedStyle(button)
@@ -1182,7 +1293,7 @@ try {
       const speed = await box(scale + ' .tape-speed')
       // The scales extend beside the controls, starting below the flight tools.
       assert.ok(tape.y > tools.y + tools.height && tape.height >= (height - top - bottom) / 2)
-      assert.ok(scale === '.ias' ? left.x + left.width < tape.x : tape.x + tape.width < flaps.x)
+      assert.ok(scale === '.ias' ? left.x + left.width < tape.x : tape.x + tape.width < right.x)
       assert.ok(readout.y + readout.height < speed.y && speed.y + speed.height <= height - bottom)
       // Fractional translations can round opposite edges to different subpixels.
       assert.ok(Math.abs(speed.height - readout.height) < 0.01)
@@ -1371,7 +1482,7 @@ try {
   await click('.route-summary .menu-action')
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   await wait('.panel.account:has-text("Guest pilot")')
-  await click('.guest-flight')
+  await click('.panel.account [aria-label="Close"]')
   await wait('.flight-modes')
   assert.equal(await page.locator('.menu-action, .flightTools').count(), 0)
   await fly('Normal flight')
@@ -1381,8 +1492,9 @@ try {
   await click('.route-summary .menu-action:has-text("Start flight")')
   await openMap('Samedan taxi map')
   await wait('.wheelBrake')
-  await noGearButton()
-  assert.equal(await page.locator('.systems button').count(), 1)
+  await noJetControls()
+  await checkFlaps(10)
+  assert.equal(await page.locator('.systems button').count(), 2)
   await press('r')
   await openPause()
   await wait('.pause header:has-text("Zezna 172")')
@@ -1392,8 +1504,9 @@ try {
   await startClear()
   await openMap('Moving map of the Engadin')
   assert.equal(await page.locator('.wheelBrake').count(), 0)
-  await noGearButton()
-  assert.equal(await page.locator('.systems').count(), 0)
+  await noJetControls()
+  await checkFlaps(30)
+  assert.equal(await page.locator('.systems button').count(), 1)
   console.log('Expired session, guest circuit, restart and guest Free flight passed')
   assert.equal(assets.length, 8, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'canaries.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
