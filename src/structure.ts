@@ -1,6 +1,7 @@
 import { Vector3 as V, Quaternion } from 'three'
 import lightCuts from './172-cuts.json'
 import ambusCuts from './330-cuts.json'
+import doubleDeckCuts from './380-cuts.json'
 import ambaingCuts from './747-cuts.json'
 import { profile } from './fuselage.ts'
 import { aircraft, type Model } from './aircraft.ts'
@@ -196,7 +197,12 @@ function builder(model: Model) {
     }
     const stabilizers = parts.filter((s) => s.kind === 'tail' && s !== fin)
     const spec = aircraft[model]
-    const { wing: stations, fuselage } = { '172': lightCuts, '330': ambusCuts, '747': ambaingCuts }[model]
+    const { wing: stations, fuselage } = {
+      '172': lightCuts,
+      '330': ambusCuts,
+      '380': doubleDeckCuts,
+      '747': ambaingCuts,
+    }[model]
     const strips = wings[0].map((s, i) => {
       const x = Math.abs(s.center.x)
       const start = stations[i],
@@ -237,7 +243,7 @@ function builder(model: Model) {
 }
 
 export function buildStructure(model: Model = '330') {
-  return model === '172' ? buildCessna() : model === '747' ? buildAmbaing() : buildAmbus()
+  return model === '172' ? buildCessna() : model === '330' ? buildAmbus() : buildFourEngine(model)
 }
 
 function buildAmbus() {
@@ -343,18 +349,21 @@ function buildAmbus() {
   return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
 }
 
-function buildAmbaing() {
-  const { part, connect, finish } = builder('747')
-  const { fuselage, wing, stabilizer, fin: finRoot } = ambaingCuts
+function buildFourEngine(model: '747' | '380') {
+  const { part, connect, finish } = builder(model)
+  const doubleDeck = model === '380'
+  const { fuselage, wing, stabilizer, fin: finRoot } = doubleDeck ? doubleDeckCuts : ambaingCuts
+  // The builder normalizes section masses. Scale the joint loads likewise.
+  const strength = aircraft[model].mass / aircraft['747'].mass
   const hull = [9500, 16600, 19000, 18200, 50000, 15500, 12600, 7200, 4900].map((mass, i) => {
     const start = fuselage[i],
       length = fuselage[i + 1] - start
     const z = start + length / 2
-    const center = i === 4 ? new V() : new V(0, profile(z, '747').y, z)
+    const center = i === 4 ? new V() : new V(0, profile(z, model).y, z)
     const s = part('hull' + i, 'hull', center, mass, Math.hypot(length / Math.sqrt(12), 1.92))
     for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
       const station = start + length * t
-      const { y, rx, ry } = profile(station, '747')
+      const { y, rx, ry } = profile(station, model)
       s.probe(0, y - ry + rx, station, rx)
       if (ry - rx > 0.15) s.probe(0, y + ry - rx, station, rx)
     }
@@ -366,36 +375,52 @@ function buildAmbaing() {
     for (let i = 4 + dir; hull[i]; i += dir) {
       const j = Math.max(i, i - dir),
         z = fuselage[j]
-      const { y, rx, ry } = profile(z, '747')
+      const { y, rx, ry } = profile(z, model)
       connect(
         hull[i - dir],
         hull[i],
         new V(0, y, z),
         new V(rx * 0.69, 0, 0),
         new V(0, ry * 0.69, 0),
-        [0, 16, 26, 34, 44, 41, 31, 22, 14][j] * 1e6,
+        [0, 16, 26, 34, 44, 41, 31, 22, 14][j] * 1e6 * strength,
         1.2,
       )
     }
   }
-  const fin = part('fin', 'tail', new V(0, 7.9, 34.25), 2310, 4.25)
-  for (const y of [4, 7, 10, 13.3])
-    for (const z of [19.45 + y * 1.16, 34.4 + y * 0.39]) fin.probe(0, y, z, 0.39)
-  connect(tail, fin, new V(0, finRoot, 31), new V(0, 0, 4.3), new V(0.45, 0, 0), 4.3e6, 0.81)
+  const fin = part('fin', 'tail', doubleDeck ? new V(0, 10.1, 35.5) : new V(0, 7.9, 34.25), 2310, 4.25)
+  for (const y of doubleDeck ? [4.8, 8, 11.5, 15, 18] : [4, 7, 10, 13.3]) {
+    const edges = doubleDeck ? [22 + y, 35.3 + y * 0.47] : [19.45 + y * 1.16, 34.4 + y * 0.39]
+    for (const z of edges) fin.probe(0, y, z, 0.39)
+  }
+  connect(tail, fin, new V(0, finRoot, 31), new V(0, 0, 4.3), new V(0.45, 0, 0), 4.3e6 * strength, 0.81)
 
   const nacelles: Section[] = []
   const wings = [-1, 1].map((dir, index) => {
     const side = dir < 0 ? 'L' : 'R'
-    const stab = part('stab' + side, 'tail', new V(5.7 * dir, 2.6, 34.55), 1620, 3.12)
-    for (const x of [2, 4.5, 7.2, 10.6])
-      for (const edge of [-1, 1])
-        stab.probe(dir * x, 1.6 + 0.18 * x, 30.2 + 0.72 * x + edge * (4.25 - 0.26 * x), 0.23)
-    connect(tail, stab, new V(dir * stabilizer, 1.9, 31.5), new V(0, 0, 2.25), new V(0, 0.26, 0), 2.8e6, 0.63)
+    const center = doubleDeck ? new V(7.4 * dir, 2.04, 37.75) : new V(5.7 * dir, 2.6, 34.55)
+    const stab = part('stab' + side, 'tail', center, 1620, 3.12)
+    for (const x of doubleDeck ? [2.8, 6, 9, 12, 14.8] : [2, 4.5, 7.2, 10.6])
+      for (const edge of [-1, 1]) {
+        if (doubleDeck)
+          stab.probe(dir * x, 1.56 + 0.067 * x, 33.6 + 0.55 * x + edge * (4.65 - 0.195 * x), 0.23)
+        else stab.probe(dir * x, 1.6 + 0.18 * x, 30.2 + 0.72 * x + edge * (4.25 - 0.26 * x), 0.23)
+      }
+    connect(
+      tail,
+      stab,
+      new V(dir * stabilizer, 1.9, doubleDeck ? 34 : 31.5),
+      new V(0, 0, 2.25),
+      new V(0, 0.26, 0),
+      2.8e6 * strength,
+      0.63,
+    )
 
     const panels: Section[] = []
-    const leading = (x: number) => -13.08 + 0.922 * x
-    const trailing = (x: number) => (x < 12 ? 4.45 + 0.27 * x : 0.29 + 0.617 * x)
-    const station = (x: number) => new V(dir * x, -1.99 + 0.101 * x, (leading(x) + trailing(x)) / 2)
+    const leading = (x: number) => (doubleDeck ? -12.1 + 0.76 * x : -13.08 + 0.922 * x)
+    const trailing = (x: number) =>
+      doubleDeck ? Math.max(7.1 + 0.275 * x, 5.5 + 0.42 * x) : x < 12 ? 4.45 + 0.27 * x : 0.29 + 0.617 * x
+    const station = (x: number) =>
+      new V(dir * x, doubleDeck ? -2.15 + 0.096 * x : -1.99 + 0.101 * x, (leading(x) + trailing(x)) / 2)
     const chord = (x: number) => trailing(x) - leading(x)
     for (let i = 0; i < 6; i++) {
       const a = wing[i],
@@ -410,25 +435,37 @@ function buildAmbaing() {
       )
       for (const u of [a + 0.2, mid, b - 0.2]) {
         const { x, y, z } = station(u)
-        for (const t of [-0.44, 0, 0.44]) s.probe(x, y, z + t * chord(u), 0.96 - 0.026 * u)
+        for (const t of [-0.44, 0, 0.44])
+          s.probe(x, y, z + t * chord(u), doubleDeck ? 1.06 - 0.024 * u : 0.96 - 0.026 * u)
       }
       connect(
         panels.at(-1) ?? core,
         s,
         station(a),
         new V(0, 0, chord(a) * 0.34),
-        new V(0, 0.84 - 0.023 * a, 0),
-        [41, 28, 17, 11, 5, 2.2][i] * 1e6,
+        new V(0, doubleDeck ? 0.95 - 0.021 * a : 0.84 - 0.023 * a, 0),
+        [41, 28, 17, 11, 5, 2.2][i] * 1e6 * strength,
         1.22 - 0.15 * i,
       )
       panels.push(s)
     }
     for (const outer of [0, 1]) {
-      const e = aircraft['747'].engines[2 * index + outer]
+      const e = aircraft[model].engines[2 * index + outer]
       const engine = part('engine' + side + (outer ? 'Out' : ''), 'engine', e.clone(), 5440, 2.4)
-      for (const dz of [-1.47, -0.12, 1.45, 3.35]) engine.probe(e.x, e.y, e.z + dz, dz > 0 ? 0.96 : 1.37)
+      if (doubleDeck) {
+        for (const dz of [-1.6, 0, 1.52, 4.12]) engine.probe(e.x, e.y, e.z + dz, dz > 2 ? 1.03 : 1.83)
+      } else
+        for (const dz of [-1.47, -0.12, 1.45, 3.35]) engine.probe(e.x, e.y, e.z + dz, dz > 0 ? 0.96 : 1.37)
       const mount = station(Math.abs(e.x))
-      connect(panels[outer ? 3 : 1], engine, mount, new V(0, 0, 1.58), new V(0.36, 0, 0), 3.15e6, 0.6)
+      connect(
+        panels[outer ? 3 : 1],
+        engine,
+        mount,
+        new V(0, 0, 1.58),
+        new V(0.36, 0, 0),
+        3.15e6 * strength,
+        0.6,
+      )
       nacelles.push(engine)
     }
     return panels

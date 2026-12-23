@@ -4,6 +4,20 @@ function flapSettings(takeoffFlaps: number, flapDetents: number[]) {
   return { takeoffFlaps, flapDetents, maxFlaps: flapDetents[flapDetents.length - 1] }
 }
 
+// Longitudinal axle positions relative to each truck pivot, nose first.
+function axleLayout(wing: number[], body?: number[], lowAxle: 'front' | 'rear' = 'rear') {
+  const axles = body ? [[0], wing, wing, body, body] : [[0], wing, wing]
+  // Positive rotation lowers the aft axle. Limit droop on longer trucks
+  // so the low axle hangs no more than 26 cm below its normal position.
+  const hangingAngles = axles.map((truck) => {
+    const arm = Math.max(-truck[0], truck.at(-1)!)
+    if (!arm) return 0
+    const angle = Math.asin(Math.min(Math.sin((16 * Math.PI) / 180), 0.26 / arm))
+    return lowAxle === 'front' ? -angle : angle
+  })
+  return { axles, hangingAngles }
+}
+
 // Simulation estimates. All dimensions are in the baked meshes' local frame
 // (metres, Y up, -Z forward). Wheel positions mark uncompressed contact.
 export const aircraft = {
@@ -16,7 +30,7 @@ export const aircraft = {
     area: 361.6,
     engines: [new V(-9.335, -2.31, -5.48), new V(9.335, -2.31, -5.48)],
     wheels: [new V(0, -5.14, -19.8), new V(-5.27, -5.14, 2.17), new V(5.27, -5.14, 2.17)],
-    axleOffset: 0.848,
+    ...axleLayout([-0.848, 0.848]),
     radii: [0.522, 0.757, 0.757],
     clearance: 4.94,
     rotate: 140,
@@ -29,6 +43,40 @@ export const aircraft = {
     aileronStart: 12.4,
     loadLimits: { positive: 2.5, negative: 1 },
     tipFlex: 0.68,
+  },
+  '380': {
+    name: 'Ambus 380',
+    category: 'Double-deck jet',
+    mass: 430000,
+    thrust: 350000,
+    inertia: new V(104e6, 167e6, 59e6),
+    area: 845,
+    engines: [
+      new V(-14.824, -3.54, -3),
+      new V(-25.69, -2.5, 4.74),
+      new V(14.824, -3.54, -3),
+      new V(25.69, -2.5, 4.74),
+    ],
+    wheels: [
+      new V(0, -6.387, -23.981),
+      new V(-5.734, -6.387, 0.533),
+      new V(5.734, -6.387, 0.533),
+      new V(-2.772, -6.387, 5.751),
+      new V(2.772, -6.387, 5.751),
+    ],
+    ...axleLayout([-0.907, 0.907], [-1.622, 0, 1.65], 'front'),
+    radii: [0.635, 0.702, 0.702, 0.702, 0.702],
+    clearance: 6.19,
+    rotate: 150,
+    ...flapSettings(15, [0, 10, 15, 20, 35]),
+    fixedGear: false,
+    scale: 1.87,
+    controlPressure: 3100,
+    spanWeights: [0.31, 0.26, 0.185, 0.125, 0.075, 0.045],
+    // Outboard spoilers assist the ailerons beyond the inboard engines.
+    aileronStart: 16.5,
+    loadLimits: { positive: 2.5, negative: 1 },
+    tipFlex: 1.16,
   },
   '747': {
     name: 'Ambaing 747',
@@ -51,7 +99,7 @@ export const aircraft = {
       new V(-1.74, -5.599, 4.53),
       new V(1.74, -5.599, 4.53),
     ],
-    axleOffset: 0.706,
+    ...axleLayout([-0.706, 0.706], [-0.706, 0.706]),
     radii: [0.628, 0.628, 0.628, 0.628, 0.628],
     clearance: 5.4,
     rotate: 150,
@@ -73,7 +121,7 @@ export const aircraft = {
     area: 16.2,
     engines: [new V(0, -0.11, -1.62)],
     wheels: [new V(0, -1.264, -1.36), new V(-1.271, -1.23, 0.312), new V(1.271, -1.23, 0.312)],
-    axleOffset: 0,
+    ...axleLayout([0]),
     radii: [0.181, 0.187, 0.187],
     clearance: 1.18,
     rotate: 55,
@@ -89,4 +137,4 @@ export const aircraft = {
 }
 export type Model = keyof typeof aircraft
 export const starterModel: Model = '172'
-export const models: Model[] = ['330', '747', '172']
+export const models: Model[] = ['330', '380', '747', '172']

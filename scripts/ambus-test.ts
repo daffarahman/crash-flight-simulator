@@ -3,7 +3,8 @@ import { Euler } from 'three'
 import { Flight, stepTime } from '../src/flight.ts'
 import { B, rad } from '../src/world.ts'
 
-function setupJet(model: '330' | '747') {
+type Jet = '330' | '380' | '747'
+function setupJet(model: Jet) {
   const f = new Flight(model)
   function level() {
     f.reset(0)
@@ -115,13 +116,14 @@ function testManualControls({ f, level, run }: ReturnType<typeof setupJet>) {
   assert(f.load > f.spec.loadLimits.positive && f.overstressed)
 }
 
-export function testJet(model: '330' | '747') {
+export function testJet(model: Jet) {
   const jet = setupJet(model)
-  if (model === '330') testFlyByWire(jet)
+  const automatic = model !== '747'
+  if (automatic) testFlyByWire(jet)
   else testManualControls(jet)
   const { f, run } = jet
   f.reset(1)
-  assert.equal(f.fbw?.phase, model === '330' ? 'GROUND' : undefined)
+  assert.equal(f.fbw?.phase, automatic ? 'GROUND' : undefined)
   assert.equal(f.flaps, model === '747' ? 10 : 15)
   for (const expected of model === '747' ? [20, 25, 30, 30] : [20, 35, 35]) {
     f.lever(1)
@@ -133,18 +135,25 @@ export function testJet(model: '330' | '747') {
   }
   f.reset(1)
   f.keys.add('KeyW')
-  run(model === '747' ? 43 : 36, () => {
+  run(model === '330' ? 36 : 43, () => {
     if (f.ias >= f.spec.rotate && f.pitch < 14 && f.agl < 8) f.keys.add('ArrowDown')
     else f.keys.delete('ArrowDown')
     if (f.agl > 5 && !f.grounded && f.gearTarget) f.toggleGear()
   })
   assert(f.agl > 25 && f.v.y > 4 && f.integrity === 1 && f.gear < 0.2)
-  assert.equal(f.fbw?.phase, model === '330' ? 'FLIGHT' : undefined)
+  assert.equal(f.fbw?.phase, automatic ? 'FLIGHT' : undefined)
 
   f.reset(2)
   let flare = false
+  const leveling = new Set<number>()
   let touchdown: number | undefined
   run(66, () => {
+    if (model === '380') {
+      f.wheels.forEach((wheel, i) => {
+        if (wheel.stroke === 0 && wheel.bogie > f.spec.hangingAngles[i] + 0.01 && wheel.bogie < -0.01)
+          leveling.add(i)
+      })
+    }
     if (f.fbw?.phase === 'FLARE') flare = true
     if (f.agl < 13) {
       f.setThrottle(0)
@@ -157,13 +166,17 @@ export function testJet(model: '330' | '747') {
     }
   })
   const stop = B.along(f.p.x, f.p.z)
-  assert.equal(flare, model === '330')
+  if (model === '380') {
+    assert.deepEqual(leveling, new Set([1, 2, 3, 4]), 'All four trucks level from front axle contact')
+    assert(f.wheels.every((wheel) => Math.abs(wheel.bogie) < 0.01))
+  }
+  assert.equal(flare, automatic)
   assert(touchdown !== undefined && touchdown > 0 && touchdown < stop && stop < B.length)
   assert(f.lastTouch > 0 && f.grounded && f.ias < 1)
   assert.equal(f.spoilerTravel, 1)
   assert.equal(f.integrity, 1)
-  assert.equal(f.fbw?.phase, model === '330' ? 'GROUND' : undefined)
-  const controls = model === '330' ? 'fly-by-wire' : 'manual controls'
+  assert.equal(f.fbw?.phase, automatic ? 'GROUND' : undefined)
+  const controls = automatic ? 'fly-by-wire' : 'manual controls'
   console.log(f.spec.name, controls + ', takeoff and landing passed')
   f.reset(0, '747')
   assert.equal(f.fbw, undefined)

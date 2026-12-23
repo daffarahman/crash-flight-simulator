@@ -141,6 +141,57 @@ function attitude(c: Context, f: Flight, compact: boolean) {
   trace(c, compact ? 4.5 : 3)
 }
 
+// The 380's engine order on the glass runs from left tip to right tip.
+// The damage rig stores each wing's inboard engine first.
+function doubleDeckSystems(c: Context, f: Flight, compact: boolean) {
+  const amber = '#ffc35c'
+  const label = compact ? 27 : 20
+  c.save()
+  c.translate(0, 309)
+  for (const [i, engine] of [1, 0, 2, 3].entries()) {
+    const x = [-307, -197, 197, 307][i]
+    const power = f.power * f.health[engine]
+    c.strokeStyle = c.fillStyle = f.health[engine] > 0 ? green : amber
+    c.beginPath()
+    c.arc(x, 0, 41, Math.PI, Math.PI * 2)
+    trace(c, 2)
+    c.beginPath()
+    c.arc(x, 0, 41, Math.PI, Math.PI * (1 + power))
+    trace(c, compact ? 8 : 6)
+    text(c, Math.round(power * 100) + '%', x, -10, compact ? 25 : 21)
+    text(c, 'ENG ' + (i + 1), x, 24, label)
+  }
+  // The five locks report individual failures, including a lost wing.
+  for (const [i, [x, y]] of [
+    [0, -42],
+    [-37, -22],
+    [37, -22],
+    [-15, -5],
+    [15, -5],
+  ].entries()) {
+    const failed = f.wheels[i].busted || !f.frame.rig.gear[i].attached
+    c.strokeStyle = c.fillStyle = failed || (f.gear > 0 && f.gear < 1) ? amber : green
+    c.beginPath()
+    c.arc(x - 66, y, 8, 0, Math.PI * 2)
+    trace(c, 3)
+    if (failed) text(c, '×', x - 66, y, 21)
+    else if (f.gear > 0) {
+      c.beginPath()
+      c.arc(x - 66, y, 8 * f.gear, 0, Math.PI * 2)
+      c.fill()
+    }
+  }
+  c.strokeStyle = c.fillStyle = green
+  text(c, 'GEAR', -66, 24, label)
+  c.beginPath()
+  c.moveTo(28, -39)
+  c.lineTo(65, -39)
+  c.lineTo(65 + 43 * Math.cos(f.flaps * rad), -39 + 43 * Math.sin(f.flaps * rad))
+  trace(c, 6)
+  text(c, 'FLP ' + Math.round(f.flaps) + '°', 67, 24, label)
+  c.restore()
+}
+
 const projection = new Matrix4()
 const seat = new Matrix4()
 const pane = new Matrix4().makeScale(1 / 2000, -1 / 2000, 1).setPosition(0, 0, -0.5)
@@ -160,7 +211,7 @@ export function drawHeadUp(c: Context, f: Flight, camera: PerspectiveCamera, wid
   const scale = (height * camera.projectionMatrix.elements[5]) / 2000
   const density = Math.max(1, Math.ceil(scale * window.devicePixelRatio * 4) / 4)
   const w = light ? 1320 : 1100
-  const h = 560
+  const h = f.model === '380' ? 720 : 560
   if (c.canvas.width !== w * density || c.canvas.height !== h * density) {
     c.canvas.width = w * density
     c.canvas.height = h * density
@@ -178,4 +229,5 @@ export function drawHeadUp(c: Context, f: Flight, camera: PerspectiveCamera, wid
   tape(c, f, true, compact)
   heading(c, f.hdg, compact, scale < 0.32)
   attitude(c, f, compact)
+  if (f.model === '380') doubleDeckSystems(c, f, compact)
 }

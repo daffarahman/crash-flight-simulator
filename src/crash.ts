@@ -174,7 +174,7 @@ export class Airframe {
         (part.shell ? part.scale : 0),
     }))
     this.tyres = this.rig.gear.map((mount, i) => {
-      const distances = i && spec.axleOffset ? [-spec.axleOffset, spec.axleOffset] : [0]
+      const distances = spec.axles[i]
       const r = spec.radii[i]
       const section = this.collisionParts[mount.index]
       return distances.map((dz) => {

@@ -423,7 +423,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const volume = sim.muted ? 0 : round(sim.volume * 100)
   const allAircraft = sim.menu && sim.signedIn
   const rotationSpeed = allAircraft
-    ? '55 kt in the Zezna, 140 kt in the Ambus 330 or 150 kt in the Ambaing 747'
+    ? '55 kt in the Zezna, 140 kt in the Ambus 330 or 150 kt in the Ambus 380 and Ambaing 747'
     : f.spec.rotate + ' kt'
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
@@ -485,7 +485,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             <p>
               Hold Brake to slow down on the ground. The button returns at touchdown.{' '}
               {allAircraft || !f.spec.fixedGear
-                ? 'On either jet, tap the wheel icon in flight to raise or lower the landing gear.'
+                ? 'On any jet, tap the wheel icon in flight to raise or lower the landing gear.'
                 : 'The Zezna has fixed gear.'}
             </p>
             <h3>Camera</h3>
@@ -530,7 +530,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               {rotationSpeed}. Hold B to
               brake after touchdown.{' '}
               {allAircraft
-                ? 'Both jets have retractable gear, speed brakes and reverse thrust.'
+                ? 'All three jets have retractable gear, speed brakes and reverse thrust.'
                 : f.spec.fixedGear
                   ? 'The Zezna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
@@ -662,6 +662,13 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               · Ambus 330 by{' '}
               <a href="https://sketchfab.com/3d-models/32412796194a4b879ed3a8abbf71e43d" target="_blank">
                 Dave Love SketchFab
+              </a>{' '}
+              · Ambus 380 by{' '}
+              <a
+                href="https://sketchfab.com/3d-models/airbus-a380-98d21f9c8104445f814cef47ef992889"
+                target="_blank"
+              >
+                Brout
               </a>{' '}
               · Ambaing 747 by{' '}
               <a

@@ -211,10 +211,12 @@ def write_model(groups, model):
 
 if __name__ == "__main__":
     from ambus import ambus_parts
+    from ambus380 import bake_380
     from ambaing import bake_747
 
     bake_cessna()
     load_model("models/ambus330.glb")
     elevator_ranges = g["meshes"][3]["primitives"][0]["extras"]["elevatorVertexRanges"]
     write_model(ambus_parts(attr, components, save, split, elevator_ranges), "330")
+    bake_380()
     bake_747()

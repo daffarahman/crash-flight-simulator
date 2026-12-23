@@ -27,6 +27,22 @@ const ambaing = [
   [32, 2.04, 1.56, 1.72],
   [38, 2.69, 0.35, 0.85],
 ]
+// The 380 carries both decks almost all the way to the tail taper.
+const doubleDeck = [
+  [-28.75, -1.06, 0.24, 0.24],
+  [-26, -0.57, 1.88, 2.13],
+  [-24, 0, 2.58, 3.13],
+  [-21, 0.42, 3.23, 3.84],
+  [-17, 0.7, 3.56, 4.22],
+  [-7, 0.36, 3.58, 4.6],
+  [12, 0.37, 3.58, 4.59],
+  [17, 0.7, 3.57, 4.24],
+  [24, 1.18, 3.47, 3.74],
+  [29, 1.45, 2.98, 3.05],
+  [34, 1.85, 1.91, 2.06],
+  [38, 2.13, 1.24, 1.4],
+  [41.55, 2.38, 0.16, 0.7],
+]
 const light = [
   [-1.02, -0.17, 0.53, 0.52],
   [-0.45, 0, 0.55, 0.7],
@@ -36,7 +52,7 @@ const light = [
   [5.78, 0.06, 0.12, 0.15],
 ]
 export function profile(z: number, model: Model) {
-  const table = model === '747' ? ambaing : model === '330' ? jet : light
+  const table = { '747': ambaing, '380': doubleDeck, '330': jet, '172': light }[model]
   let i = 1
   while (i < table.length - 1 && z > table[i][0]) i++
   const a = table[i - 1],

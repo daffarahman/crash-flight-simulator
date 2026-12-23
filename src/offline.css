@@ -6,12 +6,18 @@
 .menu-poster[data-model='172'] {
   background-image: url('/preview-guest.jpg');
 }
+.menu-poster[data-model='380'] {
+  background-image: url('/preview-380-landscape.jpg');
+}
 .menu-poster[data-model='747'] {
   background-image: url('/preview-747-landscape.jpg');
 }
 @media (max-aspect-ratio: 108/100) {
   .menu-poster {
     background-image: url('/preview-portrait.jpg');
+  }
+  .menu-poster[data-model='380'] {
+    background-image: url('/preview-380-portrait.jpg');
   }
   .menu-poster[data-model='747'] {
     background-image: url('/preview-747-portrait.jpg');

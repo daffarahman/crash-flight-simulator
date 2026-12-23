@@ -8,6 +8,12 @@ https://creativecommons.org/licenses/by/4.0/
 Changes include rescaling, a plain white finish, neutral ailerons and elevators, glazing,
 animated controls, flap track fairings, fans and landing gear, and partitioning into deformable sections.
 
+Ambus 380 adapted from "Airbus A380" by Brout (https://sketchfab.com/davidbroutian), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/airbus-a380-98d21f9c8104445f814cef47ef992889
+https://creativecommons.org/licenses/by/4.0/
+Changes include plain white paint, two decks of glazing and doors, animated fans, flight controls
+and landing gear, four detachable engines and deformable airframe sections.
+
 Ambaing 747 adapted from "Pan Am 747-100 (N657PA) | TEXTURING FIXED!" by LB&SCR E2
 (https://sketchfab.com/lbscr_e-2), supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091

@@ -22,6 +22,14 @@ import { aircraftFade, MenuFlight, propellerBlur } from './menuFlight'
 import { obstacles, stepTime } from './flight'
 import { regionKey, height, rad, clamp, smooth } from './world'
 
+// Eye and target in the local frame of each aircraft.
+const wingView = {
+  '172': [new T.Vector3(0.61, 0.32, -0.32), new T.Vector3(4.2, 0.65, 0.43)],
+  '330': [new T.Vector3(2.97, 0.79, -10.7), new T.Vector3(16.2, -0.3, 1.8)],
+  '380': [new T.Vector3(3.66, 0.32, -13.4), new T.Vector3(20, -0.82, 2.4)],
+  '747': [new T.Vector3(3.45, 0.85, -13.7), new T.Vector3(16, -1.3, -0.3)],
+}
+
 function build() {
   const scene = new T.Group(),
     fx = particles()
@@ -278,26 +286,9 @@ function build() {
       target.z += Math.sin(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
     }
     if (sim.view === 'Wing') {
-      const light = f.model === '172'
-      const jumbo = f.model === '747'
-      camera.position.copy(
-        f.at(
-          light
-            ? new T.Vector3(0.61, 0.32, -0.32)
-            : jumbo
-              ? new T.Vector3(3.45, 0.85, -13.7)
-              : new T.Vector3(2.97, 0.79, -10.7),
-        ),
-      )
-      target.copy(
-        f.at(
-          light
-            ? new T.Vector3(4.2, 0.65, 0.43)
-            : jumbo
-              ? new T.Vector3(16, -1.3, -0.3)
-              : new T.Vector3(16.2, -0.3, 1.8),
-        ),
-      )
+      const [eye, focus] = wingView[f.model]
+      camera.position.copy(f.at(eye))
+      target.copy(f.at(focus))
     } else if (sim.view === 'Flyby') {
       if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
         fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))

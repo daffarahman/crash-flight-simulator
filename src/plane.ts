@@ -8,6 +8,7 @@ import { smooth } from './world'
 import { skyShader, daylight } from './daylight'
 import { beaconPulse, fixtures } from './lights'
 import { ambusDeformation, ambusFinish } from './ambusMaterial'
+import { doubleDeckDeformation, doubleDeckFinish } from './ambus380Material'
 import { ambaingDeformation, ambaingFinish } from './ambaingMaterial'
 
 export type PlaneData = Record<string, T.BufferGeometry>
@@ -135,7 +136,7 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
       if(crumple.w<0.)return a+crumple.xyz;
       a+=crumple.xyz;
       if(frame.x<0.){
-        #if !LIGHT_PLANE
+        #if ${+(model === '330' || model === '747')}
         // The brake housings and axle beam share the strut mesh. Rotate
         // them around the truck pivot and taper into the fixed upper leg.
         ${
@@ -180,7 +181,7 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
       if(surface==13.)deflect(a.yxz,norm.yxz,4.76,.39,rudder*.48*drive);
       if(a.y>.45 && a.z<1.2)a.y+=bend;
       #else
-      ${model === '747' ? ambaingDeformation : ambusDeformation}
+      ${model === '747' ? ambaingDeformation : model === '380' ? doubleDeckDeformation : ambusDeformation}
       #endif
       float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
       float edge=1.-smoothstep(.02,.64,edgeDistance/unitScale);
@@ -334,7 +335,7 @@ function finish(count: number, deformation: string, model: Model) {
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
         #else
         float windowCoverage=1.,windowId=floor(z*1.8);
-        ${model === '747' ? ambaingFinish : ambusFinish}
+        ${model === '747' ? ambaingFinish : model === '380' ? doubleDeckFinish : ambusFinish}
         // The inner face exposed through a tear has no exterior paint.
         if(m==1 && dot(n,eye)<0.){
           c=mix(vec3(.24,.25,.26),vec3(.34,.35,.36),noiseAt(p*3.5));
@@ -429,30 +430,38 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     const id = ['N', 'L', 'R', 'BL', 'BR'][i]
     const pivot = new T.Group()
     const joint =
-      model === '747'
-        ? new T.Vector3(x, i === 0 ? -2.74 : i > 2 ? -2.98 : -1.45, z)
-        : light
-          ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
-          : new T.Vector3(x, i ? -0.9 : -2.32, z)
+      model === '380'
+        ? new T.Vector3(x, i === 0 ? -2.94 : i > 2 ? -1.85 : -2.14, z)
+        : model === '747'
+          ? new T.Vector3(x, i === 0 ? -2.74 : i > 2 ? -2.98 : -1.45, z)
+          : light
+            ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
+            : new T.Vector3(x, i ? -0.9 : -2.32, z)
     group.add(pivot)
     const strut = parts['gear' + id]
     pivot.add(strut)
     strut.position.copy(joint).negate()
-    const tyres = ['A', 'B'].flatMap((s, j) => {
-      const mesh = parts['gear' + id + 'tyre' + s]
-      if (!mesh) return []
-      const dz = i ? (j ? 1 : -1) * aircraft[model].axleOffset : 0
-      const axle = new T.Group(),
-        center = light
-          ? new T.Vector3(x, i ? -1.043 : -1.083, z)
-          : new T.Vector3(x, aircraft[model].wheels[i].y + aircraft[model].radii[i], z + dz)
-      axle.position.copy(center).sub(joint)
+    // A common pivot pitches the whole truck, including the axle beams
+    // on the 380. Each tyre pair still spins about its own shaft.
+    const center = new T.Vector3(x, aircraft[model].wheels[i].y + aircraft[model].radii[i], z)
+    const truck = new T.Group()
+    truck.position.copy(center).sub(joint)
+    pivot.add(truck)
+    const beam = parts['gear' + id + 'truck']
+    if (beam) {
+      truck.add(beam)
+      beam.position.copy(center).negate()
+    }
+    const tyres = aircraft[model].axles[i].map((dz, j) => {
+      const mesh = parts['gear' + id + 'tyre' + 'ABC'[j]]
+      const axle = new T.Group()
+      axle.position.z = dz
       axle.add(mesh)
-      mesh.position.copy(center).negate()
-      pivot.add(axle)
-      return [{ axle, dz, y: axle.position.y }]
+      mesh.position.copy(center).negate().sub(axle.position)
+      truck.add(axle)
+      return axle
     })
-    return { pivot, tyres, joint, strut }
+    return { pivot, truck, tyres, joint, strut, height: truck.position.y }
   })
   function update(f: Flight, inside = false, previewTime = -1) {
     // Spread refinement across idle frames so the first hit doesn't
@@ -529,7 +538,7 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
         u.pressure.value[j].set(axis.x, axis.y, axis.z, depth)
       })
     })
-    legs.forEach(({ pivot, tyres, joint, strut }, i) => {
+    legs.forEach(({ pivot, truck, tyres, joint, strut, height }, i) => {
       const w = f.wheels[i],
         nose = !light && i === 0,
         retract = w.busted ? 0 : 1 - (nose ? smooth(0.23, 0.95, f.gear) : smooth(0.08, 0.9, f.gear))
@@ -552,14 +561,9 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
       const m = u.pose.value[mount.index]
       pivot.position.applyMatrix4(m)
       pivot.quaternion.premultiply(new T.Quaternion().setFromRotationMatrix(m))
-      for (const { axle, dz, y } of tyres) {
-        axle.rotation.x = -w.angle
-        if (nose) axle.position.y = y * compression
-        if (dz) {
-          axle.position.y = y - dz * Math.sin(w.bogie)
-          axle.position.z = dz * Math.cos(w.bogie)
-        }
-      }
+      truck.rotation.x = w.bogie
+      truck.position.y = height * compression
+      for (const axle of tyres) axle.rotation.x = -w.angle
     })
   }
   // One draw per parked aircraft. Reuse the exact cut meshes and finish,

@@ -23,7 +23,7 @@
 }
 .menu-tools {
   grid-row: 3;
-  grid-template: var(--fleet-h) / 1fr min(5 * var(--fleet-h), 100% - 144px) 1fr;
+  grid-template: var(--fleet-h) / 1fr min(6.6 * var(--fleet-h), 100% - 144px) 1fr;
   overflow-x: clip;
   padding-bottom: var(--safe-bottom);
   border-top: 2px solid var(--frame);
@@ -424,7 +424,7 @@
   border: 1px solid #131315;
   background: #2c2c2e;
   color: #f2f2f3;
-  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 2.8cqw), 17px);
+  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 2.35cqw), 17px);
   font-weight: 500;
   letter-spacing: 0;
   white-space: nowrap;
@@ -436,9 +436,17 @@
   height: 1em;
   stroke-width: 2.25;
 }
-@container (width < 350px) {
+@container (width < 435px) {
   .fleet strong:has(svg) {
-    padding-right: 0.9em;
+    padding-right: 1.15em;
+  }
+  .hangar-row.fleet button {
+    padding-inline: 2%;
+  }
+}
+@container (width < 370px) {
+  .fleet strong {
+    font-size: 9px;
   }
 }
 .fleet button[aria-pressed='true'] strong svg {

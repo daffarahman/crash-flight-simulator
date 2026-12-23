@@ -23,7 +23,7 @@ try {
     const path = new URL(request.url()).pathname
     const file = path.split('/').pop()
     if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'canaries.bin', 'sky.jpg'].includes(file)) maps.push(file)
-    const match = path.match(/\/(172|330|747)\.(bin|json)$/)
+    const match = path.match(/\/(172|330|380|747)\.(bin|json)$/)
     if (match) assets.push(match[0])
   })
   page.on('console', (m) => {
@@ -253,7 +253,7 @@ try {
   assert.equal(await page.locator('.flight-modes button').count(), 3)
   await fly('Normal flight')
   assert.equal(await page.locator('.scenery button').count(), 4)
-  assert.equal(await page.locator('.fleet button').count(), 3)
+  assert.equal(await page.locator('.fleet button').count(), 4)
   // Only the aircraft itself should cover the flat tile.
   for (const image of await page.locator('.fleet img').all()) {
     const cutout = await image.evaluate(async (img) => {
@@ -457,6 +457,9 @@ try {
   await obstacle('Ambaing 747')
   await wait('.free-summary .menu-action:has-text("Start flight")')
   assert.deepEqual(assets.filter((p) => p.startsWith('/747')).sort(), ['/747.bin', '/747.json'])
+  await obstacle('Ambus 380')
+  await wait('.free-summary .menu-action:has-text("Start flight")')
+  assert.deepEqual(assets.filter((p) => p.startsWith('/380')).sort(), ['/380.bin', '/380.json'])
   await obstacle('Zezna 172')
   await wait('.free-summary button:has-text("Runway 36")')
   await obstacle('Clear runway')
@@ -494,8 +497,20 @@ try {
   await openPause()
   await wait('.pause header:has-text("Ambaing 747")')
   await click('.pause .option:has-text("Main menu")')
+  await click('.fleet button:has-text("Ambus 380")')
+  await freeFlight('Chambéry')
+  await freeSpot('Final approach', 'Runway 36')
+  await startClear()
+  await waitForMotion()
+  await press('i')
+  await waitForView('Cockpit')
+  await wait('.flap-slider [aria-valuetext="35°"]')
+  await press('g')
+  await openPause()
+  await wait('.pause header:has-text("Ambus 380")')
+  await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Zezna 172")')
-  console.log('Normal flight routes, Free flight runway approach and Ambaing 747 cockpit passed')
+  console.log('Normal flight routes, Free flight runway approach and four-engine cockpits passed')
   await freeFlight('Chambéry')
   await freeSpot('Runway', 'Runway 36')
   await pick('free-ready', 'Airport map')
@@ -1350,7 +1365,7 @@ try {
   await click('.pause .option:has-text("Main menu")')
   await fly('Normal flight')
   await route('Chambéry', '36', 'Chambéry', '18')
-  await click('.fleet button:has-text("Ambus")')
+  await click('.fleet button:has-text("Ambus 330")')
   await wait('.route-summary .menu-action:has-text("Start flight")')
   player = null
   await click('.route-summary .menu-action')
@@ -1380,7 +1395,7 @@ try {
   await noGearButton()
   assert.equal(await page.locator('.systems').count(), 0)
   console.log('Expired session, guest circuit, restart and guest Free flight passed')
-  assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
+  assert.equal(assets.length, 8, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'canaries.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
   assert.deepEqual(errors, [])
   console.log(

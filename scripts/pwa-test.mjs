@@ -156,7 +156,7 @@ try {
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   // A built game on loopback must still start as a guest without a backend.
-  assert.equal(await page.locator('.fleet .locked').count(), 2)
+  assert.equal(await page.locator('.fleet .locked').count(), 3)
   assert.equal(await page.getByTitle('Account', { exact: true }).count(), 0)
   await shot('light-preview')
   for (const file of ['/preview-valley.bin', '/preview-valley.webp']) {
@@ -196,6 +196,7 @@ try {
   for (const ext of ['json', 'bin']) {
     assert.equal(seen.get('/172.' + ext), 1)
     assert(!seen.has('/330.' + ext))
+    assert(!seen.has('/380.' + ext))
     assert(!seen.has('/747.' + ext))
   }
   assert.equal(seen.get('/engadin.bin'), 1)
@@ -414,9 +415,9 @@ try {
   assert(
     await page
       .locator('.hangar-row img')
-      .evaluateAll((images) => images.length === 7 && images.every((image) => image.naturalWidth > 0)),
+      .evaluateAll((images) => images.length === 8 && images.every((image) => image.naturalWidth > 0)),
   )
-  assert.equal(await page.locator('.fleet button:disabled').count(), 2)
+  assert.equal(await page.locator('.fleet button:disabled').count(), 3)
   assert.equal(await page.locator('.scenery button:disabled').count(), 2)
   assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')

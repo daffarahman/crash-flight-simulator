@@ -41,6 +41,7 @@ export function pilotView() {
     jet = f.model !== '172'
     const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
     if (f.model === '747') eye.set(-0.62, 3.16, -24.88)
+    else if (f.model === '380') eye.set(-0.61, 1.23, -25.63)
     else if (jet) eye.set(-0.61, 1.1, -23.65)
     else eye.copy(cessnaEye)
     camera.position.set(jolt * Math.sin(56 * f.elapsed), jolt * Math.sin(79 * f.elapsed), 0)

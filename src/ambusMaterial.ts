@@ -34,25 +34,47 @@ export const ambusDeformation = `
       if(x>3.37 && a.z<15.)a.y+=bend;
 `
 
+// The two Ambus fuselages share the same trim. Each deck supplies its own
+// height, window spacing, range of seat rows and nearest exit.
+export const ambusCabin = `
+          float dz=mod(z+.5*spacing,spacing)-.5*spacing;
+          float station=z-dz;
+          float aa=clamp(.52*max(fwidth(z),fwidth(y)),.003,.21);
+          float door=abs(z-exitZ);
+          if(door<.8){
+            vec2 d=vec2(door-.373,abs(dy+.12)-.883);
+            float edge=length(max(d,0.))+min(max(d.x,d.y),0.)-.132;
+            float seam=smoothstep(-aa,aa,edge+.016)-smoothstep(-aa,aa,edge-.016);
+            float handle=length(vec2(max(0.,door-.084),dy+.25));
+            c*=1.-.58*seam-.54*(1.-smoothstep(.024-aa,.024+aa,handle))*min(1.,.034/aa);
+          }
+          // Reject whole windows at exits. One lighting sample per pane
+          // keeps the brightness constant across the glass at night.
+          bool cabin=station>=rows.x && station<=rows.y && abs(station-exitZ)>.84;
+          bool port=door<.22;
+          if(cabin || port){
+            vec2 q=port ? vec2(door,dy-.17)*1.48 : vec2(dz,dy);
+            float edge=length(max(abs(q)-vec2(.032,.086),0.))-.102;
+            float pane=1.-smoothstep(-aa,aa,edge);
+            c=mix(c,vec3(.47,.53,.61),1.-smoothstep(-aa,aa,edge-.021));
+            c=mix(c,mix(vec3(.033,.066,.105),vec3(.12,.20,.28),smoothstep(-.15,.17,q.y)),pane);
+            glazing=pane>0.;
+            windowCoverage=pane;
+            windowId=floor((port ? exitZ : station)/spacing+.5)+(upper ? 100. : 0.);
+          }
+          c*=1.-.042*line(z,3.*spacing,.006);
+`
+
 export const ambusFinish = `
         bool painted = m==1 || m==3 || m==8 || (m>=10 && m<=15) || m==17 || m==24 || m==25;
         bool glazing=false;
-        if(m==1 && x>1.72 && z> -22. && z<21.){
-          // Cabin windows and door reveals directly on the white skin.
-          float door=min(min(abs(z+21.),abs(z+7.66)),min(abs(z-8.7),abs(z-20.25)));
-          vec2 d=vec2(door-.34,abs(y-.61)-.855);
-          float reveal=abs(length(max(d,0.))+min(max(d.x,d.y),0.)-.116);
-          float aa=min(.095,max(.008,fwidth(z)*.56+fwidth(y)*.36));
-          c*=1.-.48*(1.-smoothstep(.008,.012+aa,reveal));
-          float u=abs(mod(z+.29,.58)-.29);
-          vec2 w=vec2(u-.055,abs(y-.77)-.102);
-          float windowDist=length(max(w,0.))-.099;
-          if(door>.83 && z> -19.9 && z<19.35){
-            float mask=1.-smoothstep(-aa,aa,windowDist);
-            c=mix(c,vec3(.045,.095,.148),mask);
-            glazing=windowDist<0.;
-          }
-          c*=1.-.041*line(z,1.74,.009);
+        if(m==1 && x>1.38 && z> -22. && z<21.1){
+          const bool upper=false;
+          const float spacing=.58;
+          const vec2 rows=vec2(-19.9,19.35);
+          float dy=y-.77;
+          float exitZ=z<.52 ? (z< -14.33 ? -21. : -7.66) : (z<14.475 ? 8.7 : 20.25);
+          ${ambusCabin}
         }
         if(m==2){
           // White posts between panes only. Glass meets the hull at both edges.

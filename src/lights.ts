@@ -89,6 +89,12 @@ function lights(aircraft = false) {
 export const fixtures = {
   // Model-space wingtip, tail position light, upper beacon and nose lamp.
   '172': { tip: [5.5, 0.82, -0.17], tail: [0, 0.27, 5.45], beacon: [0, 1.51, 5.23], nose: [0, -0.32, -2.1] },
+  '380': {
+    tip: [39.83, 1.66, 19.57],
+    tail: [0, 2.38, 41.54],
+    beacon: [0, 5.03, 2.26],
+    nose: [0, -4.54, -24.4],
+  },
   '747': {
     tip: [29.94, 0.96, 13.96],
     tail: [0, 2.37, 37.97],

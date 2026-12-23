@@ -34,7 +34,7 @@ try {
   const jetRequests = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
-    if (/^\/(330|747)\.(bin|json)$/.test(path)) jetRequests.push(path)
+    if (/^\/(330|380|747)\.(bin|json)$/.test(path)) jetRequests.push(path)
   })
   // Use a real browser cookie so losing credentials on a cross-origin fetch
   // or relying on in-memory player state after a reload will fail this test.
@@ -97,7 +97,7 @@ try {
   const guest = async () => {
     await page.locator('.flight-modes').waitFor()
     await page.locator('.fleet [aria-pressed=true]:has-text("Zezna 172")').waitFor()
-    assert.equal(await page.locator('.fleet .locked').count(), 2)
+    assert.equal(await page.locator('.fleet .locked').count(), 3)
     assert.equal(await page.locator('.scenery [aria-pressed=true], .menu-action').count(), 0)
   }
   const mode = async (name) => {
@@ -162,7 +162,7 @@ try {
       }),
     )
     assert.equal(icons.length, 2)
-    assert.equal(await page.locator('.menu-tools button:visible').count(), 5)
+    assert.equal(await page.locator('.menu-tools button:visible').count(), 6)
     assert.ok(
       icons.every((i) => i.hit && i.left >= -0.5 && i.right <= width + 0.5),
       'menu clipped at ' + width,
@@ -205,7 +205,7 @@ try {
   await page.locator('.panel.settings').waitFor()
   await page.keyboard.press('Escape')
   assert.ok(await menu.evaluate((button) => button === document.activeElement))
-  await page.locator('.fleet button:has-text("Ambus")').click()
+  await page.locator('.fleet button:has-text("Ambus 330")').click()
   await button('Sign in with Google').waitFor()
   assert.deepEqual(jetRequests, [], 'A locked tile or remembered jet must not fetch assets as a guest')
   assert.equal(await dialog.getByRole('link', { name: 'Privacy policy' }).getAttribute('href'), '/privacy/')
@@ -256,14 +256,14 @@ try {
   const downloads = () => openMenuItem(page, 'Downloads')
   const closeDownloads = () => page.locator('.panel.downloads [aria-label="Close"]').click()
   const savedJet = (name) => page.getByRole('button', { name: 'Remove ' + name })
-  const ambus = page.locator('.fleet button:has-text("Ambus")')
+  const ambus = page.locator('.fleet button:has-text("Ambus 330")')
   const trainer = page.locator('.fleet button:has-text("Zezna")')
   await downloads()
   await savedJet('Ambus 330').waitFor()
   assert.deepEqual(jetRequests.slice().sort(), ['/330.bin', '/330.json'])
   await closeDownloads()
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
-  await page.locator('.fleet [aria-pressed=true]:has-text("Ambus")').waitFor()
+  await page.locator('.fleet [aria-pressed=true]:has-text("Ambus 330")').waitFor()
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   assert.equal(jetRequests.length, 2, 'Restoring the remembered aircraft must reuse both verified files')
   await downloads()
@@ -308,7 +308,7 @@ try {
   await closeDownloads()
   await page.locator('.fleet [aria-pressed=true]:has-text("Zezna")').waitFor()
   await ambus.click()
-  await page.locator('.fleet [aria-pressed=true]:not([aria-busy=true]):has-text("Ambus")').waitFor()
+  await page.locator('.fleet [aria-pressed=true]:not([aria-busy=true]):has-text("Ambus 330")').waitFor()
   assert.equal(jetRequests.length, 7, 'Selecting a manually saved jet should reuse the download')
   await page.locator('.fleet button:has-text("Ambaing 747")').click()
   await page.locator('.fleet [aria-pressed=true]:not([aria-busy=true]):has-text("Ambaing 747")').waitFor()
@@ -361,7 +361,7 @@ try {
   await page.locator('.menu-takeoff [aria-label="Runway 04"]').click()
   await page.locator('.menu-destination').waitFor()
   assert.equal(await page.locator('[aria-label="Destination"] button').count(), 4)
-  await page.locator('.fleet button:has-text("Ambus")').click()
+  await page.locator('.fleet button:has-text("Ambus 330")').click()
   await account()
   await button('Sign out').click()
   await button('Sign in with Google').waitFor()
@@ -423,23 +423,23 @@ async function testLocalPilot(browser) {
     await local.listen()
     await page.goto(local.resolvedUrls.local[0])
     await page.locator('.menu-mode').waitFor()
-    assert.equal(await page.locator('.fleet button:not(.locked)').count(), 3)
+    assert.equal(await page.locator('.fleet button:not(.locked)').count(), 4)
     await click('Free flight')
     await page.locator('.airports').waitFor()
     assert.equal(await page.locator('.airports button:not(.locked)').count(), 4)
-    await page.locator('.fleet button:has-text("Ambus")').click()
+    await page.locator('.fleet button:has-text("Ambus 330")').click()
     await openMenuItem(page, 'Account')
     await click('Switch to guest')
     await page.locator('.menu-mode .fleet .locked').first().waitFor()
     await page.reload()
     await page.locator('.fleet [aria-pressed=true]:has-text("Zezna")').waitFor()
-    assert.equal(await page.locator('.fleet .locked').count(), 2)
+    assert.equal(await page.locator('.fleet .locked').count(), 3)
     await click('Normal flight')
     await page.locator('.airports').waitFor()
     assert.equal(await page.locator('.airports .locked').count(), 2)
     await page.locator('.airports button:has-text("Courchevel")').click()
     await click('Switch to local pilot')
-    await page.locator('.menu-mode .fleet [aria-pressed=true]:has-text("Ambus")').waitFor()
+    await page.locator('.menu-mode .fleet [aria-pressed=true]:has-text("Ambus 330")').waitFor()
     await click('Scenarios')
     await page.locator('.menu-choices button:has-text("Alpine flight")').click()
     await page.locator('.menu-action:has-text("Start flight")').click()
@@ -447,7 +447,7 @@ async function testLocalPilot(browser) {
     await page.keyboard.press('m')
     await page.getByLabel('Moving map of the French Alps').waitFor()
     await click('Pause menu')
-    await page.locator('.pausedAircraft:has-text("Ambus")').waitFor()
+    await page.locator('.pausedAircraft:has-text("Ambus 330")').waitFor()
     assert.deepEqual(errors, [])
     console.log('Local pilot, guest switching, reload and French jet flight without an API passed')
   } finally {

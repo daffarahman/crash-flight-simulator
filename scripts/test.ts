@@ -84,6 +84,7 @@ for (const [x, z] of [
 assert.equal(boundary(atlantic.x, 300000), 0)
 testFlightDamage()
 testJet('330')
+testJet('380')
 testJet('747')
 for (const hz of [60, 90, 120, 144]) {
   const budget = new FrameBudget()
@@ -502,7 +503,8 @@ function checkGear(extended: boolean) {
   assert.equal(legs.length, 3)
   for (const [i, leg] of legs.entries()) {
     assert.equal(leg.visible, extended)
-    assert.equal(leg.children.length, i ? 3 : 2)
+    const truck = leg.children.find((o) => o instanceof Group)!
+    assert.equal(truck.children.length, i ? 2 : 1)
   }
 }
 function run(seconds: number, control = () => {}) {
@@ -1146,22 +1148,26 @@ const ambaing = parseParts(
   JSON.parse(readFileSync('public/747.json', 'utf8')),
   readFileSync('public/747.bin').buffer,
 )
-const fleet = { '172': cessna, '330': ambus, '747': ambaing }
-{
-  const jet = new Flight('747')
-  const plane = makePlane(ambaing, jet.model)
+const doubleDeck = parseParts(
+  JSON.parse(readFileSync('public/380.json', 'utf8')),
+  readFileSync('public/380.bin').buffer,
+)
+const fleet = { '172': cessna, '330': ambus, '380': doubleDeck, '747': ambaing }
+for (const model of ['747', '380'] as const) {
+  const data = fleet[model]
+  const jet = new Flight(model)
+  const plane = makePlane(data, model)
   assert.equal(jet.frame.rig.parts.length, 28)
-  for (const section of jet.frame.rig.parts) assert(ambaing[section.id], section.id)
+  for (const section of jet.frame.rig.parts) assert(data[section.id], section.id)
   assert.equal(jet.frame.rig.gear.length, 5)
   assert.equal(jet.frame.rig.nacelles.length, 4)
   for (const [i, key] of ['N', 'L', 'R', 'BL', 'BR'].entries()) {
     const contact = jet.spec.wheels[i]
-    for (const axle of i ? ['A', 'B'] : ['A']) {
-      const wheel = ambaing['gear' + key + 'tyre' + axle]
+    for (const [j, offset] of jet.spec.axles[i].entries()) {
+      const wheel = data['gear' + key + 'tyre' + 'ABC'[j]]
       wheel.computeBoundingBox()
       const box = wheel.boundingBox!
       const center = box.getCenter(new Vector3())
-      const offset = i ? jet.spec.axleOffset * (axle === 'A' ? -1 : 1) : 0
       assert(Math.abs(box.min.y - contact.y) < 0.001)
       assert(Math.abs(center.x - contact.x) < 0.02 && Math.abs(center.z - contact.z - offset) < 0.01)
     }
@@ -1171,17 +1177,74 @@ const fleet = { '172': cessna, '330': ambus, '747': ambaing }
     jet.frame.engage(jet)
     const engine = jet.frame.rig.nacelles[i]
     assert(engine.center.equals(jet.spec.engines[i]))
-    assert(ambaing[engine.id].attributes.surface.array.includes(16))
+    assert(data[engine.id].attributes.surface.array.includes(16))
     for (const link of engine.parent!.links) link.wear = 1
     jet.step()
-    assert.deepEqual(jet.health, jet.spec.engines.map((_, j) => +(i !== j)))
-    assert.deepEqual(jet.debris.map((part) => part.id), [engine.id])
+    assert.deepEqual(
+      jet.health,
+      jet.spec.engines.map((_, j) => +(i !== j)),
+    )
+    assert.deepEqual(
+      jet.debris.map((part) => part.id),
+      [engine.id],
+    )
     plane.update(jet)
   }
   jet.reset(2)
-  assert(jet.wheels.slice(1).every((wheel) => wheel.bogie > 0))
+  assert(jet.wheels.slice(1).every((wheel) => (model === '380' ? wheel.bogie < 0 : wheel.bogie > 0)))
+  if (model === '380') {
+    assert.deepEqual(
+      jet.spec.axles.map((a) => a.length),
+      [1, 2, 2, 3, 3],
+    )
+    assert(data.hull0.attributes.surface.array.includes(2))
+    assert(data.fin.attributes.surface.array.includes(13))
+    for (const [i, side] of ['L', 'R'].entries()) {
+      const surfaces = new Set(
+        jet.frame.rig.wings[i].flatMap((s) => Array.from(data[s.id].attributes.surface.array)),
+      )
+      for (const id of [10, 11, 12, 15, 17, 18]) assert(surfaces.has(id), side + ' surface ' + id)
+      assert(data['stab' + side].attributes.surface.array.includes(14))
+    }
+    // Exercise the actual mesh hierarchy. Tilting one truck must not
+    // move another, and spinning a tyre must leave its axle centre fixed.
+    const legs = plane.group.children.filter((o) => o instanceof Group)
+    assert.equal(legs.length, 5)
+    plane.update(jet)
+    for (const leg of legs.slice(1)) {
+      const truck = leg.children.find((o) => o instanceof Group)!
+      const axles = truck.children.filter((o) => o instanceof Group)
+      const front = plane.group.worldToLocal(axles[0].getWorldPosition(new Vector3()))
+      const rear = plane.group.worldToLocal(axles.at(-1)!.getWorldPosition(new Vector3()))
+      assert(front.z < rear.z && front.y < rear.y - 0.45, '380 main trucks hang front axle down')
+    }
+    jet.wheels[1].bogie = 0
+    jet.wheels[3].angle = 1.2
+    plane.update(jet)
+    for (const [i, leg] of legs.entries()) {
+      const truck = leg.children.find((o) => o instanceof Group)!
+      const axles = truck.children.filter((o) => o instanceof Group)
+      assert.equal(axles.length, jet.spec.axles[i].length)
+      assert.equal(truck.rotation.x, jet.wheels[i].bogie)
+      if (i) assert(truck.children.some((o) => o instanceof Mesh))
+      for (const [j, axle] of axles.entries()) {
+        const point = plane.group.worldToLocal(axle.getWorldPosition(new Vector3()))
+        const offset = jet.spec.axles[i][j]
+        const height = jet.spec.wheels[i].y + jet.spec.radii[i] - offset * Math.sin(jet.wheels[i].bogie)
+        assert(Math.abs(point.y - height) < 1e-6)
+        assert.equal(axle.rotation.x, -jet.wheels[i].angle)
+      }
+    }
+    jet.reset(1)
+    jet.step()
+    plane.update(jet)
+    assert(jet.wheels.every((wheel) => Math.abs(wheel.bogie) < 0.01))
+    jet.reset(0)
+    plane.update(jet)
+    assert(legs.every((leg) => !leg.visible))
+  }
   assert(jet.health.every((value) => value === 1) && jet.debris.length === 0)
-  console.log('Ambaing 747 axle alignment, independent engine loss and reset passed')
+  console.log(jet.spec.name, 'axle alignment, independent engine loss and reset passed')
 }
 {
   const jet = new Flight('330')
@@ -1345,7 +1408,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 }
 
 {
-  const meshes = { '172': new Mesh(), '330': new Mesh(), '747': new Mesh() }
+  const meshes = { '172': new Mesh(), '330': new Mesh(), '380': new Mesh(), '747': new Mesh() }
   const fields = airportTraffic(meshes, fleet)
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
@@ -1415,7 +1478,7 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0, rec
   const parked = Flight.parkedAt(target, pos, yaw + Math.PI)
   const bystander = Flight.parkedAt('172', B.at(800, -60, 1.32), yaw)
   const traffic = [parked, bystander]
-  const nose = { '172': 2.45, '330': 26.34, '747': 30.74 }
+  const nose = { '172': 2.45, '330': 26.34, '380': 28.75, '747': 30.74 }
   player.p.copy(B.at(800 - nose[model] - nose[target] - 1, offset, player.spec.clearance))
   player.q.setFromEuler(new Euler(0, yaw, 0))
   player.v.set(B.s, 0, -B.c).multiplyScalar(speed)

@@ -281,8 +281,8 @@ export function Downloads() {
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
             Save the Swiss Alps and {starter.label} to fly offline at Samedan.{' '}
             {localPilot
-              ? 'Use the local pilot profile for French and Canary Islands airports and both jets.'
-              : 'French and Canary Islands airports and both jets require an online sign-in.'}{' '}
+              ? 'Use the local pilot profile for French and Canary Islands airports and all three jets.'
+              : 'French and Canary Islands airports and all three jets require an online sign-in.'}{' '}
             Sizes are shown before compression.
           </p>
         </>
