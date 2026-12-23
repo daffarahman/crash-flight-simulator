@@ -181,7 +181,23 @@ for (const model of models) {
   const frozen = camera.position.clone()
   preview.update(f, plane, camera, 'landing', 0, 720)
   assert(camera.position.equals(frozen))
-  // Leave the menu open for a complete orbit, including on the slower Cessna.
+  // The weather sheet and camera share a reversible transition even though the orbit is paused.
+  const weatherView = (progress: number) => {
+    preview.update(f, plane, camera, 'route', 0, 720, { top: 100, height: 520 }, undefined, {
+      height: 460,
+      progress,
+      clouds: defaultClouds,
+    })
+    return camera.view!.offsetY
+  }
+  const resting = weatherView(0)
+  const halfway = weatherView(0.5)
+  const raised = weatherView(1)
+  assert(resting < halfway && halfway < raised)
+  assert.equal(weatherView(0.5), halfway)
+  assert.equal(weatherView(0), resting)
+  assert(camera.position.equals(frozen))
+  // Leave the menu open for a complete orbit, including on the slower Zezna.
   for (let second = 0; second < 750; second++) {
     preview.update(f, plane, camera, 'route', 1, 720)
     const { x, y, z } = plane.position
@@ -191,6 +207,34 @@ for (const model of models) {
   assert(f.p.equals(origin) && f.q.equals(attitude) && f.elapsed === 0)
 }
 console.log('Menu camera tracks all aircraft without advancing flight physics')
+
+{
+  const preview = new MenuFlight()
+  const trainer = new Flight('172')
+  const jet = new Flight('330')
+  const jumbo = new Flight('747')
+  const frame = (ready?: Flight) => preview.select(ready, 1 / 30, true)
+  assert.equal(frame(), undefined)
+  assert.equal(frame(trainer), trainer)
+  assert.equal(frame(), trainer, 'keep the previous model visible during downloads')
+  assert.equal(preview.opacity, 1)
+  assert.equal(frame(jet), trainer)
+  const fading = preview.opacity
+  assert(fading < 1 && fading > 0)
+  assert.equal(frame(trainer), trainer)
+  assert(preview.opacity > fading, 'reselecting the current aircraft reverses the fade')
+  assert.equal(frame(jet), trainer)
+  for (let i = 0; i < 4; i++) assert.equal(frame(jumbo), trainer)
+  assert.equal(frame(jumbo), jumbo, 'only the latest selection is shown')
+  assert.equal(preview.opacity, 0, 'swap while invisible')
+  assert.equal(frame(jumbo), jumbo)
+  assert(preview.opacity > 0 && preview.opacity < 1)
+  for (let i = 0; i < 8; i++) frame(jumbo)
+  assert.equal(preview.opacity, 1)
+  assert.equal(frame(jet), jumbo)
+  assert.equal(preview.select(jet, 0, false), jet, 'no transition in flight or with reduced motion')
+  assert.equal(preview.opacity, 1)
+}
 
 {
   const target = new Vector3()
@@ -300,7 +344,7 @@ function testGuestFlights() {
   assert.equal(sim.f.model, '172')
 }
 testGuestFlights()
-console.log('Guest Cessna, Samedan starts, circuit, transfer restrictions and session changes passed')
+console.log('Guest Zezna, Samedan starts, circuit, transfer restrictions and session changes passed')
 sim.setPlayer({ id: 'test', displayName: 'Pilot' })
 sim.launch(airborne[1])
 assert.equal(sim.view, 'Chase')
@@ -628,7 +672,7 @@ for (const field of [B, J, S]) {
   })
   assert(!f.grounded && f.agl > 10 && f.integrity === 1 && !f.wheels.some((w) => w.busted))
 }
-console.log('Cessna takes off on Chambéry 18, Courchevel 04 and Samedan 21')
+console.log('Zezna takes off on Chambéry 18, Courchevel 04 and Samedan 21')
 f.reset(0, '330')
 checkGear(false)
 const start = f.p.clone()
@@ -911,7 +955,7 @@ assert.equal(rig.seams.length, rig.parts.length - 1)
 assert(rig.seams.every((s) => s.links.length === 4))
 assert(Math.abs(rig.parts.reduce((sum, p) => sum + p.mass, 0) - f.spec.mass) < 1e-6)
 for (const p of rig.parts) {
-  assert(cessna[p.id]?.index?.count, 'missing Cessna mesh for ' + p.id)
+  assert(cessna[p.id]?.index?.count, 'missing Zezna mesh for ' + p.id)
   assert(p.probes.length > 0)
 }
 assert.equal(f.health.length, 1)
@@ -948,8 +992,8 @@ for (const landing of [north, south]) {
   assert.equal(circuit.result, 'complete')
   assert(f.grounded && !f.crashed && f.integrity === 1 && f.ias < 1 && B.along(f.p.x, f.p.z) > 0)
 }
-console.log('Cessna final approach and touchdown passed for Chambéry 36 to 36 and 36 to 18')
-console.log('Cessna section mapping, cruise, fixed gear, takeoff and landing passed')
+console.log('Zezna final approach and touchdown passed for Chambéry 36 to 36 and 36 to 18')
+console.log('Zezna section mapping, cruise, fixed gear, takeoff and landing passed')
 f.reset(3)
 run(73)
 assert(f.frame.active && f.wheels.some((w) => w.busted) && f.frame.rig.seams.some((s) => s.strain > 0))
@@ -983,7 +1027,7 @@ f.reset(0, '330')
 assert.equal(f.health.length, 2)
 assert.equal(f.frame.rig.parts.length, 26)
 assert.equal(f.gear, 0)
-console.log('Cessna uphill and water contact, repeatable soft-body breakup, reset and aircraft swap passed')
+console.log('Zezna uphill and water contact, repeatable soft-body breakup, reset and aircraft swap passed')
 
 const ambaing = parseParts(
   JSON.parse(readFileSync('public/747.json', 'utf8')),

@@ -27,7 +27,7 @@ export function cessnaPanel() {
   meter(p, 228.3, y(279.2), 34, 'OIL', '°F', 250, (f) => 110 + f.power * 85)
   meter(p, 313.1, y(279.2), 34, 'VAC', 'IN HG', 10, (f) => f.health[0] * (3.9 + f.power))
   meter(p, 215.5, y(187.9), 26, 'VOLTS', 'DC', 30, (f) => 24 + f.health[0] * 4)
-  p.tag(centre, 40, 112, 'CESSNA    172', 8)
+  p.tag(centre, 40, 112, 'ZEZNA    172', 8)
   p.lamp(-306, 40, 50, 'STALL', (f) => f.stall, '#ff7355')
   p.lamp(-134, 40, 50, 'PARK', (f) => f.brake)
   p.tag(-54, 40, 62, 'ADF', 6)
@@ -53,7 +53,6 @@ export function cessnaPanel() {
         row - 5,
         14,
         '#ffb05a',
-        'monospace',
       )
       label(
         c,

@@ -18,7 +18,7 @@ import { particles } from './effects'
 import { sunFlare, vignette } from './lens'
 import { water } from './water'
 import { guidance } from './guidance'
-import { MenuFlight, propellerBlur } from './menuFlight'
+import { aircraftFade, MenuFlight, propellerBlur } from './menuFlight'
 import { obstacles, stepTime } from './flight'
 import { inEngadin, height, rad, clamp, smooth } from './world'
 
@@ -79,6 +79,7 @@ function build() {
   const valley = new T.Group()
   scene.add(valley)
   const preview = new MenuFlight()
+  const fade = aircraftFade(aircraftLayer)
   const propeller = propellerBlur()
   function preparePlanes(selected: Model) {
     for (const model of models) {
@@ -115,6 +116,7 @@ function build() {
   ) {
     const swiss = inEngadin(f.p.x)
     valley.visible = !!sim.menu
+    shade.visible = !sim.menu
     terrain.group.visible = fields.group.visible = !sim.menu
     if (!sim.menu && !swiss) france ??= buildFrance()
     if (!sim.menu && swiss && !village) {
@@ -135,7 +137,10 @@ function build() {
       accumulator = 0
       preparePlanes(f.model)
       planes[f.model]!.group.add(lights.points)
-      if (!sim.menu) fields.reset(sim.runwayObstacle)
+      if (!sim.menu) {
+        fade.release()
+        fields.reset(sim.runwayObstacle)
+      }
     }
     if (sim.flying) {
       accumulator += Math.min(0.16, delta)
@@ -208,9 +213,9 @@ function build() {
         sim.menu,
         previewDelta,
         window.innerHeight,
-        sim.weatherFrame ?? sim.menuFrame,
+        sim.menuFrame,
         keyDir.value,
-        sim.panel === 'weather' ? sim.clouds : undefined,
+        sim.weatherFrame && { ...sim.weatherFrame, clouds: sim.clouds },
       )
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
@@ -318,6 +323,7 @@ function build() {
     }
     terrain.dispose()
     weather.dispose()
+    fade.dispose()
     propeller.geometry.dispose()
     propeller.material.dispose()
     for (const cabin of Object.values(cabins)) cabin.dispose()
@@ -329,12 +335,11 @@ function build() {
     flare.dispose()
     if (!Array.isArray(flare.material)) flare.material.dispose()
   }
-  return { scene, valley, tick, dispose, reducedMotion, weather }
+  return { scene, valley, tick, dispose, reducedMotion, preview, fade }
 }
 type ViewProps = { setLost: (value: boolean) => void }
 function Scene({ setLost }: ViewProps) {
-  const { scene, valley, tick, dispose, reducedMotion, weather } = useMemo(build, [])
-  const shown = useRef<typeof sim.f>(undefined)
+  const { scene, valley, tick, dispose, reducedMotion, preview, fade } = useMemo(build, [])
   const covered = useRef(false)
   const { gl, setDpr, invalidate } = useThree()
   const budget = useMemo(() => new FrameBudget(), [])
@@ -342,7 +347,7 @@ function Scene({ setLost }: ViewProps) {
     let active = true
     let terrain: Awaited<ReturnType<typeof menuValley>> | undefined
     // If the menu assets are unavailable, the aircraft and sky still work.
-    void menuValley(weather.uniforms)
+    void menuValley()
       .then((result) => {
         if (!active) return result.dispose()
         terrain = result
@@ -359,7 +364,7 @@ function Scene({ setLost }: ViewProps) {
       if (terrain) valley.remove(terrain.mesh)
       terrain?.dispose()
     }
-  }, [valley, weather])
+  }, [valley])
   useEffect(() => {
     sim.redraw = invalidate
     mouse(gl.domElement)
@@ -392,21 +397,21 @@ function Scene({ setLost }: ViewProps) {
       invalidate()
       return
     }
-    // Keep the last aircraft flying while a newly selected model downloads.
-    const f = sim.geos[sim.f.model] ? sim.f : shown.current
-    if (!f) return
-    const moving = sim.flying || !!(sim.menu && !sim.panel && !reducedMotion.matches)
+    const animatePreview = !!(sim.menu && !sim.panel && !reducedMotion.matches)
+    const moving = sim.flying || animatePreview
     const delta = budget.frame(dt, moving, sim.battery, sim.adaptive)
     if (!delta && moving && sim.ready) {
       invalidate()
       return
     }
+    const f = preview.select(sim.geos[sim.f.model] ? sim.f : undefined, delta, animatePreview)
+    if (!f) return
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
-    shown.current = f
     const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality, f)
     if (sim.view !== 'Map' || sim.panel === 'weather') {
-      gl.render(world, camera)
+      if (preview.opacity < 1) fade.render(gl, world, camera, preview.opacity)
+      else gl.render(world, camera)
       cabin?.render(gl, world)
       // The exterior HUD uses the player silhouette left in the stencil buffer.
       if (sim.panel !== 'weather')
@@ -428,7 +433,7 @@ function Scene({ setLost }: ViewProps) {
       sim.normalFlight.transition = 'ready'
       sim.dirty()
     }
-    if (sim.flying || (sim.menu && !sim.panel && !reducedMotion.matches)) invalidate()
+    if (sim.flying || animatePreview) invalidate()
   }, 1)
   return <primitive object={scene} />
 }

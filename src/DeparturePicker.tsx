@@ -6,7 +6,7 @@ const types = [
   ['Runway', PlaneTakeoff],
   ['Taxiway', CornerUpRight],
   ['Parking', CircleParking],
-  ['Final Approach', PlaneLanding],
+  ['Final approach', PlaneLanding],
 ] as const
 
 export function FreeStarts({
@@ -22,7 +22,7 @@ export function FreeStarts({
         <button
           key={type}
           onClick={() =>
-            choose(startsAt(field, type === 'Final Approach' ? 'Runway' : type)[0], type === 'Final Approach')
+            choose(startsAt(field, type === 'Final approach' ? 'Runway' : type)[0], type === 'Final approach')
           }
         >
           <span className="mode-symbol">

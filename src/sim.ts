@@ -64,7 +64,7 @@ export const sim = {
   menu: 'mode' as MenuStep | '',
   menuHistory: [] as MenuStep[],
   menuFrame: undefined as { top: number; height: number } | undefined,
-  weatherFrame: undefined as { top: number; height: number } | undefined,
+  weatherFrame: undefined as { height: number; progress: number; dismiss: () => void } | undefined,
   departure: guestRunway,
   runwayObstacle: undefined as Flight | undefined,
   get airStart() {
@@ -231,6 +231,8 @@ export const sim = {
   },
   close() {
     if (this.panel === 'pause' && this.f.limit) return
+    // Keep the menu inert and focus inside Weather until its exit finishes.
+    if (this.panel === 'weather' && this.weatherFrame?.progress) return this.weatherFrame.dismiss()
     this.panels.pop()
     this.clock.setRunning(this.flying)
     this.dirty()

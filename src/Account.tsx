@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CloudOff, LogOut, RefreshCw, UserRound } from 'lucide-react'
 import googleSignIn from './google-sign-in.svg'
+import { starter } from './downloads'
 import { usePwa } from './pwa'
 import { sim, type Player } from './sim'
 
@@ -32,7 +33,7 @@ function Profile({ access }: { access: string }) {
       <UserRound aria-hidden="true" />
       <div>
         <strong>{player?.displayName ?? 'Guest pilot'}</strong>
-        <span>{player ? access : 'Cessna 172 · Samedan (LSZS)'}</span>
+        <span>{player ? access : starter.label + ' · Samedan (LSZS)'}</span>
       </div>
     </div>
   )
@@ -186,14 +187,14 @@ function OnlineAccount() {
         <h3>
           <CloudOff size={16} /> Offline
         </h3>
-        <p>Save the Swiss Alps and Cessna 172 to fly offline at Samedan. Reconnect to sign in.</p>
+        <p>Save the Swiss Alps and {starter.label} to fly offline at Samedan. Reconnect to sign in.</p>
       </>
     )
   if (checking) return <p role="status">Checking your account…</p>
   if (unavailable)
     return (
       <>
-        <p role="alert">Could not reach your account. You can still fly the Cessna 172 at Samedan.</p>
+        <p role="alert">Could not reach your account. You can still fly the {starter.label} at Samedan.</p>
         <button className="option" onClick={() => checkSession()}>
           <RefreshCw /> Retry
         </button>
@@ -217,7 +218,7 @@ function OnlineAccount() {
       ) : (
         <>
           <p>
-            Fly a local circuit, try Free Flight or explore the Engadin valley. Sign in to fly the Ambus 330 or
+            Fly a local circuit, try Free flight or explore the Engadin valley. Sign in to fly the Ambus 330 or
             Ambaing 747 and plan routes between airports.
           </p>
           <button className="google-login" disabled={changing} onClick={changeSession}>

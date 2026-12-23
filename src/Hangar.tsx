@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { models } from './aircraft'
-import { aircraftPacks, download, mb, type Pack } from './downloads'
+import { aircraftPacks, download, mb, starter, type Pack } from './downloads'
 import { InstallButton, MenuStatus, UpdateButton } from './Offline'
 import { AccountButton, accountsEnabled, localPilot } from './Account'
 import { sim } from './sim'
@@ -25,7 +25,7 @@ function lockedOption(name: string) {
     ? 'Switch to local pilot to unlock'
     : accountsEnabled
       ? 'Sign in to unlock'
-      : 'Guest mode includes the Cessna 172 at Samedan'
+      : 'Guest mode includes the ' + starter.label + ' at Samedan'
   return {
     className: 'locked',
     'aria-label': name + ' · ' + hint,
@@ -56,7 +56,7 @@ export function Airports({
           <img src={'/preview-' + field.id + '.jpg'} alt="" draggable={false} />
           <small>
             <span className={field === S ? 'swiss-flag' : 'french-flag'} aria-hidden="true" />
-            {label === 'Departure' ? 'FROM ' : label === 'Destination' ? 'TO ' : ''}
+            {label === 'Departure' ? 'From ' : label === 'Destination' ? 'To ' : ''}
             {field.id}
           </small>
           <strong>{field.name}</strong>
@@ -87,17 +87,19 @@ function AircraftStrip() {
             }}
             {...(!sim.canUse(model) && lockedOption(pack.label))}
           >
+            <strong>
+              {pack.label}
+              {!sim.canUse(model) ? (
+                <LockKeyhole />
+              ) : loading ? (
+                <LoaderCircle className="menu-spinner" />
+              ) : needsDownload ? (
+                <Download />
+              ) : (
+                selected && <Check />
+              )}
+            </strong>
             <img src={'/preview-' + model + '.png'} alt="" draggable={false} />
-            <strong>{pack.label}</strong>
-            {!sim.canUse(model) ? (
-              <LockKeyhole />
-            ) : loading ? (
-              <LoaderCircle className="menu-spinner" />
-            ) : needsDownload ? (
-              <Download />
-            ) : (
-              selected && <Check />
-            )}
           </button>
         )
       })}

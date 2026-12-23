@@ -371,7 +371,7 @@ export function WheelBrake() {
   })
   return (
     <button
-      className="wheelBrake circle-button"
+      className="wheelBrake"
       aria-label="Hold wheel brakes"
       aria-pressed={touch.braking}
       onKeyDown={(e) => {

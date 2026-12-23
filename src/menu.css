@@ -1,11 +1,3 @@
-@font-face {
-  font-family: Barlow;
-  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-800-italic.woff2') format('woff2');
-  font-style: italic;
-  font-weight: 800;
-  font-display: swap;
-}
-
 .menu button {
   border-radius: 0;
   min-height: 44px;
@@ -27,27 +19,25 @@
   width: 100%;
   justify-self: end;
   border-radius: 3px;
-  background: #0b1a2eed;
+  background: var(--bar);
   overflow: hidden;
-  font: 600 13px var(--mono);
+  font: 500 13px var(--sans);
 }
 .chart-map {
   position: relative;
-  background: #14263b;
+  background: var(--surface);
 }
 .chart-map > svg {
   width: 100%;
   min-height: 88px;
   display: block;
   fill: white;
-  font: 600 18px var(--mono);
+  font: 600 18px var(--sans);
 }
 .chart-map image {
   opacity: 0.66;
 }
 .chart-map .chart-spot {
-  --rim: 2px;
-  --bevel: 1px;
   position: absolute;
   width: 44px;
   height: 44px;
@@ -55,12 +45,15 @@
   /* Keep the full tap target while fitting the visible markers on the runway. */
   border: 5px solid transparent;
   border-radius: var(--pill);
-  box-shadow: none;
+  background: var(--bar) padding-box;
+}
+.chart-map .chart-spot:hover {
+  background-color: var(--hover);
 }
 .chart-map .chart-spot[aria-pressed='true'] {
-  --button-face: linear-gradient(#ffda59, #ff960b);
+  background-color: var(--accent);
   border-width: 2px;
-  color: #111c28;
+  color: var(--on-accent);
 }
 .chart-data {
   display: flex;
@@ -69,12 +62,12 @@
   padding: 10px 12px;
 }
 .chart-data strong {
-  color: #ffa566;
-  letter-spacing: 0.08em;
+  color: white;
+  font-weight: 600;
   font-size: 15px;
 }
 .chart-data span {
-  color: #becddf;
+  color: var(--muted);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -126,7 +119,7 @@
   display: grid;
   place-items: center;
   container-type: size;
-  background: #07172b;
+  background: var(--frame);
 }
 /* Keep the chart controls usable while their imagery downloads. */
 .map-view ~ .preview-space {
@@ -140,7 +133,7 @@
   border-radius: 6px;
 }
 .map-view:has(~ .preview-space .pack-status) {
-  border-top: 52px solid #07172b;
+  border-top: 52px solid var(--frame);
 }
 .map-view .route-chart {
   justify-self: center;
@@ -160,17 +153,14 @@
   grid-auto-columns: auto;
   grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 0.8fr)) minmax(0, 1fr);
 }
-.menu-page .hangar-row :is(.time-button, .weather-button) {
-  background: linear-gradient(155deg, #294765, #102339);
+.menu-page .hangar-row:has(.menu-action) > :is(button, .flight-info) {
   align-items: center;
   justify-content: center;
-  padding-inline: 5px;
+  padding-inline: 6px;
+  text-align: center;
 }
-.menu-page :is(.time-button, .weather-button)::before {
-  display: none;
-}
-.menu-page :is(.time-button, .weather-button) strong {
-  font: 600 clamp(18px, 2vw, 30px)/1 var(--mono);
+.menu-page .hangar-row:has(.menu-action) small {
+  justify-content: center;
 }
 .time-picker,
 .time-presets,
@@ -183,7 +173,7 @@
   gap: clamp(12px, 2.5vw, 32px);
 }
 .time-digits {
-  font: 600 clamp(20px, 2.3vw, 34px) var(--mono);
+  font: 600 clamp(20px, 2.3vw, 34px) var(--sans);
   color: var(--accent);
 }
 .time-digits select {
@@ -192,8 +182,8 @@
   width: max(44px, 2.1em);
   text-align: center;
   color: white;
-  background: #203b57;
-  border-bottom: 2px solid #678098;
+  background: var(--tile);
+  border-bottom: 2px solid var(--muted);
   border-radius: 3px;
 }
 .time-digits select:is(:hover, :focus-visible) {
@@ -203,7 +193,7 @@
   flex: 1;
   min-width: 0;
   text-align: center;
-  color: #c8d8e9;
+  color: var(--muted);
 }
 .time-scale input {
   display: block;
@@ -211,16 +201,7 @@
   width: 100%;
   height: 44px;
   accent-color: white;
-  background: linear-gradient(
-      90deg,
-      #274474,
-      #506ba0 18%,
-      #ffac63 26%,
-      #71bfff 38% 62%,
-      #ff8a47 74%,
-      #506ba0 82%,
-      #274474
-    )
+  background: linear-gradient(90deg, var(--hover) 18%, #dadbd7 38% 62%, var(--hover) 82%)
     center / 100% 8px no-repeat;
 }
 .time-scale input::-webkit-slider-thumb {
@@ -229,7 +210,7 @@
   height: 26px;
   border-radius: 4px;
   background: white;
-  box-shadow: 0 1px 6px #051a35;
+  border: 1px solid var(--frame);
 }
 .time-presets {
   align-self: stretch;
@@ -239,26 +220,27 @@
   width: clamp(72px, 7vw, 102px);
   height: 100%;
   border-left: 1px solid var(--line);
+  border-bottom: 4px solid transparent;
 }
 .time-presets button:last-child {
   border-right: 1px solid var(--line);
 }
 .time-presets button[aria-pressed='true'] {
-  background: #203b57;
-  box-shadow: inset 0 -4px var(--accent);
+  background: var(--tile);
+  border-bottom-color: var(--accent);
 }
-.time-presets svg {
+.time-presets button[aria-pressed='true'] svg {
   color: var(--accent);
 }
 .menu .time-done {
   background: var(--accent);
-  color: var(--bar);
+  color: var(--on-accent);
   min-width: 44px;
   padding: 0 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .menu .time-done:hover {
-  background: #ffac68;
+  background: var(--accent-hover);
 }
 @media (max-width: 800px) {
   .time-picker {
@@ -277,19 +259,21 @@
 }
 @media (max-width: 660px) {
   /* Stack time and weather in one column to leave room for the flight plan. */
+  .menu-page .hangar-row:has(.weather-button) {
+    row-gap: 0;
+  }
   .menu-page .route-summary {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   }
   .menu-page .hangar-row:has(.weather-button) > :not(.weather-button, .time-button) {
     grid-row: span 2;
   }
-  .menu-page .hangar-row :is(.weather-button, .time-button) {
+  .menu-page .hangar-row:has(.menu-action) :is(.weather-button, .time-button) {
     padding: 0 3px;
     gap: 2px;
   }
   .menu-page :is(.weather-button, .time-button) small {
     font-size: 10px;
-    letter-spacing: 0;
   }
   .menu-page :is(.weather-button, .time-button) small svg {
     display: none;
@@ -324,65 +308,40 @@
     padding-inline: 5px;
   }
 }
-.menu-page .hangar-row .menu-action {
-  background: linear-gradient(155deg, #ffac58, var(--accent) 75%);
-  color: #091b30;
-  text-shadow: none;
-  align-items: center;
-  justify-content: center;
-}
-.menu .menu-action .mode-symbol {
-  color: inherit;
-  line-height: 0;
-}
-.menu-page .hangar-row .menu-action::before {
-  content: none;
-}
-.menu-page .free-summary small {
-  text-align: left;
+.menu-page .hangar-row button.menu-action {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .menu .menu-action strong {
-  font:
-    italic 800 clamp(18px, 2vw, 32px)/1 Barlow,
-    sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
+  font-weight: 650;
 }
-.menu .menu-action:enabled:hover {
-  background: #ffb36d;
+.menu-page .hangar-row .menu-action:enabled:hover {
+  background: var(--accent-hover);
 }
-.menu-page .hangar-row button:enabled:is(:hover, :focus-visible)::after {
+.menu-page .hangar-row button:enabled:not(.menu-action):is(:hover, :focus-visible)::after {
   border-bottom: 4px solid var(--accent);
 }
-.menu-page .scenery small {
-  text-transform: uppercase;
+.menu .menu-action:focus-visible,
+.menu .time-done:focus-visible {
+  outline-color: var(--on-accent);
 }
 .menu-page .scenery small svg {
-  width: 1.35em;
-  height: 1.35em;
-  color: var(--accent);
+  width: 1.25em;
+  height: 1.25em;
 }
 .menu-page .positions strong {
-  font:
-    italic 800 clamp(21px, 2vw, 32px)/1 Barlow,
-    sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
-}
-.menu-page .positions button::before,
-.menu-page .route-summary :is(button, .flight-info)::before {
-  background: linear-gradient(100deg, #071629ed, #07162977 60%, transparent);
+  font-size: clamp(16px, 1.7vw, 26px);
 }
 .spot-detail,
 .route-warning {
   font-size: clamp(12px, 1vw, 16px);
-  font-weight: 550;
+  font-weight: 500;
 }
 .route-warning {
   display: flex;
   gap: 6px;
   text-align: left;
-  color: #ffd4a8;
+  color: #ffdfc7;
 }
 .route-warning svg {
   width: 1.25em;
@@ -394,12 +353,8 @@
   flex: 1;
   object-fit: contain;
 }
-.menu-page .flight-options button {
-  background: linear-gradient(150deg, #284766, #10233a);
-}
 @media (max-width: 540px) {
   .menu-page .scenery small {
-    letter-spacing: 0;
     flex-wrap: wrap;
     line-height: 1.2;
   }
@@ -407,12 +362,10 @@
     display: none;
   }
   .menu-page .hangar-row .menu-action strong {
-    font-size: clamp(14px, 3.8vw, 19px);
+    font-size: clamp(12px, 3.1vw, 15px);
   }
   .menu-page .flight-options button {
-    text-align: left;
     padding-inline: 5px;
-    justify-content: center;
   }
   .menu-page .flight-options strong {
     min-height: 2.3em;

@@ -133,7 +133,7 @@ export function exteriorInstruments(panel: HTMLElement, redraw: () => void) {
     c.lineTo(at, half)
     c.lineTo(at + sign * w * 0.7, half)
     c.stroke()
-    c.font = '600 ' + Math.round(Math.max(12, size * 0.67)) + 'px Plex, monospace'
+    c.font = '600 ' + Math.round(Math.max(12, size * 0.67)) + 'px Inter, sans-serif'
     c.textAlign = alt ? 'left' : 'right'
     for (let i = Math.max(0, Math.floor(unit) - 8); i <= unit + 8; i++) {
       const y = (unit - i) * step
@@ -150,11 +150,11 @@ export function exteriorInstruments(panel: HTMLElement, redraw: () => void) {
     c.stroke(pointer)
     c.restore()
     c.textAlign = 'center'
-    c.font = '650 ' + Math.max(9, size * 0.48) + 'px Inter'
+    c.font = '650 ' + Math.max(9, size * 0.48) + 'px Inter, sans-serif'
     c.fillText(alt ? 'ALT' : 'SPD', sign * w * 0.34, 1)
-    c.font = '600 ' + size + 'px Plex, monospace'
+    c.font = '600 ' + size + 'px Inter, sans-serif'
     c.fillText(alt && crashed ? '—' : String(Math.round(value)), -sign * w * 0.07, 1, w * 0.61)
-    c.font = '600 ' + size * 0.8 + 'px Plex, monospace'
+    c.font = '600 ' + size * 0.8 + 'px Inter, sans-serif'
     c.fillText((alt ? 'VS ' : 'GS ') + (alt && speed > 0 ? '+' : '') + speed, 0, half + h / 2, w)
   }
 
@@ -167,7 +167,7 @@ export function exteriorInstruments(panel: HTMLElement, redraw: () => void) {
         c.globalAlpha = Math.min(1, (ruler / 2 - Math.abs(x)) / (ruler * 0.18))
         c.fillRect(x - 0.5, 0, 1, v % 15 ? -8 : -13)
         if (v % 15) continue
-        c.font = v % 45 ? '600 ' + label + 'px Plex, monospace' : '700 ' + (label + 1) + 'px Inter'
+        c.font = v % 45 ? '600 ' + label + 'px Inter, sans-serif' : '700 ' + (label + 1) + 'px Inter, sans-serif'
         c.fillText(
           v % 45 ? formatHeading(v) : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][v / 45],
           x,
@@ -181,7 +181,7 @@ export function exteriorInstruments(panel: HTMLElement, redraw: () => void) {
     c.translate(-41, 0)
     c.stroke(heading)
     c.restore()
-    c.font = '600 ' + Math.round(headingHeight * 0.47) + 'px Plex, monospace'
+    c.font = '600 ' + Math.round(headingHeight * 0.47) + 'px Inter, sans-serif'
     c.fillText(formatHeading(hdg) + '°', 0, headingHeight * 0.61)
   }
 

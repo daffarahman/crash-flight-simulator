@@ -7,7 +7,6 @@ import {
   Cloud,
   LoaderCircle,
   Map,
-  MountainSnow,
   CircleParkingOff,
   Plane,
   PlaneTakeoff,
@@ -15,12 +14,11 @@ import {
   Sunrise,
   Sunset,
   Moon,
-  Route as RouteIcon,
   TriangleAlert,
 } from 'lucide-react'
 import { aircraft, models, type Model } from './aircraft'
 import { airborne, finalApproach, runwayNumber, startsAt, type FlightStart, type AirStart } from './starts'
-import { B, J, S, type Field } from './world'
+import { J, type Field } from './world'
 import { DeparturePicker, FreeStarts } from './DeparturePicker'
 import { AirportChart } from './AirportChart'
 import { RouteChart } from './RouteChart'
@@ -188,20 +186,17 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
 }
 
 const modes = [
-  { id: 'normal', title: 'Normal Flight', photo: S, icon: RouteIcon },
-  { id: 'free', title: 'Free Flight', photo: J, icon: PlaneTakeoff },
-  { id: 'scenarios', title: 'Scenarios', photo: B, icon: MountainSnow },
+  { id: 'normal', title: 'Normal flight' },
+  { id: 'free', title: 'Free flight' },
+  { id: 'scenarios', title: 'Scenarios' },
 ] as const
 
 function Modes() {
   return (
     <div className="hangar-row scenery flight-modes" role="group" aria-label="Flight mode">
-      {modes.map(({ id, title, photo, icon: Icon }) => (
+      {modes.map(({ id, title }) => (
         <button key={id} onClick={() => sim.menuNext(id)}>
-          <img src={'/preview-' + photo.id + '.jpg'} alt="" draggable={false} />
-          <span className="mode-symbol">
-            <Icon />
-          </span>
+          <img src={'/preview-' + id + '.jpg'} alt="" draggable={false} />
           <strong>{title}</strong>
         </button>
       ))}
@@ -216,14 +211,14 @@ function Scenarios({ selected, choose }: { selected: AirStart; choose: (start: A
   const drag = useRef<number | undefined>(undefined)
   const moved = useRef(false)
   const multiple = options.length > 1
-  function move(delta: number) {
-    const next = (index + delta + options.length) % options.length
+  function move(delta: number, from = index) {
+    const next = (from + delta + options.length) % options.length
     choose(options[next])
     row.current?.querySelectorAll('button')[next]?.focus({ preventScroll: true })
   }
   useLayoutEffect(() => {
     const strip = row.current!
-    const current = strip.querySelector<HTMLElement>('[aria-pressed=true]')
+    const current = strip.querySelectorAll('button')[index]
     if (!current) return
     const center = (behavior: ScrollBehavior = 'auto') =>
       strip.scrollTo({ left: current.offsetLeft + (current.offsetWidth - strip.clientWidth) / 2, behavior })
@@ -236,14 +231,15 @@ function Scenarios({ selected, choose }: { selected: AirStart; choose: (start: A
     })
     observer.observe(strip)
     return () => observer.disconnect()
-  }, [selected])
+  }, [index])
   return (
     <div
       className="scenario-strip"
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault()
-          move(e.key === 'ArrowRight' ? 1 : -1)
+          const focused = Array.from(row.current!.children).indexOf(e.target as Element)
+          move(e.key === 'ArrowRight' ? 1 : -1, focused < 0 ? index : focused)
         }
       }}
     >
@@ -280,7 +276,6 @@ function Scenarios({ selected, choose }: { selected: AirStart; choose: (start: A
         {options.map((s) => (
           <button
             key={s.title}
-            aria-pressed={selected === s}
             onClick={() => {
               choose(s)
               sim.menuNext('scenario-ready')
@@ -289,7 +284,6 @@ function Scenarios({ selected, choose }: { selected: AirStart; choose: (start: A
             <img src={'/preview-' + s.field.id + '.jpg'} alt="" draggable={false} />
             <small>{s.field.id}</small>
             <strong>{s.title}</strong>
-            {selected === s && <Check />}
           </button>
         ))}
       </div>
@@ -308,12 +302,12 @@ function RouteSummary() {
     start.field === J && start.course === J.course
       ? 'Uphill takeoff on 22 is experimental. Try runway 04.'
       : !sim.f.spec.fixedGear && (start.field === J || destination === J)
-        ? 'Short runway at Courchevel. Try the Cessna 172.'
+        ? 'Short runway at Courchevel. Try the ' + starter.label + '.'
         : destination === J && runway === '04'
           ? 'Runway 04 has a steep approach over the ridge.'
           : ''
   return (
-    <div className="hangar-row scenery route-summary" role="group" aria-label="Normal Flight">
+    <div className="hangar-row scenery route-summary" role="group" aria-label="Normal flight">
       <button className="route-map" aria-label="Route map" onClick={() => sim.menuNext('route-map')}>
         <img src={'/preview-' + destination.id + '.jpg'} alt="" draggable={false} />
         <small>
@@ -405,7 +399,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
   const loadingField = [field, other].find((airport) => airport && mapPack(airport) === missing)
   useFlightPack(maps[0])
   useFlightPack(maps[1])
-  // Startup handles the Cessna, including a player's choice to remove it.
+  // Startup handles the starter aircraft, including a player's choice to remove it.
   useFlightPack(player === starter ? undefined : player)
   useFlightPack(runwayModel && aircraftPacks[runwayModel])
 
@@ -501,7 +495,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
         )
       case 'free-ready':
         return (
-          <div className="hangar-row scenery free-summary" role="group" aria-label="Free Flight">
+          <div className="hangar-row scenery free-summary" role="group" aria-label="Free flight">
             <button aria-label="Airport map" onClick={() => sim.menuNext('free-map')}>
               <img src={'/preview-' + spot.field.id + '.jpg'} alt="" draggable={false} />
               <small>

@@ -1,8 +1,8 @@
 # Crash Flight Sim
 
-Fly an Ambus 330, Ambaing 747 or Cessna 172 over the French or Swiss Alps. All three aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
+Fly an Ambus 330, Ambaing 747 or Zezna 172 over the French or Swiss Alps. All three aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
-![Normal Flight, Free Flight and Scenarios above the Ambaing 747 with the aircraft strip along the bottom](flight-preview.jpg)
+![Normal flight, Free flight and Scenarios above the Ambaing 747 with the aircraft strip along the bottom](flight-preview.jpg)
 
 ## Running it
 
@@ -10,9 +10,9 @@ From the project folder, run `npm ci` once and `npm run dev`. Open the local URL
 
 On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Local pilot** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Guest → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
 
-Guests fly the **Cessna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free Flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, Ambaing 747, French airports, other scenarios and routes between airports.
+Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, Ambaing 747, French airports, other scenarios and routes between airports.
 
-Choose **Normal Flight**, **Free Flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
+Choose **Normal flight**, **Free flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
 Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. **Sound** at the lower right toggles audio without opening the menu.
 
@@ -26,13 +26,13 @@ Daylight advances in real time from the start you choose. Time keeps moving in M
 
 The simulator uses a repeating equinox day at 46° N with a full moon. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
 
-The Cessna 172 downloads automatically. The simulator generates the sky and clouds locally. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
+The Zezna 172 downloads automatically. The simulator generates the sky and clouds locally. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
 
-The menu always previews your aircraft over Samedan. Changing airports keeps the same 3D view while the flight scenery loads. The progress indicator shows what’s loading and opens **Downloads**. You can keep setting up the flight while you wait. When switching aircraft, the previous one stays in view until the new model is ready. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still.
+The menu always previews your aircraft over Samedan. Changing airports keeps the same 3D view while the flight scenery loads. The progress indicator shows what’s loading and opens **Downloads**. You can keep setting up the flight while you wait. When you switch aircraft, the current plane stays in view until the new model is ready, then fades out as the new one fades in. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still and switches aircraft instantly.
 
-Choose an airport or confirm a scenario to load its map. **Samedan** (LSZS) uses the Swiss Alps. **Chambéry** (LFLB) and **Courchevel** (LFLJ) share the French Alps. A Normal Flight between countries loads both maps before takeoff and connects them through a marked gate. Browsing the airport and scenario lists requires neither map.
+Choose an airport or confirm a scenario to load its map. **Samedan** (LSZS) uses the Swiss Alps. **Chambéry** (LFLB) and **Courchevel** (LFLJ) share the French Alps. A Normal flight between countries loads both maps before takeoff and connects them through a marked gate. Browsing the airport and scenario lists requires neither map.
 
-![Cessna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
+![Zezna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
 
 Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
@@ -42,23 +42,23 @@ The upper-left buttons pause the flight and change the camera. Click the camera 
 
 In exterior views the green airspeed, altitude and heading scales stay fixed on screen as you bank, orbit or zoom. The aircraft passes in front of the scales. The winged circle tracks your flight path.
 
-Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You can also press **M** to open Map and press **M** again to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal Flight, the green line shows your remaining route in the current region.
+Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You can also press **M** to open Map and press **M** again to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal flight, the green line shows your remaining route in the current region.
 
 ## Install and fly offline
 
 Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Cessna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and both jets still require an online sign-in.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Zezna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and both jets still require an online sign-in.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
 | Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
 | French Alps (Chambéry and Courchevel) | 44.67 MB | 29.29 MB |
-| Cessna 172 | 0.90 MB | 0.22 MB |
+| Zezna 172 | 0.90 MB | 0.22 MB |
 | Ambus 330 | 1.34 MB | 0.33 MB |
 | Ambaing 747 | 2.20 MB | 0.87 MB |
 
-Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Cessna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
+Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Zezna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
 The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
 
@@ -130,11 +130,11 @@ The **Ambus 330** and **Ambaing 747** share a fixed forward view through the cap
 
 Read heading across the top, indicated airspeed (IAS) and ground speed (GS) in knots on the left, and estimated wheel height above ground (AGL) in feet and vertical speed (VS) in feet per minute on the right. The fixed chevron marks the nose direction. The winged circle shows where you’re flying. The pitch lines bank with the horizon.
 
-### Cessna 172
+### Zezna 172
 
-![Cessna 172 cockpit in the Alps](docs/cockpit-172.jpg)
+![Zezna 172 cockpit in the Alps](docs/cockpit-172.jpg)
 
-The Cessna has fixed landing gear, so the gear button is hidden. The green instruments sit on the front windshield above the analog panel. Drag to look around and scroll or pinch to zoom. The markings move out of sight when you look away from the windshield. Double-click or double-tap the scene to look forward and reset zoom.
+The Zezna has fixed landing gear, so the gear button is hidden. The green instruments sit on the front windshield above the analog panel. Drag to look around and scroll or pinch to zoom. The markings move out of sight when you look away from the windshield. Double-click or double-tap the scene to look forward and reset zoom.
 
 The yokes follow keyboard, joystick and tilt input. They turn with roll, pull back when you raise the nose and move forward when you lower it. The black throttle knob moves as you adjust power.
 
@@ -150,13 +150,13 @@ The simulation assumes a mass of 185 tonnes, two engines rated at 320 kN each an
 
 ### Ambaing 747
 
-Select **Ambaing 747** in the aircraft strip to download the four-engine jet. For a first flight, choose **Free Flight → Chambéry → Runway → Runway 36**. Start with 10° of flaps and raise the nose at 150 kt. Switch to Wing view to watch the two right engines and the wing flex. Choose the 747 as a runway obstacle to practice a go-around or test a collision.
+Select **Ambaing 747** in the aircraft strip to download the four-engine jet. For a first flight, choose **Free flight → Chambéry → Runway → Runway 36**. Start with 10° of flaps and raise the nose at 150 kt. Switch to Wing view to watch the two right engines and the wing flex. Choose the 747 as a runway obstacle to practice a go-around or test a collision.
 
 The simulation uses a mass of 268 tonnes, a wing area of 511 m² and four engines with 215 kN of thrust each. Each nacelle can break away separately. The nose gear, two wing trucks and two body trucks have separate suspension and wheel contact. The flap lever has stops at 0°, 1°, 5°, 10°, 20°, 25° and 30°. These settings and the shared jet controls are gameplay estimates.
 
 The model adapts [Pan Am 747-100 (N657PA) by LB&SCR E2](https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [asset credits](public/credits.txt) for the changes.
 
-## Normal Flight
+## Normal flight
 
 Choose a departure airport and takeoff runway. Signed-in pilots then choose a destination. Guests return to Samedan automatically. Choose the landing runway to see both ends of the route in the top row.
 
@@ -178,17 +178,17 @@ On flights between maps, fly through the dark green **END** gate near the edge o
 
 | Leaving the French Alps | Loading the Engadin |
 | --- | --- |
-| ![Cessna approaching the END gate for Samedan](docs/end-gate.jpg) | ![Loading screen showing Samedan runway 21](docs/map-transfer.jpg) |
+| ![Zezna approaching the END gate for Samedan](docs/end-gate.jpg) | ![Loading screen showing Samedan runway 21](docs/map-transfer.jpg) |
 
 Courchevel's short runway and surrounding ridges make some combinations experimental, especially uphill departures on 22 and flights in either jet. Try departing downhill on 04 and landing uphill on 22.
 
-## Free Flight
+## Free flight
 
-Open **Free Flight** and choose an airport. Select **Runway**, **Taxiway**, **Parking** or **Final Approach**, then choose a position. Select the tile with the map icon to check your position or change it on the chart. Press **Start flight** when ready.
+Open **Free flight** and choose an airport. Select **Runway**, **Taxiway**, **Parking** or **Final approach**, then choose a position. Select the tile with the map icon to check your position or change it on the chart. Press **Start flight** when ready.
 
-**Runway obstacle** defaults to **Clear runway**. To practice an obstacle encounter, choose a plane to park across the runway midpoint. The chart marks it in red. The parked plane stays still until impact. **R** restores the same setup, including the parked plane. A new Free Flight starts with a clear runway.
+**Runway obstacle** defaults to **Clear runway**. To practice an obstacle encounter, choose a plane to park across the runway midpoint. The chart marks it in red. The parked plane stays still until impact. **R** restores the same setup, including the parked plane. A new Free flight starts with a clear runway.
 
-**Final Approach** starts you in the air with full flaps and the gear down. The ridge behind Courchevel 04 requires a short, steep descent. Try Chambéry first for a gentler approach.
+**Final approach** starts you in the air with full flaps and the gear down. The ridge behind Courchevel 04 requires a short, steep descent. Try Chambéry first for a gentler approach.
 
 | Airport | Runway ends | Taxiways | Parking |
 | --- | --- | --- | --- |
@@ -202,7 +202,7 @@ At Samedan the 1,840 m runway slopes gently down toward the northeast. Runway 21
 
 Runway starts have takeoff flaps set. Taxiway and parking starts have flaps retracted. Add a little power with **W** to release the parking brake, steer with **Q / E**, reduce power with **S** and brake with **B**. Follow the yellow lines and the north-up moving map. Set flaps with **F** before takeoff.
 
-For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Cessna on 04. The uphill 22 start and both jets at Courchevel are available for experiments.
+For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Zezna on 04. The uphill 22 start and both jets at Courchevel are available for experiments.
 
 ## Scenarios
 
@@ -214,13 +214,13 @@ Open **Scenarios** to see the airborne starts. Swipe or use the arrows to browse
 | Water landing | Lac du Bourget, set up for a water landing |
 | Engadin valley | Above the Inn valley, heading southwest toward Samedan |
 
-Press **R** to restart the same flight with the same aircraft. The Cessna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on both jets.
+Press **R** to restart the same flight with the same aircraft. The Zezna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on both jets.
 
-**Try a takeoff** in any aircraft from **Free Flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Cessna, 140 kt in the Ambus 330 or 150 kt in the Ambaing 747, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In either jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
+**Try a takeoff** in any aircraft from **Free flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Zezna, 140 kt in the Ambus 330 or 150 kt in the Ambaing 747, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In either jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
-**Try a landing in the Ambus 330** with **Chambéry → Final Approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The right-hand readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
+**Try a landing in the Ambus 330** with **Chambéry → Final approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The right-hand readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
-Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Cessna’s fixed gear can catch on the water and collapse. In the Ambus 330, reset with R and try lowering the gear or banking before contact to see how the loads change.
+Select **Water landing**. Leave the controls neutral to reach the lake about ten seconds into the flight. The Zezna’s fixed gear can catch on the water and collapse. In the Ambus 330, reset with R and try lowering the gear or banking before contact to see how the loads change.
 
 ![Ambus 330 touching down on Lac du Bourget](docs/impacts/water.jpg)
 
@@ -234,11 +234,11 @@ On touch devices with motion support, your first flight waits for you to choose 
 
 On touch devices, the joystick and sliders fade out after three seconds without input. The bottom buttons also fade except in the jet cockpit, where the brake and landing gear controls stay visible. Tap the view to bring back the controls. They stay visible while you hold a control.
 
-- **Camera** — Tap the camera to cycle views. In exterior views and the Cessna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpit faces forward. Map follows the aircraft automatically.
+- **Camera** — Tap the camera to cycle views. In exterior views and the Zezna cockpit, drag with one finger to look around. Spread two fingers to zoom in or pinch them together to zoom out. The jet cockpit faces forward. Map follows the aircraft automatically.
 - **Left joystick** — The stick sits to the left of the speed scale. Move left or right to roll. Pull down to raise the nose or push up to lower it. Release to center the stick.
 - **Throttle** — Drag **THR** up or down to set power. Drag it sideways for rudder or nose-wheel steering. Release to center the rudder and keep your throttle setting.
 - **Flaps** — The smaller slider sits between the altitude scale and the throttle. Drag down to extend the flaps or up toward 0° to retract them.
-- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on either jet in flight. The arrow shows the selected position. The wheel outline is dashed while the gear moves. A cross indicates damage. The Cessna has fixed gear.
+- **Bottom buttons** — Hold **Brake** to apply the wheel brakes on the ground. It releases and disappears at liftoff and returns at touchdown. Tap the wheel icon to raise or lower the landing gear on either jet in flight. The arrow shows the selected position. The wheel outline is dashed while the gear moves. A cross indicates damage. The Zezna has fixed gear.
 
 ### Tilt
 
@@ -267,7 +267,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | L / T | Toggle parking brake / reverse thrust on the ground |
 | C / H | Change camera / hide or restore instruments |
 | I | Switch between cockpit and chase |
-| Drag / scroll / double-click | Look around / zoom / recenter in Orbit or the Cessna cockpit |
+| Drag / scroll / double-click | Look around / zoom / recenter in Orbit or the Zezna cockpit |
 | M / K | Toggle Map and the previous view / show controls |
 | P / R | Pause or resume / reset the current start |
 
@@ -287,10 +287,10 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 
 - `src/flight.ts` advances translation and quaternion attitude at 120 Hz. Local airflow, angle of attack, sideslip, density, flap geometry, thrust, stall and drag affect the forces and moments. The gear assemblies use individual suspension, rolling inertia, friction-limited slip, brakes and overload limits. The main tyres on each truck share one contact patch.
 - `src/aerodynamics.ts` estimates lift and roll from six panels on each side. It uses the attached mass, lateral center of gravity, panel positions, angles and available control travel. The wing damage model reflects the relationship between asymmetric lift and roll control described in [NASA Langley's study of damaged transport aircraft](https://ntrs.nasa.gov/citations/20120014568). The coefficients, elastic travel and overload thresholds are simulation estimates for each aircraft.
-- `src/structure.ts` divides the Ambaing 747 into 28 main sections, the Ambus 330 into 26 and the Cessna into 22. Four attachments at each joint yield independently. Compression, shear and stretching change the rest shape permanently. The side in compression can buckle and hold while the opposite side opens. The section boundaries in `src/747-cuts.json`, `src/330-cuts.json` and `src/172-cuts.json` still determine where the main beams can separate.
+- `src/structure.ts` divides the Ambaing 747 into 28 main sections, the Ambus 330 into 26 and the Zezna into 22. Four attachments at each joint yield independently. Compression, shear and stretching change the rest shape permanently. The side in compression can buckle and hold while the opposite side opens. The section boundaries in `src/747-cuts.json`, `src/330-cuts.json` and `src/172-cuts.json` still determine where the main beams can separate.
 - `src/shell.ts` wraps each fuselage section in rows of 12 panels. Impact work from the contact impulse and sliding friction permanently displaces local panels. As they collapse, their collision probes move with them. Torn panels stop supporting the shell. A strip that tears off inherits mass, velocity and rotation and can strike terrain, buildings or another aircraft. Missing material weakens the corresponding longitudinal load paths, so a later impact can finish a fracture. Surface contacts on land retain support from the inner structure. Buoyancy still uses the original volume probes.
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
-- `src/airport.ts` parks Cessnas at Courchevel and Cessnas and Ambus 330s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
+- `src/airport.ts` parks Zeznas at Courchevel and Zeznas and Ambus 330s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
 - `src/plane.ts` and `src/tornSkin.ts` subdivide the original hull mesh, blend permanent folds across adjacent panels and let torn faces travel with their own fragments. Each jet has a simplified floor and frame webs inside the skin. The same deformation drives the shadow pass. Gear, propeller, control surfaces and scorch marks stay local to each aircraft. `src/effects.ts` handles smoke, ignition, sparks, dust, spray, tyre puffs and Web Audio. Particle scatter is cosmetic.
 - `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near either boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section.
 - In the Engadin, Sentinel-2 satellite imagery covers the region. SWISSIMAGE aerial photos cover 16 × 16 km around LSZS, with 25 cm pixels on the airfield. The terrain combines Mapzen heights with a 5 m grid derived from swissALTI3D near the airport. The runway grade follows a fit to the surveyed centreline. Headings use Swiss grid north. `src/samedan.ts` renders 1,232 simplified swissBUILDINGS3D footprints as one box each. All windows, doors, signs and roof details are textures. Larger lakes use water contact physics and retain the photographed surface.
@@ -298,7 +298,7 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
 - `node scripts/menu-valley.mjs` rebuilds the lightweight Samedan preview from the bundled Engadin elevation grid and imagery. It uses Chrome via Playwright. Both preview files are cached with the menu for offline use.
 - `python scripts/surfaces.py` rebuilds `public/land.bin` and `src/lakes.json` from the bundled imagery and terrain grid. It identifies 16 large, mostly level water areas. Shorelines are approximate at the grid's 27 m resolution. Small ponds and rivers can still appear as aerial imagery.
-- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Cessna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The display in `headUp.ts` projects a separate high-resolution canvas onto the windshield. The exterior scales in `exteriorInstruments.ts` use the aircraft stencil to hide only the parts behind the aircraft. The flight-path marker in `exteriorHud.ts` uses the world camera.
+- `src/Hud.tsx`, `src/TouchControls.tsx` and `src/sim.ts` handle instruments, controls and presets. A second camera pass in `src/cockpit/` draws the Zezna’s original cockpit or the shared jet windshield without changing the terrain’s depth precision. The display in `headUp.ts` projects a separate high-resolution canvas onto the windshield. The exterior scales in `exteriorInstruments.ts` use the aircraft stencil to hide only the parts behind the aircraft. The flight-path marker in `exteriorHud.ts` uses the world camera.
 - `src/clouds.ts` renders a drifting volumetric cloud layer. The main view uses scene depth to blend mist into terrain, buildings and runway lights. The same density and altitude settings drive terrain shadows, aircraft lighting and sun glare. Render quality controls cloud resolution and sampling. Clouds have no effect on flight physics.
 - `src/daylight.ts` drives sky color, fog, reflections and lighting from the flight clock. Terrain tiles store normals and sample a reduced elevation grid to shade slopes behind ridges. `src/lights.ts` places aircraft and ground lights. Street lighting in France is procedural, while Samedan uses the building footprints. `src/lens.ts` adds a flare when the sun is visible.
 
@@ -320,11 +320,11 @@ The earlier ground-impact examples below were captured in the running simulator 
 - `scripts/ambus-test.ts` checks both roll directions, bank hold and recovery, pitch and load limits, overspeed and angle-of-attack protection, flap detents, takeoff, flare and a full-stop landing on both jets.
 - `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all three aircraft.
 - `scripts/shell-test.ts` sends a detached nacelle across the Ambus 330 at different speeds, heights and stations. It checks near misses, permanent dents, local roof and belly tears, damage across a joint, mass conservation, repeatable debris trajectories, mesh separation and reset.
-- `npm test` checks all 36 Normal Flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free Flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `npm test` checks all 36 Normal flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, independent map and aircraft removal, graphics recovery and updates.
 - `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays the jet download and checks that runway obstacles reuse the saved aircraft. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
-- Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from the three GLB files in `models/`. It leaves the source files intact. To rebuild only the 747, run `python scripts/ambaing.py` and then `node scripts/preview-747.mjs` to render its thumbnail. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
+- Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from the three GLB files in `models/`. It leaves the source files intact. To rebuild only the 747, run `python scripts/ambaing.py` on its own. Run `node scripts/preview-fleet.mjs` to render the aircraft thumbnails. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.
 

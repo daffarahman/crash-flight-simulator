@@ -188,7 +188,7 @@ function altimeter(c: Context, f: Flight) {
   const ft = f.p.y * 3.28084
   rect(c, '#c9c9be', 0, -30, 90, 29)
   rect(c, '#080a0a', 0, -30, 87, 26)
-  label(c, String(Math.round(ft)).padStart(5, '0'), 0, -29, 24, white, 'monospace')
+  label(c, String(Math.round(ft)).padStart(5, '0'), 0, -29, 24, white)
   label(c, 'FEET', 0, 27, 13)
   label(c, '29.92', 0, 44, 10, '#d9cc94')
   c.save()

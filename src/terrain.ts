@@ -61,7 +61,7 @@ export function environment() {
 }
 // One fixed mesh for the entire menu orbit. Its height data never replaces
 // the simulation's collision grids. See scripts/menu-valley.mjs.
-export async function menuValley(clouds: CloudUniforms) {
+export async function menuValley() {
   const [buffer, image] = await Promise.all([
     fetch('/preview-valley.bin').then((response) => response.arrayBuffer()),
     new T.ImageLoader().loadAsync('/preview-valley.webp'),
@@ -79,17 +79,16 @@ export async function menuValley(clouds: CloudUniforms) {
   photo.anisotropy = 4
   photo.needsUpdate = true
   const material = new T.ShaderMaterial({
-    uniforms: { ...daylight, ...clouds, photo: { value: photo } },
+    uniforms: { ...daylight, photo: { value: photo } },
     vertexShader: `
       varying vec3 p;
       varying vec2 st;
       varying float light;
       uniform vec3 keyDir;
-      ${cloudShadow}
       void main(){
         p=position;
         st=uv;
-        light=max(0.,dot(normal,keyDir))*cloudLight(position);
+        light=max(0.,dot(normal,keyDir));
         gl_Position=projectionMatrix*(viewMatrix*vec4(position,1.));
       }`,
     fragmentShader: `

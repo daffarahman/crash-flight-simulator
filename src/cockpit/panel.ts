@@ -17,10 +17,9 @@ export function label(
   y: number,
   size = 5,
   color = '#f5f1de',
-  font = 'Arial',
 ) {
   c.fillStyle = color
-  c.font = 'bold ' + size + 'px ' + font
+  c.font = 'bold ' + size + 'px Arial, sans-serif'
   c.fillText(s, x, y)
 }
 

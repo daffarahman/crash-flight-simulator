@@ -2,25 +2,29 @@
   font-family: Inter;
   src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
   font-weight: 100 900;
-}
-@font-face {
-  font-family: Plex;
-  src: url('@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2') format('woff2');
-  font-weight: 600;
+  font-display: swap;
 }
 :root {
-  font:
-    14px Inter,
-    sans-serif;
+  --sans: Inter, system-ui, sans-serif;
+  font: 14px var(--sans);
   color: #fff;
-  --ink: rgba(15, 24, 34, 0.79);
+  --frame: #101113;
+  --bar: #242527;
+  --surface: #333436;
+  --tile: #454547;
+  --hover: #555659;
+  --line: #ffffff26;
+  --muted: #c8c9cb;
+  --ink: rgb(23 24 25 / 80%);
   --accent: #ff893e;
+  --accent-hover: #ffa869;
+  --on-accent: var(--frame);
+  --warning: #ffb27d;
   --pill: 999px;
   --edge: clamp(16px, 2.15vw, 38px);
   --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --mono: Plex, monospace;
 }
 * {
   box-sizing: border-box;
@@ -67,7 +71,7 @@ button {
     background 0.16s,
     transform 0.16s;
 }
-button:where(:not(.circle-button)):hover {
+button:hover {
   background: #ffffff26;
 }
 button:active {
@@ -75,7 +79,7 @@ button:active {
 }
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid #ffa154;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 svg {
@@ -86,47 +90,11 @@ button > svg:not([width='14']):not([width='16']) {
   width: var(--icon-size, 20px);
   height: var(--icon-size, 20px);
 }
-/* Separate concentric circles keep the bevel round at fractional display scales. */
-.circle-button {
-  --rim: 3px;
-  --bevel: 2px;
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--pill);
-  color: white;
-  background: linear-gradient(#b95206, #ffad0a 35%, #ffdb4d 52%, #ff9f06 72%, #b94e03) padding-box;
-  box-shadow:
-    0 0 0 1px #50250080,
-    0 2px 4px #10090066;
-}
-.circle-button::before,
-.circle-button::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: var(--rim);
-  border-radius: 50%;
-  background: linear-gradient(#fff 8%, #edece6 33%, #969490 70%, #575455);
-  pointer-events: none;
-}
-.circle-button::after {
-  inset: calc(var(--rim) + var(--bevel));
-  background: var(--button-face, linear-gradient(#393638, #201f23));
-}
-.circle-button > svg {
-  stroke-width: 2.2;
-  filter: drop-shadow(0 1px 1px #0008);
-}
-@media (hover: hover) {
-  .circle-button:enabled:hover::after {
-    filter: brightness(1.25);
-  }
-}
 .hud {
   --button-size: 60px;
   --system-size: 72px;
   --tape-width: 116px;
-  --control-bg: rgba(12, 25, 41, 0.52);
+  --control-bg: rgb(22 23 24 / 55%);
   pointer-events: none;
 }
 .hud :is(button, input, .overlay, select) {
@@ -140,15 +108,15 @@ button > svg:not([width='14']):not([width='16']) {
 .shade {
   --fade: clamp(78px, 20vw, 300px);
   background:
-    linear-gradient(transparent 77%, #07132270),
-    linear-gradient(90deg, #07172480, transparent var(--fade), transparent calc(100% - var(--fade)), #07172480);
+    linear-gradient(transparent 77%, #10111370),
+    linear-gradient(90deg, #10111380, transparent var(--fade), transparent calc(100% - var(--fade)), #10111380);
 }
 .glass {
   background: var(--ink);
   border-radius: 5px;
 }
 button.glass:hover {
-  background: #1b2c40ee;
+  background: var(--bar);
 }
 .flightTools,
 .compass,
@@ -167,13 +135,13 @@ button.glass:hover {
   margin-left: auto;
 }
 .flightTools button,
-.systems .landing-gear {
+.systems button {
   background: var(--control-bg);
   color: white;
 }
 @media (hover: hover) {
   .flightTools button:hover,
-  .systems .landing-gear:hover {
+  .systems button:hover {
     background: var(--ink);
   }
 }
@@ -200,7 +168,7 @@ button.glass:hover {
 }
 .compass,
 .tape {
-  font: 600 13px var(--mono);
+  font: 600 13px var(--sans);
 }
 .compass {
   --ruler-height: 36px;
@@ -238,7 +206,7 @@ button.glass:hover {
   transform: translateX(-50%);
 }
 .direction {
-  font: 700 14px Inter;
+  font: 700 14px var(--sans);
 }
 .hdg {
   position: absolute;
@@ -347,7 +315,7 @@ button.glass:hover {
   stroke-width: 1.6;
 }
 .tape-value small {
-  font: 650 max(9px, 0.48em) Inter;
+  font: 650 max(9px, 0.48em) var(--sans);
 }
 .alt .tape-value {
   flex-direction: row-reverse;
@@ -374,22 +342,21 @@ button.glass:hover {
   gap: 12px;
   white-space: nowrap;
 }
-.systems .circle-button {
-  --rim: 4px;
-}
 .systems button {
   width: var(--system-size);
   height: var(--system-size);
   flex-direction: column;
   gap: 3px;
 }
+.wheelBrake[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
 .landing-gear {
   --icon-size: calc(var(--system-size) * 0.52);
 }
 .systems span {
-  font: 670 10px/12px Inter;
-  text-transform: uppercase;
-  letter-spacing: 0.85px;
+  font: 600 12px/1.1 var(--sans);
 }
 .slider {
   position: relative;
@@ -404,7 +371,7 @@ button.glass:hover {
   padding-inline-end: var(--slider-size);
   block-size: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #ff961c, #ffbf32);
+  background: var(--accent);
 }
 .slider input {
   appearance: none;
@@ -426,7 +393,7 @@ button.glass:hover {
   height: calc(var(--slider-size) - 10px);
   background: white;
   border-radius: 50%;
-  box-shadow: 0 1px 4px #08112445;
+  box-shadow: var(--thumb-shadow, none);
 }
 .slider input::-moz-range-thumb {
   width: calc(var(--slider-size) - 10px);
@@ -434,14 +401,15 @@ button.glass:hover {
   border: none;
   background: white;
   border-radius: 50%;
-  box-shadow: 0 1px 4px #08112445;
+  box-shadow: var(--thumb-shadow, none);
 }
 .setting .slider {
   --slider-size: 34px;
   width: min(50%, 180px);
-  background: #445567;
+  background: var(--hover);
 }
 .flap-slider {
+  --thumb-shadow: 0 1px 4px #0003;
   --slider-size: var(--flap-width);
   position: relative;
   container-type: size;
@@ -477,11 +445,11 @@ button.glass:hover {
   height: 0;
   display: grid;
   align-content: center;
-  font: 600 12px/1 var(--mono);
+  font: 600 12px/1 var(--sans);
   text-shadow: 0 1px 2px #0009;
 }
 .flap-angles [data-filled='true'] {
-  color: #131d2b;
+  color: var(--frame);
   text-shadow: none;
 }
 @container (height < 150px) {
@@ -494,9 +462,9 @@ button.glass:hover {
 .flight-map {
   position: absolute;
   inset: 0;
-  background: #14263b;
+  background: var(--surface);
   fill: white;
-  font: 600 15px var(--mono);
+  font: 600 15px var(--sans);
 }
 .flight-map > svg {
   display: block;
@@ -508,7 +476,7 @@ button.glass:hover {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(#07132290, transparent 24%);
+  background: linear-gradient(#10111390, transparent 24%);
 }
 kbd {
   display: inline-flex;
@@ -516,7 +484,7 @@ kbd {
   justify-content: center;
   min-width: 22px;
   height: 22px;
-  font: 600 12px var(--mono);
+  font: 600 12px var(--sans);
   border-radius: var(--pill);
   background: #ffffff1f;
   padding: 0 6px;
@@ -532,7 +500,7 @@ kbd {
   backdrop-filter: blur(20px);
   color: #34363c;
   border-radius: 18px;
-  box-shadow: 0 4px 18px #07132126;
+  box-shadow: 0 4px 18px #0002;
   font-size: 15px;
   line-height: 20px;
   letter-spacing: -0.2px;
@@ -542,7 +510,7 @@ kbd {
   place-items: center;
   width: 44px;
   aspect-ratio: 1;
-  background: #ee317e;
+  background: var(--bar);
   color: white;
   border-radius: 50%;
 }
@@ -628,7 +596,7 @@ kbd {
 }
 .overlay,
 .loading {
-  background: #09132175;
+  background: #10111375;
   display: grid;
   place-items: center;
   backdrop-filter: blur(7px);
@@ -636,8 +604,9 @@ kbd {
   inset: 0;
 }
 .panel {
-  background: #121e2bf7;
-  border-radius: 20px;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   max-width: min(94vw, 100vw - 2 * var(--safe-x));
   width: 452px;
   max-height: min(94dvh, 100dvh - var(--safe-top) - var(--safe-bottom));
@@ -675,7 +644,7 @@ kbd {
   display: block;
   margin-top: 4px;
   font-size: 13px;
-  color: #aabad0;
+  color: var(--muted);
 }
 .panel header {
   margin-bottom: 18px;
@@ -683,7 +652,7 @@ kbd {
 .panel h3 {
   font-size: 15px;
   margin: 0 0 14px;
-  color: #ffa465;
+  color: var(--accent);
 }
 .panel.controls {
   width: 880px;
@@ -704,21 +673,21 @@ kbd {
 }
 .panel p {
   font-size: 13px;
-  color: #c8d2dc;
+  color: var(--muted);
   line-height: 1.6;
   margin: 17px 0 0;
 }
 .panel a {
-  color: #c7e3ff;
+  color: white;
   user-select: auto;
 }
 .option,
 .setting {
   width: 100%;
   padding: 16px 20px;
-  border-radius: var(--pill);
+  border-radius: 8px;
   justify-content: flex-start;
-  background: #ffffff09;
+  background: var(--surface);
   gap: 14px;
   text-align: left;
   margin-top: 7px;
@@ -726,7 +695,7 @@ kbd {
 }
 .option:hover,
 .setting:hover {
-  background: #ffffff14;
+  background: var(--tile);
 }
 .setting {
   justify-content: space-between;
@@ -737,13 +706,33 @@ kbd {
   font-weight: 570;
 }
 /* Leave the sky unobstructed while editing the layer, including from Map. */
-.hud:has(.panel.weather) > :is(.menu, .instruments, .flight-map, .shade, .show) {
+.hud[data-weather-open] > .menu,
+.hud:has(.panel.weather) > :is(.instruments, .flight-map, .shade, .show) {
   visibility: hidden;
 }
+/* The two bars clear the screen just ahead of the rising weather panel. */
+.hud:has(.panel.weather) {
+  overflow: clip;
+}
+.hud:has(.panel.weather) .departure-bar {
+  transform: translateY(max(-100%, -135% * var(--weather)));
+}
+.hud:has(.panel.weather) .menu-tools {
+  transform: translateY(min(100%, 180% * var(--weather)));
+}
+.hud:has(.panel.weather) :is(.preview-space, .map-view) {
+  opacity: max(0, 1 - 2 * var(--weather));
+}
+.menu ~ .overlay .panel.weather {
+  transform: translateY(calc((100% + var(--safe-bottom) + 3dvh) * min(1, (1 - var(--weather)) * 1.3)));
+}
 .overlay:has(.weather) {
-  background: linear-gradient(transparent 55%, #07132266);
+  background: transparent;
   backdrop-filter: none;
   align-items: end;
+}
+.instruments ~ .overlay:has(.weather) {
+  background: linear-gradient(transparent 55%, #10111366);
 }
 .panel.weather {
   width: 1040px;
@@ -757,7 +746,7 @@ kbd {
   min-width: 44px;
   margin-left: auto;
   padding: 0 14px;
-  color: #ffd4ab;
+  color: var(--muted);
 }
 .cloud-controls {
   display: grid;
@@ -772,11 +761,11 @@ kbd {
   font-weight: 550;
 }
 .cloud-control strong {
-  color: #ffab68;
-  font: 600 16px var(--mono);
+  color: var(--accent);
+  font: 600 16px var(--sans);
 }
 .cloud-control small {
-  color: #bfcedd;
+  color: var(--muted);
   font-size: 12px;
   justify-content: flex-end;
 }
@@ -786,7 +775,7 @@ kbd {
 .cloud-control .slider {
   --slider-size: 28px;
   margin-block: 9px;
-  background: #445567;
+  background: var(--hover);
 }
 .cloud-control .slider input {
   height: 44px;
@@ -833,22 +822,20 @@ kbd {
   flex-direction: column;
   align-items: center;
   padding: max(6dvh, var(--safe-top)) var(--safe-x) max(4dvh, var(--safe-bottom));
-  background: linear-gradient(#06172beb, #06172b99 23%, #06172b11 43% 52%, #06172bfa);
+  background: linear-gradient(#101113eb, #10111399 23%, #10111311 43% 52%, #101113fa);
   text-align: center;
   pointer-events: auto;
 }
 .control-prompt h2 {
   margin: 0;
-  font: italic 800 clamp(22px, min(6vw, 10dvh), 52px)/1.05 Barlow, sans-serif;
-  text-transform: uppercase;
-  text-shadow: 0 2px 6px #06172b99;
+  font: 600 clamp(20px, min(5vw, 9dvh), 42px)/1.15 var(--sans);
+  letter-spacing: -0.02em;
 }
 .control-prompt .hangar-row {
   margin-top: auto;
   width: min(82%, 700px);
   /* Leave the tail visible in steep chase views. */
   gap: clamp(72px, min(22vw, 42dvh), 220px);
-  --line: #c8e4ff55;
 }
 .control-prompt .hangar-row button {
   align-items: center;
@@ -872,14 +859,12 @@ kbd {
 .control-prompt .hangar-row button:first-child > svg {
   transform: skewX(calc(-1 * var(--slant))) rotate(67deg);
 }
-.control-prompt strong {
-  font: italic 800 clamp(20px, 6.3dvh, 34px)/1 Barlow, sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
+.control-prompt .hangar-row strong {
+  font-size: clamp(16px, 5dvh, 26px);
 }
 .control-prompt p {
   margin: clamp(8px, 3dvh, 20px) 10px 0;
-  color: #d7e3ef;
+  color: var(--muted);
   font-size: clamp(12px, 3.3dvh, 16px);
 }
 .controlMode {
@@ -895,7 +880,7 @@ kbd {
 }
 .controlMode button[aria-pressed='true'] {
   background: var(--accent);
-  color: #131d2b;
+  color: var(--on-accent);
   font-weight: 650;
 }
 .controlMode button:disabled {
@@ -905,27 +890,28 @@ kbd {
   margin: 7px 16px 12px;
 }
 select {
-  background: #2a394c;
+  background: var(--tile);
   border-radius: var(--pill);
   padding: 6px 10px;
 }
 input {
   accent-color: var(--accent);
 }
-.active,
-.active:hover {
+.active {
   background: var(--accent);
-  color: #131d2b;
+  color: var(--on-accent);
   font-weight: 650;
+}
+.active:enabled:hover {
+  background: var(--accent-hover);
 }
 .green {
   color: #7fe8ba !important;
 }
 .loading {
-  background: #122131;
+  background: var(--bar);
   align-content: center;
   gap: 18px;
-  letter-spacing: 0.4px;
   font-size: 15px;
   z-index: 15;
 }
@@ -940,8 +926,8 @@ input {
   padding: 20px 20px max(7dvh, var(--safe-bottom));
   text-align: center;
   background:
-    linear-gradient(transparent 48%, #08192ced 75%, #08192c),
-    #08192c url('/preview-guest-portrait.jpg') center / cover;
+    linear-gradient(transparent 48%, #242527ed 75%, var(--bar)),
+    var(--bar) url('/preview-guest-portrait.jpg') center / cover;
 }
 .rotate-notice > svg {
   width: 44px;
@@ -960,13 +946,13 @@ input {
   }
 }
 .rotate-notice strong {
-  font: italic 800 clamp(28px, 9vw, 46px)/1 Barlow, sans-serif;
-  text-transform: uppercase;
+  font: 600 clamp(24px, 7vw, 40px)/1.1 var(--sans);
+  letter-spacing: -0.02em;
 }
 .rotate-notice span {
   max-width: 28ch;
   line-height: 1.45;
-  color: #d7e3ef;
+  color: var(--muted);
 }
 .rotate-notice button {
   width: auto;
@@ -976,10 +962,9 @@ input {
 }
 .map-transfer {
   pointer-events: auto;
-  background: #0a192b;
-  color: #c6d3e1;
+  color: var(--muted);
   gap: 12px;
-  font: 600 14px var(--mono);
+  font: 500 14px var(--sans);
 }
 .map-transfer[data-phase='loading'] {
   animation: cover-map 0.25s ease-out;
@@ -990,8 +975,8 @@ input {
   color: var(--accent);
 }
 .map-transfer strong {
-  font: italic 800 clamp(48px, 8vw, 96px)/1 Barlow, sans-serif;
-  text-transform: uppercase;
+  font: 600 clamp(32px, 8vw, 78px)/1.1 var(--sans);
+  letter-spacing: -0.025em;
   color: white;
 }
 .map-transfer progress {
@@ -1076,7 +1061,7 @@ input {
   .strip {
     mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
   }
-  .systems .circle-button {
+  .systems button {
     gap: 1px;
   }
   .systems span {
@@ -1098,9 +1083,6 @@ input {
   .hud {
     --button-size: 48px;
     --system-size: 54px;
-  }
-  .systems .circle-button {
-    --rim: 3px;
   }
 }
 @media (max-width: 680px) {
@@ -1228,8 +1210,8 @@ input {
 .throttle .thumb {
   display: grid;
   place-items: center;
-  font: 750 calc(var(--rail) * 0.21) Inter;
-  color: #131d2b;
+  font: 700 calc(var(--rail) * 0.21) var(--sans);
+  color: var(--frame);
 }
 @media (prefers-reduced-motion: no-preference) {
   .flight-inputs [data-centered='true'] .thumb {
@@ -1300,10 +1282,6 @@ input {
     .jet .status-avatar {
       display: none;
     }
-  }
-  .wheelBrake[aria-pressed='true'] {
-    --button-face: linear-gradient(#ffda59, #ff960b);
-    color: #101c29;
   }
   @container (width < 780px) {
     .status-avatar {

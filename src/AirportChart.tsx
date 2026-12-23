@@ -49,7 +49,7 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
         width={photo.z}
         height={photo.w}
       />
-      <g fill="#8293a6" stroke="#d0e1ed" strokeWidth={1 / scale}>
+      <g fill="#8c8d90" stroke="#dddede" strokeWidth={1 / scale}>
         {field.alpine ? (
           <rect x="428" y="-74" width="121" height="148" />
         ) : (
@@ -77,7 +77,7 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
         y={-field.width / 2}
         width={field.length}
         height={field.width}
-        fill="#1e2d3d"
+        fill="var(--bar)"
         stroke="white"
         strokeWidth={1.6 / scale}
       />
@@ -101,7 +101,7 @@ export function TaxiMap({ field, scale }: { field: Field; scale: number }) {
         const offset = i ? field.length * scale + 24 : -24
         return (
           <g key={end} transform={`translate(${offset * field.s} ${-offset * field.c})`}>
-            <rect x="-16" y="-11" width="32" height="22" rx="4" fill="#0a1929" />
+            <rect x="-16" y="-11" width="32" height="22" rx="4" fill="var(--frame)" />
             <text textAnchor="middle" y="5">
               {end}
             </text>
@@ -142,14 +142,14 @@ export function AirportChart({ start, model, choose, obstacle }: Props) {
           </g>
           {field.ends.map((end, i) => (
             <g key={end} transform={`translate(${i ? 489 : 31} ${y})`}>
-              <rect x="-19" y="-14" width="38" height="28" rx="6" fill="#0a1929" />
+              <rect x="-19" y="-14" width="38" height="28" rx="6" fill="var(--frame)" />
               <text textAnchor="middle" y="6">
                 {end}
               </text>
             </g>
           ))}
           <g transform="translate(33 29)">
-            <circle r="19" fill="#0a1929" />
+            <circle r="19" fill="var(--frame)" />
             <path d="M0 -14 L8 10 L0 6 L-8 10Z" fill="white" transform={`rotate(${north})`} />
             <text x="26" y="6">
               N
@@ -165,7 +165,7 @@ export function AirportChart({ start, model, choose, obstacle }: Props) {
         {spots.map((spot) => (
           <button
             key={spot.title}
-            className="chart-spot circle-button"
+            className="chart-spot"
             style={{
               left: separate(chartWidth(70 + middle * scale), (spot.d - middle) * scale),
               top:
@@ -194,10 +194,10 @@ export function AirportChart({ start, model, choose, obstacle }: Props) {
           <MoveHorizontal /> {field.length.toLocaleString('en-US')} m
         </span>
         <span>
-          ELEV <b>{Math.round(field.elevation(start.d) * 3.28084).toLocaleString('en-US')} ft</b>
+          Elev. <b>{Math.round(field.elevation(start.d) * 3.28084).toLocaleString('en-US')} ft</b>
         </span>
         <span>
-          HDG <b>{formatHeading(start.course)}°</b>
+          Hdg. <b>{formatHeading(start.course)}°</b>
         </span>
       </div>
     </div>

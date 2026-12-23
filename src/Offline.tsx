@@ -102,7 +102,7 @@ export function InstallHelp() {
           </p>
         </>
       )}
-      <p>For offline flights, save the Swiss Alps and Cessna 172 in Downloads.</p>
+      <p>For offline flights, save the Swiss Alps and {starter.label} in Downloads.</p>
     </>
   )
 }
@@ -223,11 +223,7 @@ function PackageRow({ pack: p }: { pack: Pack }) {
               </button>
             )}
             {!!p.saved && (
-              <button
-                className={sim.panels[0] === 'pause' ? undefined : 'circle-button'}
-                aria-label={'Remove ' + p.label}
-                onClick={() => setConfirm(true)}
-              >
+              <button aria-label={'Remove ' + p.label} onClick={() => setConfirm(true)}>
                 <Trash2 />
               </button>
             )}
@@ -294,7 +290,7 @@ export function Downloads() {
           )}
           <p>
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
-            Save the Swiss Alps and Cessna 172 to fly offline at Samedan.{' '}
+            Save the Swiss Alps and {starter.label} to fly offline at Samedan.{' '}
             {localPilot
               ? 'Use the local pilot profile for French airports and both jets.'
               : 'French airports and both jets require an online sign-in.'}{' '}

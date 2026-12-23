@@ -194,18 +194,51 @@ function CloudControls() {
   const controls = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (!sim.menu) return
-    const panel = controls.current!.closest('.panel')!
+    const panel = controls.current!.closest<HTMLElement>('.panel')!
+    const hud = panel.closest<HTMLElement>('.hud')!
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const duration = 460
+    let animation = 0
+    let closing = false
+    let last = performance.now()
+    let position = 0
+    // Use layout coordinates, independent of the panel's slide transform.
+    const frame = { height: panel.offsetTop, progress: 0, dismiss }
+    sim.weatherFrame = frame
+    function move(now: number) {
+      const step = reduced.matches ? 1 : Math.max(0, now - last) / duration
+      last = now
+      position = closing ? Math.max(0, position - step) : Math.min(1, position + step)
+      frame.progress = position * position * (3 - 2 * position)
+      hud.style.setProperty('--weather', String(frame.progress))
+      hud.toggleAttribute('data-weather-open', position === 1)
+      sim.redraw()
+      if (position !== (closing ? 0 : 1)) animation = requestAnimationFrame(move)
+      else if (closing) sim.close()
+    }
+    function dismiss() {
+      if (closing) return
+      closing = true
+      // Reverse from the current position if dismissed during entry.
+      cancelAnimationFrame(animation)
+      last = performance.now()
+      move(last)
+    }
     const measure = () => {
-      sim.weatherFrame = { top: 0, height: panel.getBoundingClientRect().top }
+      frame.height = panel.offsetTop
       sim.redraw()
     }
     const observer = new ResizeObserver(measure)
     observer.observe(panel)
     observer.observe(document.documentElement)
-    measure()
+    move(last)
     return () => {
       observer.disconnect()
+      cancelAnimationFrame(animation)
+      hud.style.removeProperty('--weather')
+      hud.removeAttribute('data-weather-open')
       sim.weatherFrame = undefined
+      sim.redraw()
     }
   }, [])
   function control(key: keyof CloudLayer, label: string, min: number, max: number) {
@@ -376,7 +409,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const previous = document.activeElement
-    dialog.current?.focus()
+    dialog.current?.focus({ preventScroll: true })
     return () => {
       // React removes inert from the flight menu after this cleanup runs.
       if (previous instanceof HTMLElement) queueMicrotask(() => previous.focus({ preventScroll: true }))
@@ -388,7 +421,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const volume = sim.muted ? 0 : round(sim.volume * 100)
   const allAircraft = sim.menu && sim.signedIn
   const rotationSpeed = allAircraft
-    ? '55 kt in the Cessna, 140 kt in the Ambus 330 or 150 kt in the Ambaing 747'
+    ? '55 kt in the Zezna, 140 kt in the Ambus 330 or 150 kt in the Ambaing 747'
     : f.spec.rotate + ' kt'
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
@@ -451,14 +484,14 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               Hold Brake to slow down on the ground. The button returns at touchdown.{' '}
               {allAircraft || !f.spec.fixedGear
                 ? 'On either jet, tap the wheel icon in flight to raise or lower the landing gear.'
-                : 'The Cessna has fixed gear.'}
+                : 'The Zezna has fixed gear.'}
             </p>
             <h3>Camera</h3>
             <p>
               Tap the view to bring back the controls after three seconds of inactivity.{' '}
               You start in Chase behind the aircraft. Drag to look around and pinch to zoom. Tap the camera
               to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. The jet cockpit faces forward.
-              In the Cessna cockpit, double-tap the view to look forward again.
+              In the Zezna cockpit, double-tap the view to look forward again.
             </p>
           </div>
         )}
@@ -495,11 +528,11 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               {allAircraft
                 ? 'Both jets have retractable gear, speed brakes and reverse thrust.'
                 : f.spec.fixedGear
-                  ? 'The Cessna has fixed landing gear.'
+                  ? 'The Zezna has fixed landing gear.'
                   : 'Lower the gear with G before landing. Press X for speed brakes after touchdown.'}
             </p>
             <p>
-              The jet cockpit faces forward. In the Cessna cockpit, drag to look around, scroll to zoom
+              The jet cockpit faces forward. In the Zezna cockpit, drag to look around, scroll to zoom
               and double-click to look forward again.
             </p>
           </>
@@ -608,7 +641,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               </button>
             )}
             <p>
-              Cessna 172 by{' '}
+              Zezna 172 by{' '}
               <a
                 href="https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3"
                 target="_blank"

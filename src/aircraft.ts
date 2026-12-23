@@ -65,7 +65,7 @@ export const aircraft = {
     tipFlex: 0.82,
   },
   '172': {
-    name: 'Cessna 172',
+    name: 'Zezna 172',
     category: 'Single-engine prop',
     mass: 1080,
     thrust: 3100,

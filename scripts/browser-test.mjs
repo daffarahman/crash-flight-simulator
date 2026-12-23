@@ -66,7 +66,7 @@ try {
     await page.getByRole('button', { name: mode, exact: true }).click()
     await wait('.menu-back')
     assert.equal(await page.locator('dialog').count(), 0)
-    if (mode !== 'Scenarios') assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
+    assert.equal(await page.locator('.scenery [aria-pressed]').count(), 0)
   }
   const pick = async (step, title) => {
     await page
@@ -89,7 +89,7 @@ try {
     assert.equal(await page.locator('.route-panel, .free-options, dialog').count(), 0)
   }
   const freeFlight = async (airport) => {
-    await fly('Free Flight')
+    await fly('Free flight')
     await pick('free', airport)
     await wait('.menu-free-kind .flight-options')
   }
@@ -139,7 +139,7 @@ try {
     await openPause()
     await click('.pause .option:has-text("Main menu")')
     await freeFlight(airport)
-    await freeSpot('Final Approach', 'Runway ' + runway)
+    await freeSpot('Final approach', 'Runway ' + runway)
     await startClear()
   }
   const launchRunway36 = async () => {
@@ -185,9 +185,9 @@ try {
     page
       .locator('.aircraft-hud > :is(.compass, .tape)')
       .evaluateAll((scales) => scales.map((scale) => scale.getBoundingClientRect().toJSON()))
-  const checkFlightButtons = async () => {
-    const buttons = page.locator('.flightTools button, .landing-gear')
-    assert.equal(await buttons.count(), 4)
+  const checkFlightButtons = async (count = 4) => {
+    const buttons = page.locator('.flightTools button, .systems button')
+    assert.equal(await buttons.count(), count)
     assert.ok(
       await buttons.evaluateAll((controls) =>
         controls.every((button) => {
@@ -238,7 +238,7 @@ try {
   // Let the initial WebGL frame reach the compositor before sampling the still preview.
   await page.waitForFunction(() => document.querySelector('.game canvas')?.width === 1280)
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
-  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json'])
   assert.deepEqual(maps, [], 'The procedural sky should not request a panorama')
   // SwiftShader can present the first scene several browser frames after the poster disappears.
@@ -251,10 +251,10 @@ try {
   await pressNumberKeys()
   await wait('.menu-mode')
   assert.equal(await page.locator('.flight-modes button').count(), 3)
-  await fly('Normal Flight')
+  await fly('Normal flight')
   assert.equal(await page.locator('.scenery button').count(), 3)
   assert.equal(await page.locator('.fleet button').count(), 3)
-  // A solid backdrop in a thumbnail makes the drop shadow outline a rectangle.
+  // Only the aircraft itself should cover the flat tile.
   for (const image of await page.locator('.fleet img').all()) {
     const cutout = await image.evaluate(async (img) => {
       await img.decode()
@@ -272,10 +272,18 @@ try {
   const checkDock = async () => {
     const fleet = await page.locator('.fleet').boundingBox()
     assert(Math.abs(fleet.y + fleet.height - page.viewportSize().height) < 1)
+    assert(
+      await page.locator('.menu, .menu *').evaluateAll((nodes) =>
+        nodes.every((el) => {
+          const style = getComputedStyle(el)
+          return style.boxShadow === 'none' && style.textShadow === 'none' && !style.filter.includes('drop-shadow')
+        }),
+      ),
+    )
     for (const tile of await page.locator('.fleet button').all()) {
       const image = await tile.locator('img').boundingBox()
       const name = await tile.locator('strong').boundingBox()
-      assert(image.y + image.height <= name.y + 1)
+      assert(name.y + name.height <= image.y + 1 && image.height > 0)
       assert.equal(await tile.evaluate((el) => getComputedStyle(el).borderRadius), '0px')
     }
     return fleet
@@ -329,8 +337,8 @@ try {
   assert.deepEqual(await checkDock(), before)
   assert.equal(await page.locator('[aria-label="Aircraft"]').count(), 1)
   await wait('.fleet [aria-pressed=true]:has-text("Ambus 330")')
-  await click('.fleet button:has-text("Cessna 172")')
-  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await click('.fleet button:has-text("Zezna 172")')
+  await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   assert.equal(await previewMoves(), true)
   console.log('Fixed aircraft strip, live previews and reduced motion passed')
   await back('landing', 'destination', 'takeoff', 'normal')
@@ -357,14 +365,25 @@ try {
   await checkRoute('LFLJ 04 → LSZS 03')
   await back('landing', 'destination', 'takeoff', 'normal', 'mode')
   await fly('Scenarios')
-  await click('[aria-label="Next scenario"]')
-  await wait('.menu-choices [aria-pressed=true]:has-text("Engadin valley")')
+  const scenarios = page.locator('.menu-choices button')
+  assert.equal(await scenarios.count(), 3)
+  assert.ok(
+    await scenarios.evaluateAll((buttons) =>
+      buttons.every((button) => !button.querySelector('svg') && getComputedStyle(button).filter === 'none'),
+    ),
+  )
+  await scenarios.nth(1).focus()
+  await press('ArrowRight')
+  await wait('.menu-choices button:focus:has-text("Engadin valley")')
   await press('Escape')
-  await fly('Normal Flight')
+  await fly('Normal flight')
   await route('Courchevel', '04', 'Samedan', '03')
   await checkRoute('LFLJ 04 → LSZS 03')
   await click('.weather-button')
   await checkClouds(50, 3000, 5000)
+  await page.locator('.menu-tools').waitFor({ state: 'hidden' })
+  assert.ok(await page.locator('.departure-bar').isHidden())
+  assert.equal(await page.locator('.hud').evaluate((hud) => hud.scrollTop), 0)
   assert.equal(await page.locator('.weather .circle-button').count(), 0)
   await base.press('End')
   await checkClouds(50, 11900, 12000)
@@ -373,7 +392,9 @@ try {
   await top.fill('4000')
   await density.press('Home')
   await click('.weather [aria-label="Close"]')
+  await page.locator('.panel.weather').waitFor({ state: 'detached' })
   await wait('.weather-button:has-text("0%")')
+  assert.deepEqual(await checkDock(), before)
   await setTime('Sunrise', '06:30')
   await click('.route-summary .menu-action:has-text("Start flight")')
   await checkFlightTime(6 * 60 + 30)
@@ -401,8 +422,12 @@ try {
   await openPause()
   await click('.pause .option:has-text("Main menu")')
   await freeFlight('Chambéry')
-  await freeSpot('Final Approach', 'Runway 18')
+  await freeSpot('Final approach', 'Runway 18')
   await pick('free-ready', 'Airport map')
+  await wait('.chart-spot[aria-pressed=true]')
+  assert(await page.locator('.chart-spot').evaluateAll((spots) =>
+    spots.every((el) => getComputedStyle(el).backgroundImage === 'none' && el.offsetWidth === 44),
+  ))
   await click('[aria-label="Select Runway 36 on map"]')
   await wait('.free-summary button:has-text("Runway 36")')
   const obstacle = async (name) => {
@@ -419,14 +444,14 @@ try {
     '/330.bin',
     '/330.json',
   ])
-  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   await pick('free-ready', 'Airport map')
   await wait('.chart-obstacle')
   await back('free-ready')
   await obstacle('Ambaing 747')
   await wait('.free-summary .menu-action:has-text("Start flight")')
   assert.deepEqual(assets.filter((p) => p.startsWith('/747')).sort(), ['/747.bin', '/747.json'])
-  await obstacle('Cessna 172')
+  await obstacle('Zezna 172')
   await wait('.free-summary button:has-text("Runway 36")')
   await obstacle('Clear runway')
   await pick('free-ready', 'Airport map')
@@ -456,8 +481,8 @@ try {
   await openPause()
   await wait('.pause header:has-text("Ambaing 747")')
   await click('.pause .option:has-text("Main menu")')
-  await click('.fleet button:has-text("Cessna 172")')
-  console.log('Normal Flight routes, Free Flight runway approach and Ambaing 747 cockpit passed')
+  await click('.fleet button:has-text("Zezna 172")')
+  console.log('Normal flight routes, Free flight runway approach and Ambaing 747 cockpit passed')
   await freeFlight('Chambéry')
   await freeSpot('Runway', 'Runway 36')
   await pick('free-ready', 'Airport map')
@@ -476,7 +501,7 @@ try {
   await wait('.status:has-text("Parking brake")')
   const notice = page.locator('.status')
   const dismiss = page.getByRole('button', { name: 'Dismiss notification' })
-  assert.equal(await notice.locator('strong').innerText(), 'Cessna 172')
+  assert.equal(await notice.locator('strong').innerText(), 'Zezna 172')
   assert.equal(await notice.locator('.circle-button').count(), 0)
   await dismiss.click()
   await notice.waitFor({ state: 'hidden' })
@@ -611,7 +636,7 @@ try {
   }
   assert.equal(await page.locator('.viewPicker, .panel').count(), 0)
   await openPause()
-  await wait('.pause header:has-text("Cessna 172")')
+  await wait('.pause header:has-text("Zezna 172")')
   await click('.pause .option:has-text("Controls")')
   await wait('.panel.controls')
   await press('Escape')
@@ -667,7 +692,7 @@ try {
   await press('Escape')
   await wait('.menu-mode')
   assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
-  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   await menu.click()
   await click('.menu-tools [title="Controls"]')
   await wait('.panel.controls')
@@ -781,7 +806,6 @@ try {
   await click('.fleet button:has-text("Ambus 330")')
   await fly('Scenarios')
   assert.equal(await page.locator('.menu-choices button').count(), 3)
-  await wait('.menu-choices [aria-pressed=true]:has-text("Alpine flight")')
   await click('.menu-choices button:has-text("Alpine flight")')
   await click('.menu-action:has-text("Start flight")')
   await waitForMotion()
@@ -912,6 +936,7 @@ try {
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await launchRunway36()
   await wait('.joystick')
+  await checkFlightButtons(5)
   assert.equal(await page.locator('.thr').count(), 0)
   const center = async (selector, id) => {
     const { x, y, width, height } = await page.locator(selector).boundingBox()
@@ -1182,18 +1207,18 @@ try {
   // Simulate a session ending elsewhere while a restricted flight is being planned.
   await openPause()
   await click('.pause .option:has-text("Main menu")')
-  await fly('Normal Flight')
+  await fly('Normal flight')
   await route('Chambéry', '36', 'Chambéry', '18')
   await click('.fleet button:has-text("Ambus")')
   await wait('.route-summary .menu-action:has-text("Start flight")')
   player = null
   await click('.route-summary .menu-action')
-  await wait('.fleet [aria-pressed=true]:has-text("Cessna 172")')
+  await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   await wait('.panel.account:has-text("Guest pilot")')
   await click('.guest-flight')
   await wait('.flight-modes')
   assert.equal(await page.locator('.menu-action, .flightTools').count(), 0)
-  await fly('Normal Flight')
+  await fly('Normal flight')
   await pick('normal', 'Samedan')
   await pick('takeoff', 'Runway 21')
   await pick('landing', 'Runway 21')
@@ -1204,16 +1229,16 @@ try {
   assert.equal(await page.locator('.systems button').count(), 1)
   await press('r')
   await openPause()
-  await wait('.pause header:has-text("Cessna 172")')
+  await wait('.pause header:has-text("Zezna 172")')
   await click('.pause .option:has-text("Main menu")')
   await freeFlight('Samedan')
-  await freeSpot('Final Approach', 'Runway 03')
+  await freeSpot('Final approach', 'Runway 03')
   await startClear()
   await openMap('Moving map of the Engadin')
   assert.equal(await page.locator('.wheelBrake').count(), 0)
   await noGearButton()
   assert.equal(await page.locator('.systems').count(), 0)
-  console.log('Expired session, guest circuit, restart and guest Free Flight passed')
+  console.log('Expired session, guest circuit, restart and guest Free flight passed')
   assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
   assert.deepEqual(errors, [])

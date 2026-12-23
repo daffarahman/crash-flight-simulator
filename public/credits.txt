@@ -15,7 +15,7 @@ https://creativecommons.org/licenses/by/4.0/
 Changes include a plain white finish, replacement windows and materials, moving fans, control
 surfaces and gear, and division into deformable sections and four detachable engines.
 
-"Cessna 172 (WIP)" by Meee, supplied GLB. CC BY 4.0.
+Zezna 172 adapted from "Cessna 172 (WIP)" by Meee, supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3
 https://creativecommons.org/licenses/by/4.0/
 Changes include rescaling, separate component materials,
@@ -70,5 +70,5 @@ Poly Haven, CC0. Resized tonemapped panorama.
 https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
 
 Fonts
-Inter, IBM Plex Mono and Barlow Condensed, SIL Open Font License 1.1.
-See /inter-license.txt, /plex-license.txt and /barlow-license.txt.
+Inter, SIL Open Font License 1.1.
+See /inter-license.txt.

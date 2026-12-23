@@ -1,39 +1,32 @@
 .menu {
-  --rail: min(68vw, 1080px);
   --top-row: clamp(96px, 13vh, 148px);
-  --fleet-h: var(--top-row);
-  --bar: #08192c;
-  --line: #ffffff26;
+  --fleet-h: clamp(100px, 14vh, 148px);
   position: absolute;
   inset: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   pointer-events: auto;
-  background: linear-gradient(#04132580, transparent 30% 68%, #03132688);
 }
 .departure-bar,
 .menu-tools {
   display: grid;
-  grid-template-columns: 1fr var(--rail) 1fr;
   padding-inline: var(--safe-x);
   background: var(--bar);
-  box-shadow: 0 0 22px #03112266;
 }
 .departure-bar {
   overflow: clip;
   grid-row: 1;
   padding-top: var(--safe-top);
   grid-template: var(--top-row) / minmax(0, 1fr);
-  background: linear-gradient(90deg, #102943, var(--bar) 20% 80%, #102943);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--frame);
 }
 .menu-tools {
   grid-row: 3;
-  grid-template-rows: var(--fleet-h);
+  grid-template: var(--fleet-h) / 1fr min(5 * var(--fleet-h), 100% - 144px) 1fr;
   overflow-x: clip;
   padding-bottom: var(--safe-bottom);
-  border-top: 1px solid var(--line);
+  border-top: 2px solid var(--frame);
 }
 .preview-space {
   grid-row: 2;
@@ -63,7 +56,7 @@
   width: min(100%, 108px);
   flex-direction: column;
   gap: 6px;
-  color: #d7e3ef;
+  color: #ededef;
   font-size: clamp(12px, 1vw, 15px);
   font-weight: 600;
 }
@@ -76,9 +69,9 @@
   color: var(--accent);
 }
 .menu-shortcut:hover,
-.game-menu button:enabled:hover {
+#game-options button:enabled:hover {
   color: white;
-  background: #244465;
+  background: var(--tile);
 }
 #game-options {
   position: absolute;
@@ -91,7 +84,6 @@
   touch-action: pan-y;
   background: var(--bar);
   border: 1px solid var(--line);
-  box-shadow: 0 10px 30px #03112266;
   padding: 6px;
   border-radius: 14px;
 }
@@ -110,7 +102,7 @@
   margin: 5px 12px;
 }
 #game-options svg {
-  color: #bed0e2;
+  color: var(--muted);
 }
 #game-options .update-ready,
 #game-options .update-ready svg {
@@ -118,7 +110,7 @@
 }
 #game-options small:not(:empty) {
   display: block;
-  color: #c3d2e2;
+  color: var(--muted);
   font-size: 12px;
   margin-top: 3px;
 }
@@ -158,7 +150,7 @@
   width: 42px;
   height: 42px;
   padding: 10px;
-  background: #ff893e1f;
+  background: var(--surface);
   border-radius: 50%;
 }
 .account-profile strong {
@@ -168,7 +160,7 @@
 .account-profile span {
   display: block;
   margin-top: 4px;
-  color: #c8d2dc;
+  color: var(--muted);
   font-size: 13px;
 }
 .account .google-login {
@@ -187,7 +179,7 @@
   opacity: 0.65;
 }
 .account [role='alert'] {
-  color: #ffad79;
+  color: var(--warning);
 }
 
 /* Consecutive skewed tiles have one shared seam. Counter-skew the artwork. */
@@ -197,8 +189,12 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   transform: skewX(var(--slant));
-  background: var(--bar);
   z-index: 1;
+}
+.menu .hangar-row {
+  background: var(--frame);
+  gap: 3px;
+  padding-inline: 3px;
 }
 .hangar-row :is(button, .flight-info) {
   position: relative;
@@ -209,9 +205,11 @@
   justify-content: flex-end;
   gap: 6px;
   padding: clamp(14px, 1.25vw, 22px) clamp(20px, 2vw, 38px);
-  text-shadow: 0 1px 4px #031526cc;
-  border-inline: 1px solid #061425;
-  background: linear-gradient(180deg, #233b55, #12253a);
+  background: var(--tile);
+  text-align: left;
+}
+.hangar-row button:enabled:is(:hover, :focus-visible) {
+  background-color: var(--hover);
 }
 .hangar-row :is(button, .flight-info) > * {
   transform: skewX(calc(-1 * var(--slant)));
@@ -222,89 +220,79 @@
   inset: 0;
   border: 1px solid var(--line);
 }
-.hangar-row button[aria-pressed='true']::after {
+.fleet button[aria-pressed='true']::after {
   border-block-end: 4px solid var(--accent);
 }
 .hangar-row strong {
   font-size: clamp(16px, 1.44vw, 26px);
-  font-weight: 710;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
 }
 .hangar-row img {
-  transition:
-    scale 0.2s ease-out,
-    filter 0.2s ease-out;
+  transition: scale 0.2s ease-out;
 }
 .hangar-row button:enabled:hover img {
   scale: 1.03;
 }
-.airports .locked,
-.hangar-row button[aria-pressed='false'] {
+.airports .locked {
   filter: grayscale(1);
 }
-.hangar-row button[aria-pressed='false']:not(.locked):is(:hover, :focus-visible) {
-  filter: grayscale(1) brightness(1.25);
-}
-.menu .hangar-row button > svg {
+.menu .hangar-row .locked > svg {
   position: absolute;
   right: 11px;
   top: 10px;
-  background: var(--accent);
-  color: #0a1b2b;
   padding: 3px;
-  stroke-width: 3.5;
+  color: #ededef;
+  background: var(--ink);
+  stroke-width: 2.3;
+  border-radius: 3px;
 }
 .menu .hangar-row .locked {
-  color: #b2c1d2;
+  color: var(--muted);
   opacity: 1;
 }
 .menu .hangar-row .locked:disabled {
   cursor: not-allowed;
 }
-.hangar-row .locked img {
-  opacity: 0.48;
-  filter: saturate(0.45);
-}
-.menu .hangar-row .locked > svg {
-  color: #e0eaf5;
-  background: #08192cdb;
-  stroke-width: 2.3;
-  border-radius: 3px;
+.airports .locked img {
+  opacity: 0.25;
 }
 .menu .hangar-row .locked:enabled:hover > svg {
   background: var(--accent);
-  color: #0a1b2b;
+  color: var(--on-accent);
 }
-.scenery img,
-.hangar-row :is(button, .flight-info)::before {
+.scenery :is(button, .flight-info):has(img) {
+  background: var(--frame);
+}
+.scenery :is(button, .flight-info):has(img)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#10111340, #101113bf);
+  z-index: -1;
+}
+.scenery img {
   position: absolute;
   inset: 0 -12%;
   width: 124%;
   height: 100%;
   object-fit: cover;
   z-index: -2;
-}
-.scenery img {
-  filter: saturate(1.4) contrast(1.12);
-}
-.scenery :is(button, .flight-info)::before {
-  content: '';
-  z-index: -1;
-  background: linear-gradient(165deg, transparent 16%, #0216284d 34%, #021427ed 86%);
+  opacity: 0.78;
 }
 .scenery small {
   display: flex;
   align-items: center;
   gap: 7px;
-  font: 600 clamp(11px, 0.88vw, 14px)/1 var(--mono);
-  letter-spacing: 0.1em;
+  font: 500 clamp(13px, 1.05vw, 16px)/1.1 var(--sans);
+  color: #ededef;
 }
 .scenery small span {
   width: 1.4em;
   height: 0.96em;
   border-radius: 2px;
-  box-shadow: 0 0 0 1px #ffffff36;
+  outline: 1px solid #ffffff36;
 }
 .french-flag {
   background: linear-gradient(90deg, #164ab5 33%, white 33% 67%, #f03845 67%);
@@ -315,39 +303,10 @@
     linear-gradient(white, white) center / 13% 70% no-repeat #ee303c;
 }
 
-.fleet button::before {
-  content: '';
-  transform: skewX(calc(-1 * var(--slant)));
-  background:
-    linear-gradient(170deg, #051f371a 5%, #02142766 43%, #021427f7 88%),
-    url('/preview-LSZS.jpg') var(--pan, 50%) 26% / 265% auto no-repeat;
-}
-.fleet button:first-child {
-  --pan: 0%;
-}
-.fleet button:last-child {
-  --pan: 100%;
-}
-.fleet .locked::before {
-  opacity: 0.52;
-}
-.hangar-row.fleet button {
-  padding-block: 0 clamp(9px, 1.6vh, 18px);
-  gap: 0;
-}
-.fleet img {
-  flex: 1;
-  height: 0;
-  width: 100%;
-  align-self: center;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 3px #00122688);
-}
 @media (max-width: 920px), (max-height: 520px) {
   .menu {
-    --rail: min(72vw, 100% - 156px);
     --top-row: clamp(88px, 15vh, 92px);
-    --fleet-h: clamp(68px, 16vh, 102px);
+    --fleet-h: clamp(76px, 20vh, 102px);
   }
   .hangar-row :is(button, .flight-info) {
     padding: 11px 14px;
@@ -355,6 +314,9 @@
   }
   .hangar-row strong {
     font-size: 14px;
+  }
+  .scenery small {
+    font-size: 12px;
   }
   .menu .hangar-row button > svg {
     width: 16px;
@@ -399,8 +361,69 @@
   .menu .hangar-row button:last-child > svg {
     right: 15px;
   }
-  .fleet strong {
-    font-size: clamp(10px, 3.15vw, 15px);
+}
+
+/* The aircraft strip leans the opposite way from the flight setup row. */
+.fleet {
+  --slant: 13deg;
+  --line: #ffffff30;
+  container-type: inline-size;
+  margin-inline: 0;
+  border-bottom: 3px solid var(--frame);
+}
+.hangar-row.fleet button {
+  padding: calc(var(--fleet-h) * 0.06) 5%;
+  gap: calc(var(--fleet-h) * 0.04);
+  align-items: center;
+}
+.fleet strong {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 1.55em;
+  flex-shrink: 0;
+  border: 1px solid #131315;
+  background: #2c2c2e;
+  color: #f2f2f3;
+  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 2.8cqw), 17px);
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.fleet strong svg {
+  position: absolute;
+  right: 0.25em;
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.25;
+}
+@container (width < 350px) {
+  .fleet strong:has(svg) {
+    padding-right: 0.9em;
+  }
+}
+.fleet button[aria-pressed='true'] strong svg {
+  color: var(--accent);
+  stroke-width: 3;
+}
+.fleet img {
+  flex: 1;
+  height: 0;
+  width: 100%;
+  object-fit: contain;
+}
+.fleet .locked img {
+  opacity: 0.72;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fleet button::after {
+    transition: border-bottom-color 180ms, border-bottom-width 180ms;
+  }
+}
+@media (max-width: 510px) {
+  .fleet {
+    --slant: 9deg;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -438,55 +461,49 @@
 }
 .menu-page .menu-back,
 .step-arrow {
-  color: #f0f6ff;
+  color: #ededef;
   padding: 0 clamp(14px, 2vw, 34px);
   font-size: clamp(14px, 1.25vw, 18px);
-  font-weight: 680;
+  font-weight: 550;
 }
 .menu-page .menu-back {
   align-self: center;
   margin-right: clamp(15px, 2.5vw, 40px);
   padding-inline: 14px;
-  background: var(--accent);
-  color: var(--bar);
+  background: var(--tile);
+  border: 1px solid var(--line);
   transform: skewX(-10deg);
 }
 .menu-back > * {
   transform: skewX(10deg);
 }
-.step-arrow svg,
-.mode-symbol {
-  color: var(--accent);
-}
 .menu .menu-back:hover {
-  background: #ffa366;
+  background: var(--hover);
 }
-.flight-modes .mode-symbol {
+.mode-symbol {
   line-height: 0;
-  filter: drop-shadow(0 2px 3px #001427b3);
 }
 .mode-symbol svg {
   width: clamp(21px, 2vw, 32px);
   height: auto;
-  stroke-width: 2.4;
+  stroke-width: 2;
 }
-.flight-modes strong {
-  font:
-    italic 800 clamp(23px, 2.1vw, 36px)/1 Barlow,
-    sans-serif;
-  letter-spacing: 0.005em;
-  text-transform: uppercase;
-}
-.flight-modes button::before {
-  background:
-    linear-gradient(108deg, #061627d9, #06162766 58%, #06162716),
-    linear-gradient(0deg, #06162799, transparent);
-}
-.flight-modes button:is(:hover, :focus-visible)::after {
-  border-bottom: 4px solid var(--accent);
+.hangar-row.flight-options button {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: clamp(6px, 1vh, 12px);
 }
 .scenario-strip {
   display: flex;
+}
+@media (min-width: 761px) {
+  .step-arrow {
+    display: none;
+  }
+}
+.menu-choices img {
+  opacity: 1;
 }
 .menu-choices {
   position: relative;
@@ -525,10 +542,6 @@
   .menu-page .hangar-row button:last-child > svg {
     right: 6px;
   }
-  .flight-modes strong {
-    font-size: clamp(14px, 4.15vw, 24px);
-    white-space: nowrap;
-  }
 }
 @media (max-width: 440px) {
   .menu-page .hangar-row:not(.flight-modes, .menu-choices) strong {
@@ -536,11 +549,31 @@
   }
   .menu-page .scenery small {
     gap: 4px;
-    font-size: 9px;
+    font-size: 11px;
   }
-  .flight-modes button {
-    gap: 8px;
-  }
+}
+.menu-mode .menu-page {
+  width: min(100%, 8.2 * var(--top-row));
+  padding-inline: max(9px, var(--top-row) * 0.1);
+}
+.menu-page .hangar-row.flight-modes button {
+  padding: calc(var(--top-row) * 0.11) clamp(9px, 1.45vw, 26px);
+}
+.scenery.menu-choices button::before {
+  background: linear-gradient(transparent, #10111342 42%, #101113da);
+}
+.scenery.flight-modes button::before {
+  background: linear-gradient(transparent 42%, #1011131c 55%, #101113e8);
+}
+.scenery.flight-modes img {
+  width: calc(100% + var(--top-row) * 0.2);
+  inset-inline: calc(var(--top-row) * -0.1);
+  object-position: 63% 40%;
+  opacity: 1;
+}
+.flight-modes strong {
+  font-size: clamp(12px, min(var(--top-row) * 0.18, 3.2vw), 24px);
+  white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
   .menu-page,

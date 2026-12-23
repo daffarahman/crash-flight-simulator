@@ -17,7 +17,7 @@ function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number)
     <>
       {track.length > 0 && (
         <g fill="none" strokeLinejoin="round">
-          <polyline points={points} stroke="#051e29" strokeOpacity=".72" strokeWidth="7" />
+          <polyline points={points} stroke="var(--frame)" strokeOpacity=".72" strokeWidth="7" />
           <polyline points={points} stroke="#64ffab" strokeWidth="3" />
           <rect
             x={x(track[0].x) - 5}
@@ -48,7 +48,7 @@ function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number)
               <path d="M0 0 v50" stroke="#ffae64" strokeWidth="2" strokeDasharray="6 4" />
             </g>
             <g transform={`translate(${side * 57} 0)`}>
-              <rect x="-26" y="-12" width="52" height="24" rx="4" fill="#0a1929" />
+              <rect x="-26" y="-12" width="52" height="24" rx="4" fill="var(--frame)" />
               <text textAnchor="middle" y="5">
                 {field.id}
               </text>
@@ -130,7 +130,7 @@ export function FlightMap({ touch }: { touch: boolean }) {
           <path
             d={silhouettes[f.model]}
             transform="translate(-20 -20)"
-            stroke="#081728"
+            stroke="var(--frame)"
             strokeWidth="4"
             paintOrder="stroke"
             strokeLinejoin="round"

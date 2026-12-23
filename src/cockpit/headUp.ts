@@ -12,7 +12,7 @@ function trace(c: Context, width = 2.5) {
   c.stroke()
 }
 function text(c: Context, value: string | number, x: number, y: number, size: number) {
-  c.font = '600 ' + size + 'px Plex, monospace'
+  c.font = '600 ' + size + 'px Inter, sans-serif'
   c.fillText(String(value), x, y)
 }
 

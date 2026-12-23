@@ -56,7 +56,7 @@ function Track({
         height={map.w * scale}
       />
       <g fill="none" strokeLinejoin="round">
-        <polyline points={path} stroke="#051e29" strokeOpacity=".72" strokeWidth="11" />
+        <polyline points={path} stroke="var(--frame)" strokeOpacity=".72" strokeWidth="11" />
         <polyline points={path} stroke="#64ffab" strokeWidth="6" />
       </g>
       <path
@@ -68,7 +68,7 @@ function Track({
       />
       {arrival && <circle cx={x(last)} cy={y(last)} r="15" fill="#64ffab" stroke="white" strokeWidth="3" />}
       {departure && (
-        <circle cx={x(first)} cy={y(first)} r="10" fill="#ff893e" stroke="white" strokeWidth="3" />
+        <circle cx={x(first)} cy={y(first)} r="10" fill="var(--accent)" stroke="white" strokeWidth="3" />
       )}
       {!arrival && (
         <g transform={`translate(${x(last)} ${y(last)})`}>
@@ -94,8 +94,7 @@ function Track({
         x="26"
         y="46"
         fontSize="30"
-        fontFamily="Inter"
-        stroke="#0a192b"
+        stroke="var(--frame)"
         strokeWidth="6"
         paintOrder="stroke"
       >
@@ -139,7 +138,7 @@ export function RouteChart({ route }: { route: Route }) {
                 departure={false}
                 arrival
               />
-              <path d="M425 0V390" stroke="#0a192b" strokeWidth="5" />
+              <path d="M425 0V390" stroke="var(--frame)" strokeWidth="5" />
             </>
           )}
         </svg>
