@@ -73,7 +73,7 @@ export function wingForces(
   const { mass, inertia } = f.spec
   const active = f.frame.active
   const flap = f.flaps / f.spec.maxFlaps
-  const jet = !!f.fbw
+  const jet = f.isJet
   const liftSlope = jet ? 0.09 : 0.084
   const baseStall = smooth(14 + (jet ? 1 : -1) * flap, 24, Math.abs(f.aoa))
   const cl = liftCoefficient(f.aoa, flap, baseStall, jet)

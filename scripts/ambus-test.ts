@@ -3,7 +3,7 @@ import { Euler } from 'three'
 import { Flight, stepTime } from '../src/flight.ts'
 import { B, rad } from '../src/world.ts'
 
-export function testJet(model: '330' | '747') {
+function setupJet(model: '330' | '747') {
   const f = new Flight(model)
   function level() {
     f.reset(0)
@@ -17,7 +17,10 @@ export function testJet(model: '330' | '747') {
       assert(!f.crashed && Number.isFinite(f.load + f.bank + f.pitch))
     }
   }
+  return { f, level, run }
+}
 
+function testFlyByWire({ f, level, run }: ReturnType<typeof setupJet>) {
   for (const sign of [-1, 1]) {
     level()
     run(3)
@@ -73,8 +76,52 @@ export function testJet(model: '330' | '747') {
       }
     }
   }
+}
+
+function testManualControls({ f, level, run }: ReturnType<typeof setupJet>) {
+  level()
+  assert.equal(f.fbw, undefined)
+  const initial = f.trim
+  f.keys.add('BracketRight')
+  run(0.5)
+  assert(f.trim > initial && f.propAngle !== 0)
+  f.keys.clear()
+  const selected = f.trim
+  f.touch.pitch = 1
+  run(1)
+  assert(f.pitch > 7 && f.trim === selected)
+  f.keys.add('BracketLeft')
+  run(0.5)
+  assert(Math.abs(f.trim - initial) < 1e-6)
+  f.spoiler = true
+  assert.equal(f.spoilerTravel, 0.33)
+
+  for (const sign of [-1, 1]) {
+    level()
+    f.touch.roll = sign
+    run(5)
+    assert(f.bank * sign > 67)
+    f.touch.roll = 0
+    run(2)
+    assert(f.bank * sign > 67 && f.v.y < 0)
+    assert.equal(f.trim, initial)
+  }
+
+  // A fast pull-up can exceed the structural limit without a load limiter.
+  level()
+  f.v.multiplyScalar(1.55)
+  f.touch.pitch = 1
+  run(1.5)
+  assert(f.load > f.spec.loadLimits.positive && f.overstressed)
+}
+
+export function testJet(model: '330' | '747') {
+  const jet = setupJet(model)
+  if (model === '330') testFlyByWire(jet)
+  else testManualControls(jet)
+  const { f, run } = jet
   f.reset(1)
-  assert.equal(f.fbw!.phase, 'GROUND')
+  assert.equal(f.fbw?.phase, model === '330' ? 'GROUND' : undefined)
   assert.equal(f.flaps, model === '747' ? 10 : 15)
   for (const expected of model === '747' ? [20, 25, 30, 30] : [20, 35, 35]) {
     f.lever(1)
@@ -92,26 +139,34 @@ export function testJet(model: '330' | '747') {
     if (f.agl > 5 && !f.grounded && f.gearTarget) f.toggleGear()
   })
   assert(f.agl > 25 && f.v.y > 4 && f.integrity === 1 && f.gear < 0.2)
-  assert.equal(f.fbw!.phase, 'FLIGHT')
+  assert.equal(f.fbw?.phase, model === '330' ? 'FLIGHT' : undefined)
 
   f.reset(2)
   let flare = false
+  let touchdown: number | undefined
   run(66, () => {
-    if (f.fbw!.phase === 'FLARE') flare = true
+    if (f.fbw?.phase === 'FLARE') flare = true
     if (f.agl < 13) {
       f.setThrottle(0)
       f.touch.pitch = f.grounded ? 0 : 0.46
     }
     if (f.grounded) {
+      touchdown ??= B.along(f.p.x, f.p.z)
       f.spoiler = true
       f.brake = true
     }
   })
   const stop = B.along(f.p.x, f.p.z)
-  assert(flare && f.lastTouch > 0 && f.grounded && f.ias < 1 && stop > 0 && stop < B.length)
+  assert.equal(flare, model === '330')
+  assert(touchdown !== undefined && touchdown > 0 && touchdown < stop && stop < B.length)
+  assert(f.lastTouch > 0 && f.grounded && f.ias < 1)
+  assert.equal(f.spoilerTravel, 1)
   assert.equal(f.integrity, 1)
-  assert.equal(f.fbw!.phase, 'GROUND')
-  console.log(f.spec.name, 'roll rate, bank hold, protections, takeoff, flare and landing passed')
+  assert.equal(f.fbw?.phase, model === '330' ? 'GROUND' : undefined)
+  const controls = model === '330' ? 'fly-by-wire' : 'manual controls'
+  console.log(f.spec.name, controls + ', takeoff and landing passed')
+  f.reset(0, '747')
+  assert.equal(f.fbw, undefined)
   f.reset(0, '172')
   assert.equal(f.fbw, undefined)
 }

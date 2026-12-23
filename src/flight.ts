@@ -48,7 +48,7 @@ export class Flight {
   health: number[]
   fbw: JetControls | undefined
   constructor(public model: Model = '330') {
-    this.fbw = model !== '172' ? new JetControls() : undefined
+    this.fbw = model === '330' ? new JetControls() : undefined
     this.wheels = this.spec.wheels.map(wheelState)
     this.frame = new Airframe(model)
     this.health = this.spec.engines.map(() => 1)
@@ -56,6 +56,9 @@ export class Flight {
   }
   get spec() {
     return aircraft[this.model]
+  }
+  get isJet() {
+    return this.model !== '172'
   }
   get wheelHeightFt() {
     return Math.max(0, this.agl - this.spec.clearance) * 3.28084
@@ -141,7 +144,7 @@ export class Flight {
   }
   reset(start: FlightStart | number, model = this.model) {
     Object.assign(this, new Flight(model))
-    const light = model === '172'
+    const light = !this.isJet
     const scenario = typeof start === 'number' ? quickStarts[start] : start
     this.scenario = scenario
     let course = 0,
@@ -157,7 +160,7 @@ export class Flight {
       pitch = light ? 3.58 : 3.65
       speed = light ? 56 : 122 * Math.exp(this.p.y / 19500)
       this.trim = light ? 1.33 : 1.42
-      this.throttle = light ? 0.75 : 0.285
+      this.throttle = light ? 0.75 : 0.3
     } else if (scenario.kind === 'water') {
       this.p.copy(B.at(-7500))
       this.p.y = height(this.p.x, this.p.z) + (light ? 21 : 25)
@@ -167,7 +170,7 @@ export class Flight {
       descent = -2
       this.flaps = this.flapTarget = this.spec.maxFlaps
       this.trim = light ? 4.15 : 2.65
-      this.throttle = light ? 0.2 : 0.27
+      this.throttle = light ? 0.2 : 0.22
     } else {
       this.gear = this.gearTarget = 1
       if ('d' in scenario) {
@@ -180,6 +183,7 @@ export class Flight {
         this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad) / Math.cos(roll)))
         if (scenario.kind === 'Runway') this.flaps = this.flapTarget = this.spec.takeoffFlaps
         if (light) this.trim = 1.35
+        if (model === '747') this.trim = 2.5
         this.throttle = 0
         this.brake = true
         this.grounded = true
@@ -200,18 +204,21 @@ export class Flight {
         speed = light ? (f === B ? 32 : 35) : 71.5 * Math.exp(this.p.y / 19500)
         descent = -speed * slope
         this.trim = light ? 3.45 : 1.52
-        this.throttle = steep ? 0 : light ? (f === B ? 0.255 : 0.32) : f === B ? 0.215 : 0.255
+        if (steep) this.throttle = 0
+        else if (light) this.throttle = f === B ? 0.255 : 0.32
+        else if (model === '747') this.throttle = f === B ? 0.25 : 0.3
+        else this.throttle = 0.22
       }
     }
-    if (this.fbw && !this.grounded) {
-      this.fbw.airborne(this.flaps)
+    if (this.isJet && !this.grounded) {
+      this.fbw?.airborne(this.flaps)
+      // Set the initial trim for the selected airspeed and flap configuration.
       const gamma = Math.atan2(descent, speed)
       const qS = 0.6125 * Math.exp(-this.p.y / 9750) * (speed ** 2 + descent ** 2) * this.spec.area
       const cl = (this.spec.mass * gravity * Math.cos(gamma)) / (qS * Math.cos(roll))
       const alpha = (cl - 0.23 - (1.02 * this.flaps) / this.spec.maxFlaps) / 0.09
       pitch = alpha + gamma / rad
       this.trim = alpha - 2.25
-      this.throttle = scenario.kind === 'cruise' ? 0.3 : descent < -10 ? 0 : 0.22
     }
     if (!this.grounded && this.gear === 1 && this.spec.axleOffset)
       for (const wheel of this.wheels.slice(1)) wheel.bogie = hangingBogieAngle
@@ -248,7 +255,7 @@ export class Flight {
   }
   get spoilerTravel() {
     // Partial speed brakes in flight, full lift dump on the runway.
-    return this.spoiler ? (this.fbw && !this.grounded ? 0.33 : 1) : 0
+    return this.spoiler ? (this.isJet && !this.grounded ? 0.33 : 1) : 0
   }
   setThrottle(value: number) {
     const power = clamp(value)
@@ -281,7 +288,7 @@ export class Flight {
   }
   private prepare(dt: number): Motion | undefined {
     const { mass, area, inertia, engines, wheels, scale, controlPressure } = this.spec
-    const light = this.model === '172'
+    const light = !this.isJet
     const massScale = mass / 85000
     this.elapsed += dt
     this.read()
@@ -319,7 +326,7 @@ export class Flight {
     this.power = approach(this.power, this.reverse ? 0.8 : this.throttle, light ? 0.85 : 0.23)
     if (light && !this.parked)
       this.propAngle = (this.propAngle + (58 + this.power * 194) * this.health[0] * dt) % (Math.PI * 2)
-    if (this.fbw && !this.parked)
+    if (this.isJet && !this.parked)
       this.propAngle = (this.propAngle + (12 + this.power * 36) * dt) % (Math.PI * 2)
     this.flaps = approach(this.flaps, this.flapTarget, 5)
     this.gear = approach(this.gear, this.gearTarget, 0.18)

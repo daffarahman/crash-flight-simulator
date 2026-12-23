@@ -1,7 +1,7 @@
 import type { Flight } from './flight.ts'
 import { clamp, rad, smooth } from './world.ts'
 
-// Simplified jet control law shared by both transports. Commands drive aerodynamic moments, never
+// Simplified Ambus 330 control law. Commands drive aerodynamic moments, never
 // overwrite attitude or velocity. Gains and alpha schedules are sim estimates.
 export class JetControls {
   phase: 'GROUND' | 'FLIGHT' | 'FLARE' | 'DIRECT' = 'GROUND'

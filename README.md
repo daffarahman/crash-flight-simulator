@@ -142,7 +142,7 @@ The blue-and-brown attitude indicator shows pitch and bank. Look to its left for
 
 ### Ambus 330
 
-Both jets use a simplified fly-by-wire control system in `src/flyByWire.ts`. In flight, pulling commands more load and sideways movement commands roll rate. Centering the stick holds banks up to 33° and eases steeper banks back toward 33°. The controls trim automatically and limit pitch, bank, load, angle of attack and speed. A landing flare mode changes pitch response near the runway. Wing or tail damage can trigger a simplified direct mode.
+The Ambus 330 uses a simplified fly-by-wire control system in `src/flyByWire.ts`. In flight, pulling commands more load and sideways movement commands roll rate. Centering the stick holds banks up to 33° and eases steeper banks back toward 33°. The controls trim automatically and limit pitch, bank, load, angle of attack and speed. A landing flare mode changes pitch response near the runway. Wing or tail damage can trigger a simplified direct mode.
 
 The simulation assumes a mass of 185 tonnes, two engines rated at 320 kN each and a wing area of 361.6 m². The model has a 60.2 m span. Leading-edge slats, flaps, spoilers, ailerons, elevators and the rudder move on the supplied skin. The elevators rest flush with the tailplane. Each flap moves the rear sections of its track fairings. Each main gear truck has two rotating axles. On retraction the nose wheels straighten, fold forward and tuck into the bay before the doors close. The coefficients, limits and control response are gameplay estimates.
 
@@ -152,7 +152,9 @@ The simulation assumes a mass of 185 tonnes, two engines rated at 320 kN each an
 
 Select **Ambaing 747** in the aircraft strip to download the four-engine jet. For a first flight, choose **Free flight → Chambéry → Runway → Runway 36**. Start with 10° of flaps and raise the nose at 150 kt. Switch to Wing view to watch the two right engines and the wing flex. Choose the 747 as a runway obstacle to practice a go-around or test a collision.
 
-The simulation uses a mass of 268 tonnes, a wing area of 511 m² and four engines with 215 kN of thrust each. Each nacelle can break away separately. The nose gear, two wing trucks and two body trucks have separate suspension and wheel contact. The flap lever has stops at 0°, 1°, 5°, 10°, 20°, 25° and 30°. These settings and the shared jet controls are gameplay estimates.
+The 747 uses direct controls. Press `[` to trim nose down or `]` to trim nose up. The trim stays where you set it. Use opposite roll input to level the wings after a turn and pull back gently to flare before touchdown. The 747 has no automatic bank recovery or flight envelope protection.
+
+The simulation uses a mass of 268 tonnes, a wing area of 511 m² and four engines with 215 kN of thrust each. Each nacelle can break away separately. The nose gear, two wing trucks and two body trucks have separate suspension and wheel contact. The flap lever has stops at 0°, 1°, 5°, 10°, 20°, 25° and 30°. These settings and the control response are gameplay estimates.
 
 The model adapts [Pan Am 747-100 (N657PA) by LB&SCR E2](https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [asset credits](public/credits.txt) for the changes.
 
@@ -259,7 +261,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | Left / Right or A / D | Roll left / right |
 | Q / E | Rudder and nose-wheel steering |
 | W / S or drag the right slider up / down | Raise / lower throttle |
-| [ / ] | Trim nose down / up (automatic in normal flight on both jets) |
+| [ / ] | Trim nose down / up (automatic in normal flight on the Ambus 330) |
 | G | Extend or retract gear, subject to weight-on-wheels interlock |
 | F / V | Extend / retract flaps one step |
 | X | Speed brakes |
@@ -317,7 +319,7 @@ The earlier ground-impact examples below were captured in the running simulator 
 
 ## Tests and assets
 
-- `scripts/ambus-test.ts` checks both roll directions, bank hold and recovery, pitch and load limits, overspeed and angle-of-attack protection, flap detents, takeoff, flare and a full-stop landing on both jets.
+- `scripts/ambus-test.ts` checks manual trim and steep banks on the 747, plus bank hold, flight protections and flare mode on the 330. Both jets go through flap detents, takeoff and a full-stop landing.
 - `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all three aircraft.
 - `scripts/shell-test.ts` sends a detached nacelle across the Ambus 330 at different speeds, heights and stations. It checks near misses, permanent dents, local roof and belly tears, damage across a joint, mass conservation, repeatable debris trajectories, mesh separation and reset.
 - `npm test` checks all 36 Normal flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
