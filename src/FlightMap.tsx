@@ -6,7 +6,7 @@ import { bounds } from './terrain'
 import { clamp, fieldsAt, inEngadin, nearest } from './world'
 
 function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number) => number; scale: number }) {
-  const { f, normalFlight: flight } = sim
+  const { displayedFlight: f, displayedRoute: flight } = sim
   // Stop at the transfer gate. The rest of the route is in a different coordinate system.
   const gates = flight && !flight.result ? flight.route.gates.slice(flight.captured) : []
   const exit = gates.findIndex((gate) => gate.entry)
@@ -68,7 +68,7 @@ export function FlightMap({ touch }: { touch: boolean }) {
     observer.observe(ref.current!)
     return () => observer.disconnect()
   }, [])
-  const f = sim.f
+  const f = sim.displayedFlight
   const field = nearest(f.p.x, f.p.z)
   const taxi =
     f.agl < 8 &&

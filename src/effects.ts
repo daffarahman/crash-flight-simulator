@@ -18,8 +18,9 @@ const rand = () => Math.random() - 0.5
 // Camera-facing puffs, with independent momentum, buoyancy and lifetimes.
 // One draw call for sparks, dust, fire and smoke.
 export function particles() {
-  const max = 1900,
-    live: Puff[] = []
+  const max = 1900
+  const state = () => ({ puffs: [] as Puff[], time: 0, intensity: 0, position: new T.Vector3() })
+  const flight = state(), playback = state()
   const geometry = new T.InstancedBufferGeometry(),
     quad = new T.PlaneGeometry(2, 2)
   geometry.index = quad.index
@@ -95,9 +96,11 @@ export function particles() {
   mesh.frustumCulled = false
   mesh.renderOrder = 9
   const flash = new T.PointLight(0xff9b39, 0, 60)
-  let prev = 0,
-    id = -1
-  const spawn = (e: Effect, k: number, count: number, spd: number, r: number, life: number) => {
+  let id = -1, seed = 0
+  // Seed each emission batch by flight time so a seek gives the same spray.
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  const rand = () => random() - 0.5
+  const spawn = (live: Puff[], e: Effect, k: number, count: number, spd: number, r: number, life: number) => {
     // A single collision can emit particles from two different aircraft.
     if (e.kind === 'burst' || e.kind === 'smoke' || e.kind === 'sparks') {
       r *= e.scale
@@ -106,52 +109,48 @@ export function particles() {
     }
     for (let i = 0; i < count; i++) {
       const p = e.p.clone().add(new T.Vector3(rand(), 0.5 + rand(), rand()).multiplyScalar(r * 0.74))
-      const v = new T.Vector3(rand() * 1.5, Math.random(), rand() * 1.5).multiplyScalar(spd).add(e.v)
+      const v = new T.Vector3(rand() * 1.5, random(), rand() * 1.5).multiplyScalar(spd).add(e.v)
       live.push({
         p,
         v,
         kind: k,
-        life: life * (0.65 + Math.random() * 0.7),
+        life: life * (0.65 + random() * 0.7),
         age: 0,
-        radius: r * (0.7 + Math.random() * 0.65),
+        radius: r * (0.7 + random() * 0.65),
         spin: rand() * 6,
-        seed: Math.random() * 53,
+        seed: random() * 53,
       })
     }
   }
-  function update(camera: T.Camera) {
-    const f = sim.f
-    if (id !== sim.resetId) {
-      live.length = 0
-      prev = 0
-      id = sim.resetId
-      flash.intensity = 0
-    }
-    const dt = f.elapsed - prev
-    prev = f.elapsed
-    flash.intensity *= Math.exp(-5 * dt)
+  function emit(target: typeof flight, time: number, events: Effect[]) {
+    const live = target.puffs
+    seed = Math.round(time * 1e6)
     let blasts = 0
-    for (const e of f.effects) {
-      if (e.kind === 'dust') spawn(e, 4, 2, 5, 1.55 * e.power, 2.45)
+    for (const e of events) {
+      if (e.kind === 'dust') spawn(live, e, 4, 2, 5, 1.55 * e.power, 2.45)
       if (e.kind === 'spray') {
-        spawn(e, 5, 4, 7 * e.power, 1.14 * e.power, 1.36)
-        spawn(e, 6, 6, 10 * e.power, 0.066 * e.power, 0.98)
+        spawn(live, e, 5, 4, 7 * e.power, 1.14 * e.power, 1.36)
+        spawn(live, e, 6, 6, 10 * e.power, 0.066 * e.power, 0.98)
       }
-      if (e.kind === 'rubber') spawn(e, 0, 8, 2.7, 0.96, 2.2)
-      if (e.kind === 'smoke') spawn(e, 1, 1, 4, 1.6 * e.power, 5.3)
-      if (e.kind === 'sparks') spawn(e, 2, 6, 12, 0.41, 0.62)
+      if (e.kind === 'rubber') spawn(live, e, 0, 8, 2.7, 0.96, 2.2)
+      if (e.kind === 'smoke') spawn(live, e, 1, 1, 4, 1.6 * e.power, 5.3)
+      if (e.kind === 'sparks') spawn(live, e, 2, 6, 12, 0.41, 0.62)
       if (e.kind === 'burst' && blasts++ < 3) {
-        spawn(e, 3, 22, 13, 4.2 * e.power, 1.52)
-        spawn(e, 2, 36, 23, 0.65, 1.25)
-        spawn(e, 1, 9, 8, 2.24, 6.2)
-        flash.position.copy(e.p)
-        flash.position.y += 2 * e.scale
-        flash.intensity = 1700 * e.power * e.scale ** 2
+        spawn(live, e, 3, 22, 13, 4.2 * e.power, 1.52)
+        spawn(live, e, 2, 36, 23, 0.65, 1.25)
+        spawn(live, e, 1, 9, 8, 2.24, 6.2)
+        target.position.copy(e.p)
+        target.position.y += 2 * e.scale
+        target.intensity = 1700 * e.power * e.scale ** 2
       }
     }
-    sound.update(f.effects)
-    f.effects.length = 0
     if (live.length > max) live.splice(0, live.length - max)
+  }
+  function advance(target: typeof flight, time: number) {
+    const live = target.puffs
+    const dt = time - target.time
+    target.time = time
+    target.intensity *= Math.exp(-5 * dt)
     for (let i = live.length - 1; i >= 0; i--) {
       const b = live[i]
       b.age += dt
@@ -176,6 +175,50 @@ export function particles() {
         if (b.kind !== 5) b.v.x += dt * 3
       }
     }
+  }
+  function advanceReplay(time: number) {
+    // After a seek there may be seconds between emissions. Keep gravity,
+    // bounce and drag stable even when the next event is far away.
+    while (playback.puffs.length && time - playback.time > 0.05)
+      advance(playback, playback.time + 0.05)
+    advance(playback, time)
+  }
+  function update(camera: T.Camera) {
+    const f = sim.displayedFlight
+    const replay = sim.replay
+    const target = replay ? playback : flight
+    if (id !== sim.resetId) {
+      id = sim.resetId
+      Object.assign(flight, state())
+      Object.assign(playback, state())
+    }
+    const live = target.puffs
+    if (replay) {
+      const jump = f.elapsed - playback.time
+      if (jump < 0 || jump > 0.35) {
+        // No particle lives longer than 6.2 * 1.35 seconds.
+        live.length = 0
+        playback.intensity = 0
+        playback.time = f.elapsed - 8.4
+      }
+      const batches = replay.effectsSince(playback.time)
+      for (const { time, events } of batches) {
+        advanceReplay(time)
+        emit(playback, time, events)
+      }
+      advanceReplay(f.elapsed)
+      sound.update(replay.playing && jump > 0 && jump <= 0.35 ? batches.flatMap((b) => b.events) : [])
+    } else {
+      sim.recorder.recordEffects(f)
+      emit(flight, f.elapsed, f.effects)
+      sound.update(f.effects)
+      f.effects.length = 0
+      advance(flight, f.elapsed)
+      playback.puffs.length = 0
+      playback.time = playback.intensity = 0
+    }
+    flash.intensity = target.intensity
+    flash.position.copy(target.position)
     live.sort((a, b) => camera.position.distanceToSquared(b.p) - camera.position.distanceToSquared(a.p))
     live.forEach((b, i) => {
       const t = b.age / b.life
@@ -320,9 +363,9 @@ class Sound {
     const c = this.context
     if (!c) return
     const t = c.currentTime,
-      f = sim.f,
+      f = sim.displayedFlight,
       thrust = f.power
-    const level = document.hidden ? 0 : sim.flying ? 1 : sim.menu && !sim.panel ? 0.35 : 0
+    const level = document.hidden ? 0 : sim.flying || sim.replay?.playing ? 1 : sim.menu && !sim.panel ? 0.35 : 0
     this.master.gain.setTargetAtTime(sim.muted ? 0 : sim.volume * level, t, 0.05)
     const engines = f.health.reduce((a, h) => a + h, 0) / f.health.length
     this.engine.gain.setTargetAtTime(f.crashed ? 0 : engines * (0.009 + 0.022 * thrust), t, 0.16)

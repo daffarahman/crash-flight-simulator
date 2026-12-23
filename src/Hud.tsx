@@ -9,6 +9,7 @@ import {
   Maximize,
   Pause,
   Play,
+  History,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -36,6 +37,7 @@ import { FlightMap } from './FlightMap'
 import { exteriorInstruments } from './exteriorInstruments'
 import { drawHeadUp } from './cockpit/headUp'
 import { sim, type Panel } from './sim'
+import type { Replay } from './replay'
 import { adjustClouds, altitudeStep, cloudCeiling, defaultClouds, type CloudLayer } from './weather'
 import { inEngadin, formatHeading as hdg, waterAt } from './world'
 const round = Math.round
@@ -393,6 +395,7 @@ const bindings = [
     ['Map / previous view', 'M'],
     ['Hide instruments', 'H'],
     ['Pause / resume', 'P'],
+    ['Instant replay', 'J'],
     ['Reset flight', 'R'],
   ],
 ] as const
@@ -493,6 +496,8 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. The jet cockpit faces forward.
               In the Zezna cockpit, double-tap the view to look forward again.
             </p>
+            <h3>Instant replay</h3>
+            <p>Pause and tap Instant replay. Drag the timeline to review the last 30 seconds of flight.</p>
           </div>
         )}
         {panel === 'controls' && !touch && (
@@ -535,6 +540,10 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               The jet cockpit faces forward. In the Zezna cockpit, drag to look around, scroll to zoom
               and double-click to look forward again.
             </p>
+            <p>
+              Press J to replay up to 30 seconds. Drag the timeline or use the arrow keys to seek.
+              Space plays or pauses, and comma and period step through frames. Esc returns to the pause menu.
+            </p>
           </>
         )}
         {panel === 'controls' && f.fbw && (
@@ -550,6 +559,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                 <Play /> Resume flight
               </button>
             )}
+            <button className="option" disabled={!f.elapsed} onClick={() => sim.openReplay()}>
+              <History /> Instant replay
+            </button>
             <button className={atLimit ? 'option active' : 'option'} onClick={() => sim.restart()}>
               <RotateCcw /> Reset flight
             </button>
@@ -779,8 +791,94 @@ function useIdleControls(active: boolean, tilt: boolean) {
   return idle
 }
 
+function CameraButton() {
+  return (
+    <button
+      aria-label="Cycle camera"
+      title={`${sim.view} view · Cycle camera (C) · Cockpit (I) · Map (M)`}
+      onClick={() => sim.action('KeyC')}
+    >
+      <Camera />
+      {sim.replay && <span>{sim.view}</span>}
+    </button>
+  )
+}
+
+function SoundButton() {
+  return (
+    <button
+      className="soundButton"
+      title={sim.muted ? 'Enable sound' : 'Mute sound'}
+      onClick={() => sim.toggleSound()}
+    >
+      {sim.muted ? <VolumeX /> : <Volume2 />}
+    </button>
+  )
+}
+
+const replaySpeeds = [1, 0.5, 0.25, 2]
+const timestamp = (seconds: number) => '0:' + seconds.toFixed(1).padStart(4, '0')
+
+function ReplayControls({ replay }: { replay: Replay }) {
+  const { position, duration, playing, impact, speed } = replay
+  const label = playing ? 'Pause replay' : position === duration ? 'Play again' : 'Play replay'
+  const progress = (seconds: number) => (100 * seconds) / duration + '%'
+  return (
+    <div className="replay" role="group" aria-label="Instant replay">
+      <div className="flightTools">
+        <button onClick={() => sim.exitReplay()} title="Return to pause menu (Esc)">
+          <ArrowLeft /> Exit replay
+        </button>
+        <CameraButton />
+        <SoundButton />
+      </div>
+      <div className="replay-bar">
+        <button className="replay-play" aria-label={label} title={label + ' (Space)'} onClick={() => sim.action('Space')}>
+          {playing ? <Pause fill="currentColor" /> : position === duration ? <RotateCcw /> : <Play fill="currentColor" />}
+        </button>
+        <span>{timestamp(position)}</span>
+        <div className="replay-track">
+          <div className="replay-rail">
+            <div style={{ width: progress(position) }} />
+            {impact !== undefined && <i style={{ left: progress(impact) }} />}
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={duration}
+            step="any"
+            value={position}
+            aria-label="Replay timeline"
+            aria-valuetext={`${position.toFixed(2)} of ${duration.toFixed(2)} seconds`}
+            onPointerDown={() => {
+              replay.playing = false
+              sim.dirty()
+            }}
+            onChange={(e) => {
+              replay.seek(e.currentTarget.valueAsNumber)
+              sim.dirty()
+            }}
+          />
+        </div>
+        <span>{timestamp(duration)}</span>
+        <button
+          className="replay-speed"
+          title="Change playback speed"
+          aria-label={`Playback speed ${speed}×`}
+          onClick={() => {
+            replay.speed = replaySpeeds[(replaySpeeds.indexOf(speed) + 1) % replaySpeeds.length]
+            sim.dirty()
+          }}
+        >
+          {speed}×
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function HUD() {
-  useFlightWakeLock(sim.flying)
+  useFlightWakeLock(sim.flying || !!sim.replay?.playing)
   const touch = useTouchMode()
   const tilt = useTiltControls(touch)
   const controlsIdle = useIdleControls(touch && sim.flying && !sim.hidden, tilt.enabled)
@@ -792,7 +890,7 @@ export function HUD() {
   }
   useEffect(() => {
     sim.notify = () => {
-      if (sim.flying) update()
+      if (sim.flying || sim.replay?.playing) update()
     }
   }, [])
   const f = sim.f
@@ -830,6 +928,8 @@ export function HUD() {
       {!sim.ready && <div className="menu-poster" data-model={f.model} />}
       {sim.menu ? (
         <MainMenu key={sim.signedIn ? 'pilot' : 'guest'} step={sim.menu} />
+      ) : sim.replay ? (
+        <ReplayControls replay={sim.replay} />
       ) : !sim.hidden ? (
         <div
           className={jetWindow ? 'instruments cockpit jet' : cockpit ? 'instruments cockpit' : 'instruments'}
@@ -847,20 +947,13 @@ export function HUD() {
               <Pause fill="currentColor" />
               {!sim.running && <span>Paused</span>}
             </button>
-            <button
-              aria-label="Cycle camera"
-              title={`${sim.view} view · Cycle camera (C) · Cockpit (I) · Map (M)`}
-              onClick={() => sim.action('KeyC')}
-            >
-              <Camera />
-            </button>
-            <button
-              className="soundButton"
-              title={sim.muted ? 'Enable sound' : 'Mute sound'}
-              onClick={() => sim.toggleSound()}
-            >
-              {sim.muted ? <VolumeX /> : <Volume2 />}
-            </button>
+            <CameraButton />
+            <SoundButton />
+            {f.crashed && (
+              <button className="crash-replay" title="Instant replay (J)" onClick={() => sim.openReplay()}>
+                <History /> Replay
+              </button>
+            )}
           </div>
           {cockpit ? (
             <WindshieldDisplay />

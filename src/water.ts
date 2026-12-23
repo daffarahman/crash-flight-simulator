@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Flight } from './flight'
+import type { Replay } from './replay'
 import { daylight, skyShader } from './daylight'
 import { clamp, lakes, waves } from './world'
 
@@ -61,20 +62,30 @@ function wake() {
   texture.generateMipmaps = false
   texture.minFilter = T.LinearFilter
   const origin = new T.Vector2()
-  const trail: { x: number; z: number; t: number; power: number }[] = []
-  let previous: Flight['frame'] | undefined,
+  const live: { x: number; z: number; t: number; power: number }[] = []
+  let liveFrame: Flight['frame'] | undefined,
+    previous: Flight['frame'] | undefined,
+    hasFoam = false,
     lastTime = -1
-  function update(f: Flight) {
+  function update(f: Flight, replay?: Replay) {
     const reset = f.frame !== previous
     if (!reset && f.elapsed === lastTime) return
     previous = f.frame
     lastTime = f.elapsed
-    if (reset) trail.length = 0
-    const hadFoam = reset || trail.length > 0
-    for (const e of f.effects)
-      if (e.kind === 'spray') trail.push({ x: e.p.x, z: e.p.z, t: f.elapsed, power: e.power })
-    if (!hadFoam && !trail.length) return
+    const trail = replay ? [] : live
+    if (replay) {
+      for (const { time, events } of replay.effectsSince(f.elapsed - 7))
+        for (const e of events)
+          if (e.kind === 'spray') trail.push({ x: e.p.x, z: e.p.z, t: time, power: e.power })
+    } else {
+      if (liveFrame !== f.frame) live.length = 0
+      liveFrame = f.frame
+      for (const e of f.effects)
+        if (e.kind === 'spray') trail.push({ x: e.p.x, z: e.p.z, t: f.elapsed, power: e.power })
+    }
+    if (!hasFoam && !trail.length) return
     while (trail.length && f.elapsed - trail[0].t > 7) trail.shift()
+    hasFoam = trail.length > 0
     origin.set(Math.floor(f.p.x * 2) - size / 2, Math.floor(f.p.z * 2) - size / 2)
     ctx.clearRect(0, 0, size, size)
     for (const dot of trail) {
@@ -257,9 +268,9 @@ export function water() {
   })
   const frustum = new T.Frustum()
   const viewProjection = new T.Matrix4()
-  function update(f: Flight, camera: T.Camera, quality: number) {
+  function update(f: Flight, camera: T.Camera, quality: number, replay?: Replay) {
     shared.time.value = f.elapsed
-    trail.update(f)
+    trail.update(f, replay)
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),

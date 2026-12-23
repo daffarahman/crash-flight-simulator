@@ -178,10 +178,16 @@ export function airportTraffic(parked: Parked, geos: Geometry) {
     }
   }
 
-  function update() {
-    traffic.forEach((f, i) => {
-      if (!f.frame.active) return
-      const spot = apron[i] ?? runway[f.model]!
+  function update(replay?: ReadonlyMap<number, Flight>) {
+    traffic.forEach((live, i) => {
+      if (!live.frame.active) return
+      const spot = apron[i] ?? runway[live.model]!
+      const f = replay ? replay.get(i) : live
+      if (!f?.frame.active) {
+        spot.stationary.visible = true
+        if (spot.plane) spot.plane.group.visible = false
+        return
+      }
       // Keep the one-draw static version until contact. Reuse this aircraft's
       // independent deformable renderer on subsequent flights.
       if (!spot.plane) {

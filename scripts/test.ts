@@ -11,7 +11,8 @@ import { flightPath, flightPathTarget } from '../src/exteriorHud.ts'
 import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
 import { NormalFlight } from '../src/normalFlight.ts'
 import { planRoute } from '../src/routes.ts'
-import { sim } from '../src/sim.ts'
+import { pauseForInterruption, sim } from '../src/sim.ts'
+import { FlightRecorder, sampleTime } from '../src/replay.ts'
 import { clockText, FlightClock } from '../src/time.ts'
 import { daylight, setDaylight } from '../src/daylight.ts'
 import { clouds } from '../src/clouds.ts'
@@ -372,6 +373,86 @@ sim.restart()
 assert.equal(sim.panel, undefined)
 assert(sim.f.scenario === airborne[1] && !sim.f.limit)
 console.log('Scenery boundary holds the pause until the selected scenario is reset')
+
+{
+  const live = sim.f
+  const start = live.p.clone()
+  for (let i = 1; i <= 31 / stepTime + 1; i++) {
+    live.elapsed = i * stepTime
+    live.p.x = start.x + live.elapsed * 90
+    live.flaps = live.elapsed
+    sim.recorder.record(live, [], live.elapsed)
+  }
+  sim.camera('Orbit')
+  sim.zoom = 1.7
+  sim.open('pause')
+  sim.openReplay()
+  const replay = sim.replay!
+  assert.equal(replay.duration, 30)
+  assert(!sim.flying && replay.playing)
+  const x = live.p.x
+  const flap = live.flapTarget
+  assert(Math.abs(replay.flight.p.x - (x - 2700)) < 1e-6)
+  replay.seek(15.12)
+  assert(!replay.playing)
+  assert(Math.abs(replay.flight.p.x - (x - 14.88 * 90)) < 1e-6)
+  assert(Math.abs(replay.flight.flaps - live.elapsed + 14.88) < 1e-6)
+  sim.action('KeyF')
+  sim.action('KeyR')
+  sim.action('KeyC')
+  sim.action('End')
+  assert(replay.flight.p.equals(live.p))
+  sim.action('Space')
+  replay.speed = 0.25
+  replay.advance(1)
+  assert.equal(replay.position, 0.25)
+  pauseForInterruption()
+  replay.advance(1)
+  assert.equal(replay.position, 0.25)
+  sim.action('Comma')
+  assert.equal(replay.position, 0.25 - sampleTime)
+  sim.action('Escape')
+  assert.equal(sim.panel, 'pause')
+  assert.equal(sim.view, 'Orbit')
+  assert.equal(sim.zoom, 1.7)
+  assert.equal(sim.f, live)
+  assert.equal(live.p.x, x)
+  assert.equal(live.flapTarget, flap)
+  sim.restart()
+  sim.open('pause')
+  sim.openReplay()
+  assert.equal(sim.replay, undefined)
+  sim.close()
+}
+console.log('Rolling replay, scrubbing, interruption, input isolation and camera restoration passed')
+
+{
+  const trip = new NormalFlight(planRoute(startsAt(S, 'Runway')[0], startsAt(B, 'Runway')[0]))
+  trip.captured = trip.route.gates.findIndex((gate) => gate.entry)
+  const gate = trip.next!
+  const live = new Flight('172')
+  live.p.copy(gate.position)
+  trip.update(live)
+  const recording = new FlightRecorder()
+  recording.record(live, [], 1439, trip)
+  trip.enterMap(live)
+  trip.transition = undefined
+  live.elapsed = sampleTime
+  live.fx(live.p, 'smoke')
+  recording.recordEffects(live)
+  live.effects.length = 0
+  const replay = recording.playback(live, 0, trip)!
+  replay.seek(sampleTime / 2)
+  assert(replay.flight.p.equals(gate.position) && replay.route?.next === gate)
+  assert.equal(replay.effectsSince(0).length, 0)
+  replay.seek(sampleTime)
+  assert(replay.flight.p.equals(gate.entry!) && replay.route?.captured === trip.captured)
+  assert.equal(replay.effectsSince(0)[0].events[0].kind, 'smoke')
+  replay.seek(0)
+  assert.equal(replay.effectsSince(0).length, 0)
+  assert.equal(replay.minutes, 1439)
+  assert(live.p.equals(gate.entry!) && trip.next !== gate)
+}
 
 const ambus = parseParts(
   JSON.parse(readFileSync('public/330.json', 'utf8')),
@@ -1294,7 +1375,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 console.log('Optional runway aircraft placement, collision, restart and removal passed at all three airports')
 
 // Place two aircraft nose-to-nose with the player rolling on the pavement.
-function apronImpact(model: Model, target: Model, speed: number, offset = 0) {
+function apronImpact(model: Model, target: Model, speed: number, offset = 0, recorder?: FlightRecorder) {
   const player = new Flight(model)
   player.reset(1)
   const yaw = -B.course * rad
@@ -1309,7 +1390,10 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0) {
   player.flaps = player.flapTarget = 0
   player.brake = false
   const duration = speed === 1 ? 4 : 1
-  for (let i = 0; i < duration / stepTime; i++) player.step(stepTime, traffic)
+  for (let i = 0; i < duration / stepTime; i++) {
+    recorder?.record(player, traffic, 720)
+    player.step(stepTime, traffic)
+  }
   assert(!bystander.frame.active && bystander.elapsed === 0)
   return { player, parked, pos }
 }
@@ -1334,8 +1418,27 @@ for (const model of models) {
   const poses = (plane: Flight) => plane.frame.rig.parts.map((s) => [...s.p, ...s.q])
   assert.deepEqual(poses(parked), poses(repeat.parked))
 }
-const mixed = apronImpact('330', '172', 48)
+const recorder = new FlightRecorder()
+const mixed = apronImpact('330', '172', 48, 0, recorder)
 assert(mixed.parked.frame.damage > mixed.player.frame.damage && mixed.parked.debris.length > 0)
+{
+  const replay = recorder.playback(mixed.player, 720)!
+  const before = replay.flight.p.clone()
+  assert(!replay.flight.frame.active && !replay.traffic.size)
+  replay.advance(3)
+  assert(!replay.playing && replay.position === replay.duration)
+  const other = replay.traffic.get(0)!
+  assert(other !== mixed.parked && other.p.equals(mixed.parked.p))
+  assert.equal(other.debris.length, mixed.parked.debris.length)
+  assert.deepEqual(
+    other.frame.rig.parts.map((s) => [s.p, s.q, s.attached, s.shell?.revision]),
+    mixed.parked.frame.rig.parts.map((s) => [s.p, s.q, s.attached, s.shell?.revision]),
+  )
+  replay.seek(0)
+  assert(!other.frame.active && !replay.flight.frame.active && replay.flight.p.equals(before))
+  replay.seek(replay.duration)
+  assert(other.frame.active && other.p.equals(mixed.parked.p))
+}
 
 // Send a detached engine from a struck aircraft into another parked plane,
 // far beyond the collision radius of either original fuselage.

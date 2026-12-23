@@ -9,6 +9,7 @@ import { airborne, changeAirport, groundStarts, startsAt, type FlightStart } fro
 import { NormalFlight } from './normalFlight'
 import { planRoute, type Route } from './routes'
 import { defaultTime, FlightClock } from './time'
+import { FlightRecorder, sampleTime, type Replay } from './replay'
 
 const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
@@ -53,6 +54,14 @@ export const sim = {
     return !!this.player
   },
   f: new Flight(starterModel),
+  recorder: new FlightRecorder(),
+  replay: undefined as Replay | undefined,
+  get displayedFlight(): Flight {
+    return this.replay?.flight ?? this.f
+  },
+  get displayedRoute() {
+    return this.replay?.route ?? this.normalFlight
+  },
   startMinutes: defaultTime,
   clock: new FlightClock(),
   get localTime() {
@@ -140,6 +149,8 @@ export const sim = {
   sound: () => {},
   notify: () => {},
   mainMenu() {
+    this.replay = undefined
+    this.recorder.clear()
     this.clock.reset()
     this.menu = 'mode'
     this.menuHistory.length = 0
@@ -189,6 +200,9 @@ export const sim = {
     if (!this.normalFlight && 'd' in start) this.departure = start
     this.f.reset(start, model)
     this.clock.reset()
+    this.replay = undefined
+    this.recorder.clear()
+    this.recorder.record(this.f, [], this.localTime, this.normalFlight)
     this.runwayObstacle = obstacle ? Flight.parkedAcross(start.field, obstacle) : undefined
     this.resetId++
     this.running = false
@@ -213,10 +227,35 @@ export const sim = {
     this.dirty()
   },
   get flying() {
-    return !this.menu && this.running && !this.panel && this.ready && !this.normalFlight?.transition
+    return !this.menu && this.running && !this.panel && !this.replay && this.ready && !this.normalFlight?.transition
+  },
+  liveCamera: undefined as {
+    view: CameraView
+    mapReturnView: Exclude<CameraView, 'Map'>
+    angle: number
+    elevation: number
+    zoom: number
+  } | undefined,
+  openReplay() {
+    if (!this.flying && this.panel !== 'pause') return
+    const replay = this.recorder.playback(this.f, this.localTime, this.normalFlight)
+    if (!replay) return
+    this.clock.setRunning(false)
+    this.f.keys.clear()
+    this.panels.length = 0
+    const { view, mapReturnView, angle, elevation, zoom } = this
+    this.liveCamera = { view, mapReturnView, angle, elevation, zoom }
+    this.replay = replay
+    this.dirty()
+  },
+  exitReplay() {
+    if (!this.replay) return
+    this.replay = undefined
+    Object.assign(this, this.liveCamera)
+    this.open('pause')
   },
   start() {
-    if (this.menu || this.f.limit || this.waitingForControls) return
+    if (this.menu || this.replay || this.f.limit || this.waitingForControls) return
     this.running = true
     this.panels.length = 0
     this.clock.setRunning(this.flying)
@@ -252,8 +291,37 @@ export const sim = {
     this.remember()
   },
   action(code: string): void {
-    const f = this.f
+    const f = this.displayedFlight
+    const replay = this.replay
+    if (replay && !['KeyC', 'KeyI', 'KeyM'].includes(code)) {
+      switch (code) {
+        case 'KeyJ':
+        case 'Escape':
+          return this.exitReplay()
+        case 'Space':
+        case 'KeyP':
+          replay.toggle()
+          break
+        case 'Home':
+        case 'End':
+          replay.seek(code === 'Home' ? 0 : replay.duration)
+          break
+        case 'ArrowLeft':
+        case 'ArrowRight':
+          replay.seek(replay.position + (code === 'ArrowLeft' ? -1 : 1))
+          break
+        case 'Comma':
+        case 'Period':
+          replay.seek(replay.position + (code === 'Comma' ? -sampleTime : sampleTime))
+          break
+        default:
+          return
+      }
+      return this.dirty()
+    }
     switch (code) {
+      case 'KeyJ':
+        return this.openReplay()
       case 'KeyC': {
         const next = views[(views.indexOf(this.view) + 1) % views.length]
         return this.camera(f.crashed && next === 'Cockpit' ? 'Wing' : next)
@@ -312,6 +380,10 @@ export const sim = {
 }
 export function pauseForInterruption() {
   sim.f.keys.clear()
+  if (sim.replay) {
+    sim.replay.playing = false
+    return sim.dirty()
+  }
   if (sim.flying || (sim.normalFlight?.transition && !sim.panel)) sim.open('pause')
 }
 export function keyboard() {
@@ -344,12 +416,20 @@ export function keyboard() {
       if (!sim.panel && e.code === 'Escape' && !e.repeat) sim.menuBack()
       return
     }
+    if (sim.replay) {
+      if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
+      const seek = ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Comma', 'Period'].includes(e.code)
+      if (seek || e.code === 'Space') e.preventDefault()
+      if (!e.repeat || seek) sim.action(e.code)
+      return
+    }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (flightKeys.includes(e.code)) e.preventDefault()
     if (e.repeat) return
     if (sim.panel) {
       if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.start()
+      else if (sim.panel === 'pause' && e.code === 'KeyJ') sim.openReplay()
       else if (e.code === 'KeyK' && sim.panel === 'controls') sim.close()
       else if (e.code === 'KeyR') sim.restart()
       return

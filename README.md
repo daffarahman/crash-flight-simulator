@@ -44,6 +44,14 @@ In exterior views the green airspeed, altitude and heading scales stay fixed on 
 
 Tap the camera after Flyby to open **Map**. Tap again to switch to Orbit. You can also press **M** to open Map and press **M** again to return to your previous view, including its angle and zoom. You can keep flying with the usual instruments and controls. The full-screen map stays north up, follows the aircraft and adjusts the framing near the scenery edge. It shows the airport chart while taxiing and the surrounding region in flight. In Normal flight, the green line shows your remaining route in the current region.
 
+### Instant replay
+
+Press **J** or choose **Pause → Instant replay** to watch the last 30 seconds of flight. After a crash, you can also tap **Replay** under the pause button. The white mark on the timeline shows when the airframe failed.
+
+Drag the timeline to scrub in either direction. Scrubbing pauses playback. Tap **Play** or press **Space** to continue. Tap **1×** to cycle through half speed, quarter speed, double speed and normal speed. You can change cameras, orbit and zoom while watching.
+
+Use **←** and **→** to jump one second, **,** and **.** to step one frame, or **Home** and **End** to jump to either end. **Exit replay** or **Esc** restores the original view and opens the pause menu. **Resume flight** continues from where you paused. Replay stays in memory and clears when you reset the flight or return to the main menu.
+
 ## Install and fly offline
 
 Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
@@ -272,6 +280,7 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | Drag / scroll / double-click | Look around / zoom / recenter in Orbit or the Zezna cockpit |
 | M / K | Toggle Map and the previous view / show controls |
 | P / R | Pause or resume / reset the current start |
+| J | Open or exit instant replay |
 
 The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The right slider follows the throttle setting in every flight view, including when you use W and S. The smaller slider to its left follows the flap setting. Opening a dialog suspends simulation.
 

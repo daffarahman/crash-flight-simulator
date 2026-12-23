@@ -102,6 +102,7 @@ function build() {
   }
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const fly = new T.Vector3(),
+    replayFly = new T.Vector3(),
     camTarget = new T.Vector3()
   let accumulator = 0,
     tiltRoll = 0,
@@ -147,6 +148,7 @@ function build() {
       while (accumulator >= stepTime) {
         f.step(stepTime, fields.traffic)
         sim.normalFlight?.update(f)
+        sim.recorder.record(f, fields.traffic, sim.localTime, sim.normalFlight)
         accumulator -= stepTime
         if (sim.normalFlight?.transition) {
           accumulator = 0
@@ -176,7 +178,7 @@ function build() {
     const previewDelta = sim.menu && !sim.panel && !reducedMotion.matches ? delta : 0
     const previewTime = sim.menu ? preview.time + previewDelta : -1
     const inside = sim.view === 'Cockpit'
-    const minutes = sim.localTime
+    const minutes = sim.replay?.minutes ?? sim.localTime
     setDaylight(minutes, sim.menu ? undefined : f.p)
     weather.update(sim.menu ? previewTime : f.elapsed, !!sim.menu, sim.clouds)
     const sunlight = sim.menu ? 1 : weather.sunlight(f.p)
@@ -188,7 +190,7 @@ function build() {
     cabin.update(f, inside)
     propeller.visible = previewTime > 0 && f.model === '172'
     if (propeller.visible) propeller.rotation.z = previewTime * 18
-    if (!sim.menu) fields.update()
+    if (!sim.menu) fields.update(sim.replay?.traffic)
     const { sun: solar, keyDir, keyTint, fillTint, horizon } = daylight
     const direct = keyTint.value
     sun.color.setHex(0xffecd1).multiply(direct).multiply(direct)
@@ -204,6 +206,8 @@ function build() {
       daylight.exposureAtPlane.value *
       (0.18 + 0.82 * sunlight)
     tiltRoll = fresh || !sim.flying || f.crashed ? 0 : smoothCameraRoll(tiltRoll, f.touch.cameraRoll, delta)
+    if (!sim.replay) replayFly.set(0, 0, 0)
+    const flyPosition = sim.replay ? replayFly : fly
     if (sim.menu) {
       camera.layers.enable(aircraftLayer)
       preview.update(
@@ -219,15 +223,15 @@ function build() {
       )
     } else if (inside) {
       camera.layers.disable(aircraftLayer)
-      fly.set(0, 0, 0)
+      flyPosition.set(0, 0, 0)
       pilot.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake)
     } else {
       camera.layers.enable(aircraftLayer)
-      exterior(camera, scale)
+      exterior(camera, scale, flyPosition)
     }
     if (!sim.menu) terrain.update(plane.group.position)
-    markers.update(sim.normalFlight, f.p, camera)
-    if (!sim.menu && !swiss) france?.lakes.update(f, camera, quality)
+    markers.update(sim.displayedRoute, f.p, camera)
+    if (!sim.menu && !swiss) france?.lakes.update(f, camera, quality, sim.replay)
     fx.update(camera)
     sky.position.copy(camera.position)
     flare.visible = solar.value.y > 0
@@ -236,8 +240,8 @@ function build() {
     sun.target.position.copy(plane.group.position)
     if (inside) return pilot
   }
-  function exterior(camera: T.PerspectiveCamera, scale: number) {
-    const f = sim.f
+  function exterior(camera: T.PerspectiveCamera, scale: number, fly: T.Vector3) {
+    const f = sim.displayedFlight
     const wreckTime = f.crashed ? Math.max(0, f.elapsed - f.frame.crashTime) : 0
     const spread = Math.min(1, wreckTime * 0.73) * Math.min(1, f.frame.damage * 1.8 + f.debris.length * 0.05)
     // Hold the original viewing direction as the wreck rolls underneath.
@@ -398,13 +402,17 @@ function Scene({ setLost }: ViewProps) {
       return
     }
     const animatePreview = !!(sim.menu && !sim.panel && !reducedMotion.matches)
-    const moving = sim.flying || animatePreview
+    const moving = sim.flying || !!sim.replay?.playing || animatePreview
     const delta = budget.frame(dt, moving, sim.battery, sim.adaptive)
     if (!delta && moving && sim.ready) {
       invalidate()
       return
     }
-    const f = preview.select(sim.geos[sim.f.model] ? sim.f : undefined, delta, animatePreview)
+    if (sim.replay?.playing) {
+      sim.replay.advance(Math.min(delta, 0.16))
+      if (!sim.replay.playing) sim.dirty()
+    }
+    const f = preview.select(sim.geos[sim.f.model] ? sim.displayedFlight : undefined, delta, animatePreview)
     if (!f) return
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
@@ -433,7 +441,7 @@ function Scene({ setLost }: ViewProps) {
       sim.normalFlight.transition = 'ready'
       sim.dirty()
     }
-    if (sim.flying || animatePreview) invalidate()
+    if (sim.flying || sim.replay?.playing || animatePreview) invalidate()
   }, 1)
   return <primitive object={scene} />
 }

@@ -100,7 +100,8 @@ button > svg:not([width='14']):not([width='16']) {
 .hud :is(button, input, .overlay, select) {
   pointer-events: auto;
 }
-.instruments {
+.instruments,
+.replay {
   position: absolute;
   inset: var(--safe-top) var(--safe-x) var(--safe-bottom);
   container-type: size;
@@ -153,6 +154,130 @@ button.glass:hover {
 .pauseButton svg {
   stroke-width: 0.6;
   scale: 1.1;
+}
+.flightTools .crash-replay {
+  position: absolute;
+  top: calc(100% + 8px);
+  padding: 0 16px;
+  height: 44px;
+  --icon-size: 20px;
+}
+.pause .option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.replay .flightTools button {
+  --icon-size: 21px;
+  min-width: 46px;
+  height: 46px;
+  padding-inline: 17px;
+  background: var(--ink);
+}
+.replay .flightTools .soundButton {
+  padding: 0;
+}
+.replay-bar {
+  position: absolute;
+  inset-inline: var(--edge);
+  bottom: var(--edge);
+  max-width: 780px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px;
+  background: rgb(16 17 19 / 90%);
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  pointer-events: auto;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.replay-bar span:last-of-type {
+  color: var(--muted);
+}
+.replay-play {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.replay-play:hover {
+  background: var(--accent-hover);
+}
+.replay-speed {
+  height: 44px;
+  width: 64px;
+  background: var(--surface);
+}
+.replay-speed:hover,
+.replay .flightTools button:hover {
+  background: var(--tile);
+}
+.replay-track {
+  position: relative;
+  flex: 1;
+  height: 44px;
+}
+.replay-rail {
+  position: absolute;
+  inset: 19px 9px;
+  border-radius: var(--pill);
+  background: var(--hover);
+}
+.replay-rail div {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.replay-rail i {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 14px;
+  background: #fff;
+  border-radius: 2px;
+  translate: -50% 0;
+}
+.replay-track input {
+  position: absolute;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.replay-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+}
+.replay-track input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: white;
+  border: 0;
+  border-radius: 50%;
+}
+@container (max-width: 560px) {
+  .replay-bar {
+    gap: 6px;
+    padding: 5px;
+    font-size: 12px;
+  }
+  .replay-speed {
+    width: 50px;
+  }
+  .replay .flightTools span {
+    display: none;
+  }
+  .replay .flightTools button {
+    padding-inline: 12px;
+  }
 }
 @media (width > 620px) or (height > 500px) {
   .pauseButton:has(span) {
