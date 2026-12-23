@@ -1,6 +1,6 @@
 # Crash Flight Sim
 
-Fly an Ambus 330, Ambaing 747 or Zezna 172 over the French or Swiss Alps. All three aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
+Fly an Ambus 330, Ambaing 747 or Zezna 172 over the Canary Islands or the French and Swiss Alps. All three aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
 ![Normal flight, Free flight and Scenarios above the Ambaing 747 with the aircraft strip along the bottom](flight-preview.jpg)
 
@@ -10,7 +10,7 @@ From the project folder, run `npm ci` once and `npm run dev`. Open the local URL
 
 On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Local pilot** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Guest → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
 
-Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, Ambaing 747, French airports, other scenarios and routes between airports.
+Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, Ambaing 747, French and Canary Islands airports, other scenarios and routes between airports.
 
 Choose **Normal flight**, **Free flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
@@ -24,13 +24,27 @@ For mist on the runway at Samedan, try 95% density from 1,500 to 2,000 m. Change
 
 Daylight advances in real time from the start you choose. Time keeps moving in Map view, pauses with the flight and stays continuous across scenery transfers. Resetting the flight restores your chosen start time.
 
-The simulator uses a repeating equinox day at 46° N with a full moon. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
+The simulator uses a repeating equinox day with a full moon at 46° N in the Alps and 28° N in the Canary Islands. The times are local solar time. The sun crosses the horizon at 06:00 and 18:00, but a ridge can keep a runway in shade longer. The sunrise and sunset presets frame the sun just above the horizon. Runway and taxiway lights, town lights and cabin windows brighten as daylight fades. The landing light comes on automatically near the ground with the gear down.
 
 The Zezna 172 downloads automatically. The simulator generates the sky and clouds locally. Selecting a jet in the aircraft strip or as a runway obstacle downloads that aircraft on first use. You can also save it ahead of time in **Downloads**. Signed-in pilots return to their last selected aircraft. The game checks local files before requesting any missing or damaged data.
 
-The menu always previews your aircraft over Samedan. Changing airports keeps the same 3D view while the flight scenery loads. The progress indicator shows what’s loading and opens **Downloads**. You can keep setting up the flight while you wait. When you switch aircraft, the current plane stays in view until the new model is ready, then fades out as the new one fades in. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still and switches aircraft instantly.
+The menu always previews your aircraft over Samedan. Changing airports keeps the same 3D view while the flight scenery loads. Select the **LOADING** bar to open **Downloads** for file details. You can keep setting up the flight while you wait. When you switch aircraft, the current plane stays in view until the new model is ready, then fades out as the new one fades in. Enable sound to hear the engines at a lower volume in the menu. Your device’s reduced motion setting keeps the preview still and switches aircraft instantly.
 
-Choose an airport or confirm a scenario to load its map. **Samedan** (LSZS) uses the Swiss Alps. **Chambéry** (LFLB) and **Courchevel** (LFLJ) share the French Alps. A Normal flight between countries loads both maps before takeoff and connects them through a marked gate. Browsing the airport and scenario lists requires neither map.
+Choose an airport or confirm a scenario to load its map. **Samedan** (LSZS) uses the Swiss Alps. **Chambéry** (LFLB) and **Courchevel** (LFLJ) share the French Alps. The **Canary Islands** share a single scenery pack. A Normal flight between regions loads both maps before takeoff and connects them through a marked gate. You can browse airports and scenarios before downloading any scenery.
+
+### Canary Islands
+
+For a coastal flyby, choose **Scenarios → Canary Islands → Start flight**. You start offshore at Las Palmas de Gran Canaria, heading south toward Gran Canaria Airport. For an island crossing, try **Normal flight → Canary Islands → Tenerife North (Los Rodeos) → Runway 12** and choose **Canary Islands → Gran Canaria (Las Palmas) → Runway 21R** as your destination. Use the arrows or swipe the airport row for more islands.
+
+![Airport picker showing Fuerteventura, Lanzarote and La Palma](docs/canary-airports.jpg)
+
+The 31.4 MB pack covers 600 × 320 km, with at least 58 km of Atlantic beyond the outer islands. Fly between airports without a map transfer. Water landings use the same waves and buoyancy model as the Alpine lakes. The short strips at El Berriel, El Hierro and La Gomera suit the Zezna 172.
+
+![Gran Canaria Airport and the east coast from 4,200 metres over the Atlantic](docs/gran-canaria.jpg)
+
+Scenery derived from Sentinel-2 and PNOA imagery via IGN Spain, CC BY 4.0 scne.es, and Copernicus WorldDEM-30. See [credits](public/credits.txt).
+
+### Flight controls
 
 ![Zezna 172 flying southwest above the Inn toward Samedan and runway 21](docs/samedan.jpg)
 
@@ -56,19 +70,20 @@ Use **←** and **→** to jump one second, **,** and **.** to step one frame, o
 
 Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Zezna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French airports and both jets still require an online sign-in.
+Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Zezna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French and Canary Islands airports and both jets still require an online sign-in.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
 | Swiss Alps (Samedan) | 31.71 MB | 26.19 MB |
 | French Alps (Chambéry and Courchevel) | 44.67 MB | 29.29 MB |
+| Canary Islands (nine airports) | 31.37 MB | 26.81 MB |
 | Zezna 172 | 0.90 MB | 0.22 MB |
 | Ambus 330 | 1.34 MB | 0.33 MB |
 | Ambaing 747 | 2.20 MB | 0.87 MB |
 
 Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Zezna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
-The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Large textures load at up to 2048 pixels on the longest side in Performance, on touch devices in Adaptive, or when the device reports 4 GB of memory or less. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
+The game remembers your aircraft, volume, mute, camera shake, render mode and battery saver on this device. **Adaptive** adjusts resolution during play and is the default on touch devices. **Performance** reduces resolution and hides trees. Performance mode, Adaptive on touch devices and devices reporting 4 GB of memory or less use smaller textures. The longest side is limited to 1024 pixels for island scenery, 1536 for island runways and 2048 in the Alps. Reload to apply a change to texture size. **Battery saver** limits rendering to 30 FPS while preserving the physics timestep.
 
 The simulator requests a screen wake lock during flight when supported. Switching apps pauses the flight. If the graphics context is lost, wait for the 3D view to return and choose **Resume flight**.
 
@@ -184,11 +199,11 @@ Select **Route map** to preview the route or **Start flight** to go straight to 
 
 Fly through the bright green brackets in order. Fainter brackets show the next turn. If you miss a gate, circle back. Press **M** for the next gate's heading and altitude. After the last gate, touch down on the runway in the selected direction. **R** restarts the whole route at your original departure airport.
 
-On flights between maps, fly through the dark green **END** gate near the edge of the first map. A loading screen shows your destination and runway while the flight pauses. You resume in the air on the other map with the same speed, heading and aircraft settings. The distance counter excludes the jump between maps. Reaching an unmarked edge still pauses the flight.
+On flights between maps, fly through the dark green **END** gate near the edge of the first map. The flight pauses briefly while the next region loads. You resume in the air on the other map with the same speed, heading and aircraft settings. The distance counter excludes the jump between maps. Reaching an unmarked edge still pauses the flight.
 
 | Leaving the French Alps | Loading the Engadin |
 | --- | --- |
-| ![Zezna approaching the END gate for Samedan](docs/end-gate.jpg) | ![Loading screen showing Samedan runway 21](docs/map-transfer.jpg) |
+| ![Zezna approaching the END gate for Samedan](docs/end-gate.jpg) | ![Loading screen with a single progress bar](docs/map-transfer.jpg) |
 
 Courchevel's short runway and surrounding ridges make some combinations experimental, especially uphill departures on 22 and flights in either jet. Try departing downhill on 04 and landing uphill on 22.
 
@@ -205,6 +220,15 @@ Open **Free flight** and choose an airport. Select **Runway**, **Taxiway**, **Pa
 | Chambéry (LFLB) | 36 north or 18 south | A1 near 36 or A2 near 18 | Stand 01 north or 02 south |
 | Courchevel (LFLJ) | 04 downhill or 22 uphill | A east or B west | Stand 01 east or 02 west |
 | Samedan (LSZS) | 03 northeast or 21 southwest | A main apron or B east midfield | Stand 01 south or 02 north |
+| Gran Canaria / Las Palmas (GCLP) | 03L, 21R, 03R, 21L | A, B | 01, 02 |
+| Tenerife North / Los Rodeos (GCXO) | 12, 30 | A, B | 01, 02 |
+| Tenerife South (GCTS) | 07, 25 | A, B | 01, 02 |
+| Fuerteventura (GCFV) | 01, 19 | A, B | 01, 02 |
+| Lanzarote (GCRR) | 03, 21 | A, B | 01, 02 |
+| La Palma (GCLA) | 36, 18 | A, B | 01, 02 |
+| La Gomera (GCGM) | 09, 27 | A, B | 01, 02 |
+| El Hierro (GCHI) | 16, 34 | A, B | 01, 02 |
+| El Berriel (GCLB) | 07, 25 | A, B | 01, 02 |
 
 The orange marker shows your start and heading. The chart rotates to fit the runway. The north arrow shows its orientation. Taxiway and stand names describe the simplified simulator scenery.
 
@@ -223,6 +247,7 @@ Open **Scenarios** to see the airborne starts. Swipe or use the arrows to browse
 | Alpine flight | Airborne near Courchevel, in a gentle right turn |
 | Water landing | Lac du Bourget, set up for a water landing |
 | Engadin valley | Above the Inn valley, heading southwest toward Samedan |
+| Canary Islands | Over the Atlantic off Las Palmas at 1,150 m, heading south |
 
 Press **R** to restart the same flight with the same aircraft. The Zezna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on both jets.
 
@@ -303,7 +328,8 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
 - `src/airport.ts` parks Zeznas at Courchevel and Zeznas and Ambus 330s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
 - `src/plane.ts` and `src/tornSkin.ts` subdivide the original hull mesh, blend permanent folds across adjacent panels and let torn faces travel with their own fragments. Each jet has a simplified floor and frame webs inside the skin. The same deformation drives the shadow pass. Gear, propeller, control surfaces and scorch marks stay local to each aircraft. `src/effects.ts` handles smoke, ignition, sparks, dust, spray, tyre puffs and Web Audio. Particle scatter is cosmetic.
-- `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near either boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section.
+- `src/world.ts` and `src/terrain.ts` share elevation data with local runway grading. The French map covers roughly 110 × 82 km. The Swiss map covers about 61 × 61 km. Near each map boundary the simulator pauses so you can reset the current flight or return to the main menu. Buildings use approximate collision boxes and aircraft use contact spheres per section.
+- The Canary Islands use Sentinel-2 satellite imagery from Spain’s IGN and PNOA orthophotos around airports and Las Palmas. The island photos are capped at 2048 pixels on the longest side. Separate runway photos retain 50–73 cm per pixel at standard quality. Some areas are blurred in the source photos. Copernicus GLO-30 heights are resampled to a 40 m grid in UTM zone 28N. The terrain meets the ocean at sea level. Coastlines, airport grades and terminal footprints are approximate.
 - In the Engadin, Sentinel-2 satellite imagery covers the region. SWISSIMAGE aerial photos cover 16 × 16 km around LSZS, with 25 cm pixels on the airfield. The terrain combines Mapzen heights with a 5 m grid derived from swissALTI3D near the airport. The runway grade follows a fit to the surveyed centreline. Headings use Swiss grid north. `src/samedan.ts` renders 1,232 simplified swissBUILDINGS3D footprints as one box each. All windows, doors, signs and roof details are textures. Larger lakes use water contact physics and retain the photographed surface.
 - Surface response depends on local slope, airport pavement and a map estimated from imagery and elevation. Grass and woodland allow the aircraft to dig in, and rock resists penetration.
 - `src/water.ts` draws moving waves, wind ripples and foam. Standard and High quality reflect the scene on nearby water. Performance mode uses sky reflections. The renderer and physics share lake masks, elevations and wave heights. Each immersed section contributes buoyancy, drag, planing lift and impact loads. A gentle ditching can leave the hull floating. Engines lose thrust as they fill with water and detached engines can sink. The model uses estimated coefficients and omits detailed flooding and lakebed depths.
@@ -331,11 +357,13 @@ The earlier ground-impact examples below were captured in the running simulator 
 - `scripts/ambus-test.ts` checks manual trim and steep banks on the 747, plus bank hold, flight protections and flare mode on the 330. Both jets go through flap detents, takeoff and a full-stop landing.
 - `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all three aircraft.
 - `scripts/shell-test.ts` sends a detached nacelle across the Ambus 330 at different speeds, heights and stations. It checks near misses, permanent dents, local roof and belly tears, damage across a joint, mass conservation, repeatable debris trajectories, mesh separation and reset.
-- `npm test` checks all 36 Normal flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all six Free flight approach directions, ground starts and resets for all three aircraft at all 18 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `npm test` checks all 676 Normal flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all 26 Free flight approach directions, ground starts and resets for all three aircraft at all 74 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, independent map and aircraft removal, graphics recovery and updates.
-- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays the jet download and checks that runway obstacles reuse the saved aircraft. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. Set `TEST_URL` to check another server built with an account API origin.
+- `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays the jet download and checks that runway obstacles reuse the saved aircraft. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. The local run also compares runway and ocean pixels from 4,200 m above the Atlantic to catch water drawing over Gran Canaria Airport. Set `TEST_URL` to check another server built with an account API origin.
 - Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from the three GLB files in `models/`. It leaves the source files intact. To rebuild only the 747, run `python scripts/ambaing.py` on its own. Run `node scripts/preview-fleet.mjs` to render the aircraft thumbnails. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
+
+To regenerate the Canary Islands pack, install pyproj alongside the preprocessing dependencies and run `python scripts/canaries.py`. Source tiles are cached under `.cache/canarias`. The script writes the scenery and `src/canary-grid.json`. Then run `node scripts/preview-canaries.mjs` to capture the nine airports and Las Palmas coast with the in-game terrain and ocean renderer. The IGN service updates its imagery periodically.
 
 To rebuild just the Swiss map, install pyproj and Shapely alongside the preprocessing dependencies and run `python scripts/engadin.py`. The script downloads source tiles to `.cache`, then exports the photos, elevation grids, surface classes and simplified building footprints.
 

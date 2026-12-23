@@ -12,7 +12,7 @@ import { aircraftLights, groundLights } from './lights'
 import { aircraftLayer, cockpit, pilotView } from './cockpit'
 import { models, type Model } from './aircraft'
 import { makePlane } from './plane'
-import { airportTraffic, frenchAirports } from './airport'
+import { airportTraffic, frenchAirports, islandTerminals } from './airport'
 import { samedan } from './samedan'
 import { particles } from './effects'
 import { sunFlare, vignette } from './lens'
@@ -20,7 +20,7 @@ import { water } from './water'
 import { guidance } from './guidance'
 import { aircraftFade, MenuFlight, propellerBlur } from './menuFlight'
 import { obstacles, stepTime } from './flight'
-import { inEngadin, height, rad, clamp, smooth } from './world'
+import { regionKey, height, rad, clamp, smooth } from './world'
 
 function build() {
   const scene = new T.Group(),
@@ -50,13 +50,13 @@ function build() {
   sun.shadow.camera.layers.enable(aircraftLayer)
   sun.layers.enable(aircraftLayer)
   ambient.layers.enable(aircraftLayer)
-  // Both regions register collision boxes. Clear them once, before either is built.
+  // Clear collision boxes once before building any region.
   obstacles.length = 0
   const fields = airportTraffic(parked, sim.geos)
   scene.add(sky, shade, flare, terrain.group, markers.group, fields.group, ambient, sun, sun.target)
   const ground = new Set<ReturnType<typeof groundLights>>()
-  function addLights(group: T.Group, buildings?: Float32Array) {
-    const lamps = groundLights(buildings)
+  function addLights(group: T.Group, buildings?: Float32Array, ocean = false) {
+    const lamps = groundLights(buildings, ocean)
     // Draw before the clouds so runway and town lights fade into mist.
     lamps.renderOrder = -91
     ground.add(lamps)
@@ -75,6 +75,7 @@ function build() {
   }
   let france: ReturnType<typeof buildFrance> | undefined
   let village: T.Group | undefined
+  let ocean: ReturnType<typeof water> | undefined
 
   const valley = new T.Group()
   scene.add(valley)
@@ -115,11 +116,21 @@ function build() {
     quality: number,
     f: typeof sim.f,
   ) {
-    const swiss = inEngadin(f.p.x)
+    const region = regionKey(f.p)
+    const swiss = region === 'engadin'
+    const canaries = !sim.menu && region === 'canaries'
+    const french = !sim.menu && region === 'region'
+    if (canaries && !ocean) {
+      ocean = water(true)
+      ocean.group.add(islandTerminals())
+      addLights(ocean.group, undefined, true)
+      scene.add(ocean.group)
+    }
+    if (ocean) ocean.group.visible = canaries
     valley.visible = !!sim.menu
     shade.visible = !sim.menu
     terrain.group.visible = fields.group.visible = !sim.menu
-    if (!sim.menu && !swiss) france ??= buildFrance()
+    if (french) france ??= buildFrance()
     if (!sim.menu && swiss && !village) {
       village = samedan(sim.buildings!)
       addLights(village, sim.buildings)
@@ -127,7 +138,7 @@ function build() {
     }
     if (village) village.visible = !sim.menu && swiss
     if (france) {
-      france.group.visible = !sim.menu && !swiss
+      france.group.visible = french
       france.forest.visible = quality >= 1
     }
     const scale = f.spec.scale
@@ -231,7 +242,8 @@ function build() {
     }
     if (!sim.menu) terrain.update(plane.group.position)
     markers.update(sim.displayedRoute, f.p, camera)
-    if (!sim.menu && !swiss) france?.lakes.update(f, camera, quality, sim.replay)
+    if (canaries) ocean?.update(f, camera, quality, sim.replay)
+    if (french) france?.lakes.update(f, camera, quality, sim.replay)
     fx.update(camera)
     sky.position.copy(camera.position)
     flare.visible = solar.value.y > 0
@@ -334,6 +346,7 @@ function build() {
     pilot.dispose()
     markers.dispose()
     france?.lakes.dispose()
+    ocean?.dispose()
     shade.geometry.dispose()
     shade.material.dispose()
     flare.dispose()

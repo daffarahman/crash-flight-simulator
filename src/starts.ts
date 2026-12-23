@@ -1,4 +1,5 @@
-import { B, J, S, fields, type Field } from './world.ts'
+import { airfields, layouts } from './canaries.ts'
+import { B, J, S, fields, granCanaria, parallel, type Field } from './world.ts'
 
 export const positions = ['Runway', 'Taxiway', 'Parking'] as const
 export type GroundStart = {
@@ -24,6 +25,29 @@ function departures(field: Field): GroundStart[] {
     turn: number,
   ): GroundStart {
     return { kind, field, title, detail, d, r, course: (course + (turn < 0 ? turn + 360 : turn)) % 360 }
+  }
+  if (field.island) {
+    const {
+      taxi: [a, b, t],
+      stands: [u, v, p],
+    } = layouts[field.island]
+    const direction = (angle: number) =>
+      ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'][
+        Math.round(angle / 45) % 8
+      ]
+    const runways = [
+      spot('Runway', 'Runway ' + ends[0], direction(course), inset, 0, 0),
+      spot('Runway', 'Runway ' + ends[1], direction(course + 180), length - inset, 0, 180),
+    ]
+    if (field === parallel) return runways
+    const turn = p < 0 ? 90 : -90
+    return [
+      ...runways,
+      spot('Taxiway', 'Taxiway A', 'Near RWY ' + ends[0], a, t, 0),
+      spot('Taxiway', 'Taxiway B', 'Near RWY ' + ends[1], b, t, 180),
+      spot('Parking', 'Stand 01', 'Apron', u, p, turn),
+      spot('Parking', 'Stand 02', 'Apron', v, p, turn),
+    ]
   }
   if (field === S)
     return [
@@ -55,13 +79,18 @@ function departures(field: Field): GroundStart[] {
   ]
 }
 
-export const groundStarts = fields.flatMap(departures)
+export const groundStarts = [...fields, parallel].flatMap(departures)
+export function positionChoices(field: Field, kind: GroundStart['kind']) {
+  if (kind === 'Runway' && field.id === 'GCLP')
+    return [...startsAt(granCanaria, kind), ...startsAt(parallel, kind)]
+  return startsAt(field, kind)
+}
 export function startsAt(field: Field, kind: GroundStart['kind']) {
   return groundStarts.filter((s) => s.field === field && s.kind === kind)
 }
 export function changeAirport(spot: GroundStart, field: Field) {
   const slot = startsAt(spot.field, spot.kind).indexOf(spot)
-  return startsAt(field, spot.kind)[slot]
+  return startsAt(field, spot.kind)[slot] ?? startsAt(field, 'Runway')[0]
 }
 export type AirStart = {
   field: Field
@@ -75,6 +104,10 @@ export function runwayNumber({ field, course }: GroundStart) {
 // Samedan 21 has a displaced landing threshold. Runway starts still use the full strip.
 export function landingThreshold(runway: GroundStart) {
   const { field, course } = runway
+  if (field.island) {
+    const { offset, reverse } = airfields[field.island]
+    return course === field.course ? offset : field.length - reverse
+  }
   return course === field.course ? 0 : field.length - (field === S ? 110 : 0)
 }
 export function finalApproach(runway: GroundStart): AirStart {
@@ -91,6 +124,12 @@ export const airborne: AirStart[] = [
   { kind: 'cruise', field: J, title: 'Alpine flight', description: 'Above the Courchevel valley' },
   { kind: 'water', field: B, title: 'Water landing', description: 'Lac du Bourget' },
   { kind: 'cruise', field: S, title: 'Engadin valley', description: 'Over Samedan, Switzerland' },
+  {
+    kind: 'cruise',
+    field: granCanaria,
+    title: 'Canary Islands',
+    description: 'Las Palmas coast, Gran Canaria',
+  },
 ]
 // Keep Flight.reset's numeric presets independent of the Scenarios menu.
 export const quickStarts: FlightStart[] = [

@@ -281,6 +281,19 @@
   z-index: -2;
   opacity: 0.78;
 }
+/* Allow for the skew at each corner without zooming into the runway. */
+.scenery.airports img {
+  inset-inline: calc(var(--top-row) * -0.1);
+  width: calc(100% + var(--top-row) * 0.2);
+}
+.airports button:not(.locked) img {
+  opacity: 1;
+}
+.scenery.airports button:has(img)::before {
+  background:
+    linear-gradient(28deg, #090c11b8, transparent 72%),
+    linear-gradient(transparent 15%, #090c1166 70%, #090c11a6);
+}
 .scenery small {
   display: flex;
   align-items: center;
@@ -296,6 +309,31 @@
 }
 .french-flag {
   background: linear-gradient(90deg, #164ab5 33%, white 33% 67%, #f03845 67%);
+}
+.spanish-flag {
+  background: linear-gradient(#c91531 25%, #ffc72c 25% 75%, #c91531 75%);
+}
+.menu-page .airport-arrow {
+  min-width: 44px;
+  padding: 0 12px;
+}
+.airport-arrow:hover {
+  color: var(--accent);
+}
+.menu .island-list {
+  grid-auto-columns: calc((100% - 6px) / 3);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.island-list button {
+  scroll-snap-align: start;
+}
+@media (max-width: 640px) {
+  .menu .island-list {
+    grid-auto-columns: calc((100% - 3px) / 2);
+  }
 }
 .swiss-flag {
   background:
@@ -418,7 +456,9 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .fleet button::after {
-    transition: border-bottom-color 180ms, border-bottom-width 180ms;
+    transition:
+      border-bottom-color 180ms,
+      border-bottom-width 180ms;
   }
 }
 @media (max-width: 510px) {

@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
+import { loadCanaries, atlantic } from '../src/canaries.ts'
 import { Flight, stepTime } from '../src/flight.ts'
 import { testFlightDamage } from './flight-damage.ts'
 import { testShell } from './shell-test.ts'
@@ -30,6 +31,10 @@ import {
   J,
   S,
   engadinX,
+  fields,
+  canaryFields,
+  regionKey,
+  parallel,
   boundary,
   nearest,
   height,
@@ -58,6 +63,25 @@ import {
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 loadEngadin(readFileSync('public/engadin.bin').buffer)
+loadCanaries(readFileSync('public/canaries.bin').buffer)
+assert.equal(canaryFields.length, 9)
+for (const f of [...canaryFields, parallel]) {
+  assert(boundary(f.x, f.z) > 60000)
+  assert.equal(nearest(f.x, f.z), f)
+}
+assert(height(-81100, 271500) > 3650, 'Teide massif')
+for (const [x, z] of [
+  [-260000, 320000],
+  [-15000, 272000],
+  [275000, 210000],
+  [0, 367000],
+]) {
+  assert.equal(surfaceAt(x, z), 'water')
+  assert.equal(waterAt(x, z), atlantic)
+  assert.equal(height(x, z), 0)
+  assert.equal(height(x, z, 23), waveHeight(x, z, 23))
+}
+assert.equal(boundary(atlantic.x, 300000), 0)
 testFlightDamage()
 testJet('330')
 testJet('747')
@@ -275,8 +299,14 @@ console.log('Runway intercepts, camera-independent flight path passed')
 
 assert.deepEqual(
   airborne.map((start) => start.kind),
-  ['cruise', 'water', 'cruise'],
+  ['cruise', 'water', 'cruise', 'cruise'],
 )
+for (const model of models) {
+  f.reset(airborne[3], model)
+  assert(!f.limit && f.agl > 1000 && waterAt(f.p.x, f.p.z))
+  run(20)
+  assert(!f.crashed && f.agl > 600)
+}
 assert.equal(nearest(engadinX, 0), S)
 assert.equal(boundary(engadinX, 0), 30720)
 assert(height(engadinX + 8000, 0) > 2000)
@@ -483,7 +513,7 @@ function run(seconds: number, control = () => {}) {
     assert(Math.abs(f.q.length() - 1) < 0.000001)
   }
 }
-for (const field of [B, J, S])
+for (const field of [...fields, parallel])
   for (const d of [0, 65, 156, 410, field.length]) {
     const p = field.at(d)
     assert(Math.abs(height(p.x, p.z) - p.y) < 0.01)
@@ -522,7 +552,7 @@ for (const start of groundStarts) {
   }
 }
 console.log('All aircraft hold, roll and reset at all runway, taxiway and parking starts')
-for (const field of [B, J, S]) {
+for (const field of [...fields, parallel]) {
   for (const runway of startsAt(field, 'Runway')) {
     for (const model of models) {
       f.reset(finalApproach(runway), model)
@@ -540,15 +570,15 @@ for (const field of [B, J, S]) {
     }
   }
 }
-console.log('Free Flight final approaches start clear of terrain on all six runway headings')
+console.log('Free Flight final approaches start clear of terrain on every runway heading')
 const runways = groundStarts.filter((s) => s.kind === 'Runway')
 const routes = runways.flatMap((start) => runways.map((landing) => planRoute(start, landing)))
-assert.equal(routes.length, 36)
+assert.equal(routes.length, 26 ** 2)
 for (const route of routes) {
   const flight = new NormalFlight(route)
   f.reset(route.start, '172')
   const origin = f.p.clone()
-  const crossMap = (route.start.field === S) !== (route.destination === S)
+  const crossMap = regionKey(route.start.field) !== regionKey(route.destination)
   assert.equal(route.gates.filter((g) => g.entry).length, crossMap ? 1 : 0)
   assert.equal(route.landing.title, 'Runway ' + route.runway)
   assert(Math.abs(flight.remaining(origin) - route.distance) < 2)
@@ -635,7 +665,7 @@ for (const route of routes) {
   assert.equal(sim.normalFlight, undefined)
 }
 console.log(
-  'All 36 Normal Flight routes passed clearance, gate order, transfers, distance, landing direction, crash and restart checks',
+  'All 676 Normal Flight routes passed clearance, gate order, transfers, distance, landing direction, crash and restart checks',
 )
 f.reset(groundStarts[0], '172')
 f.touch.yaw = -0.4
@@ -933,7 +963,9 @@ console.log('Low rebound slide, nose crush, steep breakup and exact repeatabilit
 
 const flat = impact(),
   grass = impact({ across: 43 }),
-  lake = impact({ along: -1700 })
+  lake = impact({ along: -1700 }),
+  ocean = impact({ field: canaryFields[0], along: 6500 })
+assert(ocean.surfaces.includes('water') && ocean.effects.has('spray'))
 assert(
   flat.surfaces.includes('pavement') && grass.surfaces.includes('grass') && lake.surfaces.includes('water'),
 )
@@ -1317,7 +1349,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
   const fields = airportTraffic(meshes, fleet)
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
-  for (const field of [B, J, S]) {
+  for (const field of [B, J, S, ...canaryFields, parallel]) {
     const [reverse, forward] = startsAt(field, 'Runway')
     for (const model of models) {
       sim.launch(finalApproach(reverse), model)
@@ -1335,7 +1367,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
       assert(Math.abs(Math.cos((target.hdg - reverse.course) * rad)) < 1e-6)
       for (const wheel of target.spec.wheels) {
         const p = target.at(wheel)
-        assert(Math.abs(p.y - height(p.x, p.z) - (field === S ? 0 : runwaySurface)) < 0.04)
+        assert(Math.abs(p.y - height(p.x, p.z) - (field === S || field.island ? 0 : runwaySurface)) < 0.04)
       }
       for (let i = 0; i < 240; i++) sim.f.step(stepTime, fields.traffic)
       assert(target.parked && target.brake && !target.frame.active && target.elapsed === 0)
@@ -1372,7 +1404,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
     assert.equal(sim.runwayObstacle, undefined)
   }
 }
-console.log('Optional runway aircraft placement, collision, restart and removal passed at all three airports')
+console.log('Optional runway aircraft placement, collision, restart and removal passed at all airports')
 
 // Place two aircraft nose-to-nose with the player rolling on the pavement.
 function apronImpact(model: Model, target: Model, speed: number, offset = 0, recorder?: FlightRecorder) {

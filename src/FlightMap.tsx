@@ -3,7 +3,7 @@ import { TaxiMap, silhouettes } from './AirportChart'
 import { photoURL } from './downloads'
 import { sim } from './sim'
 import { bounds } from './terrain'
-import { clamp, fieldsAt, inEngadin, nearest } from './world'
+import { clamp, fieldsAt, nearest, regionKey, regionName } from './world'
 
 function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number) => number; scale: number }) {
   const { displayedFlight: f, displayedRoute: flight } = sim
@@ -37,7 +37,7 @@ function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number)
           )}
         </g>
       )}
-      {fieldsAt(f.p.x).map((field) => {
+      {fieldsAt(f.p.x, f.p.z).map((field) => {
         const length = field.length * scale
         const side = field.x > f.p.x ? 1 : -1
         return (
@@ -75,10 +75,9 @@ export function FlightMap({ touch }: { touch: boolean }) {
     f.ias < 45 &&
     !f.crashed &&
     field.weight(field.along(f.p.x, f.p.z), field.across(f.p.x, f.p.z)) > 0.9
-  const swiss = inEngadin(f.p.x)
-  const key = taxi ? field.id.toLowerCase() : swiss ? 'engadin' : 'region'
+  const key = taxi ? field.id.toLowerCase() : regionKey(f.p)
   const map = bounds(key)
-  const span = taxi ? (field.alpine ? 520 : 950) : 18000
+  const span = taxi ? (field.alpine ? 520 : 950) : field.island ? 62000 : 18000
   // Track the aircraft until a photo edge reaches the viewport. Only zoom in
   // if needed to keep the marker clear of the tapes, joystick and throttle.
   const marginX = Math.min(width / 2, touch ? 390 : 180)
@@ -94,11 +93,7 @@ export function FlightMap({ touch }: { touch: boolean }) {
   const top = clamp(f.p.z - height / (2 * scale), map.y, map.y + map.w - height / scale)
   const x = (v: number) => (v - left) * scale
   const z = (v: number) => (v - top) * scale
-  const label = taxi
-    ? field.name + ' taxi map'
-    : swiss
-      ? 'Moving map of the Engadin'
-      : 'Moving map of the French Alps'
+  const label = taxi ? field.name + ' taxi map' : 'Moving map of the ' + regionName(f.p)
   return (
     <div className="flight-map" ref={ref}>
       <svg width="100%" height="100%" role="img" aria-label={label}>

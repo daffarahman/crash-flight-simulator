@@ -1,0 +1,47 @@
+/* Shared by the initial HTML, flight setup and inter-region transfers. */
+.loading-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: var(--bar, #242527);
+  color: white;
+  pointer-events: auto;
+}
+.loading-screen strong {
+  font: 600 clamp(18px, 2vw, 26px)/1 var(--sans, system-ui);
+  letter-spacing: 0.14em;
+  padding-left: 0.14em;
+}
+.loading-screen progress {
+  width: min(240px, 68vw);
+  height: 5px;
+}
+.loading-screen progress,
+.loading-pack progress:indeterminate {
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  background: linear-gradient(var(--accent, #ff893e) 0 0) center / 38% 100% no-repeat #515255;
+}
+.loading-screen progress::-webkit-progress-bar,
+.loading-pack progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+.loading-screen progress::-moz-progress-bar,
+.loading-pack progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading-screen progress,
+  .loading-pack progress:indeterminate {
+    animation: loading-slide 1.1s ease-in-out infinite alternate;
+  }
+}
+@keyframes loading-slide {
+  from { background-position: left; }
+  to { background-position: right; }
+}

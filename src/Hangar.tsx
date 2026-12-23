@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   HardDriveDownload,
   Keyboard,
@@ -17,7 +19,7 @@ import { aircraftPacks, download, mb, starter, type Pack } from './downloads'
 import { InstallButton, MenuStatus, UpdateButton } from './Offline'
 import { AccountButton, accountsEnabled, localPilot } from './Account'
 import { sim } from './sim'
-import { fields, S, type Field } from './world'
+import { canaryFields, fields, granCanaria, losRodeos, S, type Field } from './world'
 import './hangar.css'
 
 function lockedOption(name: string) {
@@ -39,31 +41,80 @@ function lockedOption(name: string) {
 export function Airports({
   label,
   choose,
+  islands = false,
 }: {
   label: 'Departure' | 'Destination' | 'Free flight airport'
   choose: (field: Field) => void
+  islands?: boolean
 }) {
+  const row = useRef<HTMLDivElement>(null)
+  function scroll(direction: number) {
+    const strip = row.current!
+    const width = strip.clientWidth
+    strip.scrollBy({
+      left: direction * width,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  const choices = islands ? canaryFields : fields.filter((f) => !f.island)
   return (
-    <div className="hangar-row scenery airports" role="group" aria-label={label}>
-      {fields.map((field) => (
-        <button
-          key={field.id}
-          onClick={() => choose(field)}
-          aria-label={field.name}
-          title={field.name + ' · ' + field.length.toLocaleString('en-US') + ' m runway'}
-          {...(!sim.canVisit(field) && lockedOption(field.name))}
-        >
-          <img src={'/preview-' + field.id + '.jpg'} alt="" draggable={false} />
-          <small>
-            <span className={field === S ? 'swiss-flag' : 'french-flag'} aria-hidden="true" />
-            {label === 'Departure' ? 'From ' : label === 'Destination' ? 'To ' : ''}
-            {field.id}
-          </small>
-          <strong>{field.name}</strong>
-          {!sim.canVisit(field) && <LockKeyhole />}
+    <>
+      {islands && (
+        <button className="airport-arrow" aria-label="Previous airports" onClick={() => scroll(-1)}>
+          <ChevronLeft />
         </button>
-      ))}
-    </div>
+      )}
+      <div
+        ref={row}
+        className={'hangar-row scenery airports' + (islands ? ' island-list' : '')}
+        role="group"
+        aria-label={label}
+      >
+        {choices.map((field) => (
+          <button
+            key={field.id}
+            onClick={() => choose(field)}
+            aria-label={
+              field === granCanaria
+                ? 'Gran Canaria · Las Palmas'
+                : field === losRodeos
+                  ? 'Tenerife North · Los Rodeos'
+                  : field.name
+            }
+            title={field.name + ' · ' + field.length.toLocaleString('en-US') + ' m runway'}
+            {...(!sim.canVisit(field) && lockedOption(field.name))}
+          >
+            <img src={'/preview-' + field.id + '.jpg'} alt="" draggable={false} />
+            <small>
+              <span
+                className={field.island ? 'spanish-flag' : field === S ? 'swiss-flag' : 'french-flag'}
+                aria-hidden="true"
+              />
+              {label === 'Departure' ? 'From ' : label === 'Destination' ? 'To ' : ''}
+              {field.id}
+            </small>
+            <strong>{field.name}</strong>
+            {field === granCanaria && <small>Las Palmas</small>}
+            {field === losRodeos && <small>Los Rodeos</small>}
+            {!sim.canVisit(field) && <LockKeyhole />}
+          </button>
+        ))}
+        {!islands && (
+          <button onClick={() => sim.menuNext('canary-airports')} aria-label="Canary Islands">
+            <img src="/preview-canaries.jpg" alt="" draggable={false} />
+            <small>
+              <span className="spanish-flag" aria-hidden="true" />9 airports
+            </small>
+            <strong>Canary Islands</strong>
+          </button>
+        )}
+      </div>
+      {islands && (
+        <button className="airport-arrow" aria-label="Next airports" onClick={() => scroll(1)}>
+          <ChevronRight />
+        </button>
+      )}
+    </>
   )
 }
 
@@ -176,9 +227,9 @@ function GameMenu() {
   )
 }
 
-type HangarProps = { children: ReactNode; loadingField?: Field; missing?: Pack }
+type HangarProps = { children: ReactNode; missing?: Pack }
 
-export function Hangar({ children, loadingField, missing }: HangarProps) {
+export function Hangar({ children, missing }: HangarProps) {
   const preview = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const space = preview.current!
@@ -198,7 +249,7 @@ export function Hangar({ children, loadingField, missing }: HangarProps) {
     <>
       {children}
       <div className="preview-space" ref={preview}>
-        <MenuStatus missing={missing} field={loadingField} />
+        <MenuStatus missing={missing} />
       </div>
       <footer className="menu-tools">
         <GameMenu />

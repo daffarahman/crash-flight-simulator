@@ -17,6 +17,7 @@ export type Panel = 'controls' | 'settings' | 'weather' | 'pause' | 'downloads' 
 export type MenuStep =
   | 'mode'
   | 'normal'
+  | 'canary-airports'
   | 'takeoff'
   | 'destination'
   | 'landing'
@@ -77,7 +78,10 @@ export const sim = {
   departure: guestRunway,
   runwayObstacle: undefined as Flight | undefined,
   get airStart() {
-    return airborne.find((start) => start.field === this.departure.field)!
+    return (
+      airborne.find((start) => start.field === this.departure.field) ??
+      airborne.find((start) => start.field.island)!
+    )
   },
   route: planRoute(guestRunway, guestRunway),
   canVisit(field: Field) {

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { B, J, Field, rad, height, runwaySurface } from './world'
+import { B, J, Field, canaryFields, rad, height, runwaySurface } from './world'
 import { Flight, obstacles } from './flight'
 import { startsAt } from './starts'
 import { aircraft, type Model } from './aircraft'
@@ -200,6 +200,88 @@ export function airportTraffic(parked: Parked, geos: Geometry) {
     })
   }
   return { group, traffic, park, reset, update }
+}
+
+// Approximate terminal footprints measured in the runway orthophotos.
+// Leave the real aprons, painted markings and taxi lanes visible.
+export function islandTerminals() {
+  const layout: Record<string, number[][]> = {
+    GCLP: [
+      [2100, -520, 635, 90, 19],
+      [1740, -528, 82, 110, 24],
+      [2450, -505, 60, 69, 14],
+      [960, -500, 185, 54, 12],
+      [620, -486, 80, 51, 13],
+    ],
+    GCXO: [
+      [968, -361, 238, 84, 17],
+      [736, -343, 124, 49, 11],
+      [1240, -334, 135, 43, 11],
+    ],
+    GCTS: [
+      [1180, -513, 645, 87, 17],
+      [932, -527, 123, 127, 21],
+      [665, -485, 100, 51, 11],
+    ],
+    GCFV: [
+      [2230, -471, 600, 86, 15],
+      [2430, -522, 165, 65, 20],
+      [1160, -422, 159, 76, 12],
+    ],
+    GCRR: [
+      [1780, -455, 400, 75, 15],
+      [1520, -553, 184, 70, 14],
+      [2090, -486, 101, 71, 11],
+    ],
+    GCLA: [
+      [541, 269, 400, 73, 17],
+      [830, 260, 69, 54, 11],
+    ],
+    GCGM: [[1030, -174, 130, 40, 10]],
+    GCHI: [[780, -131, 109, 31, 8]],
+    GCLB: [[140, -220, 100, 61, 7]],
+  }
+  const group = new T.Group()
+  const wall = facade()
+  const roof = new T.MeshStandardMaterial({ color: 0xd5d2c8 })
+  const box = new T.BoxGeometry()
+  for (const f of canaryFields) {
+    for (const [d, r, length, width, rise] of layout[f.id]) {
+      const p = f.at(d, r)
+      const top = height(p.x, p.z) + rise
+      const yaw = -f.course * rad
+      let floor = top - rise - 2
+      for (const a of [-1, 1])
+        for (const b of [-1, 1]) {
+          const corner = f.at(d + (a * length) / 2, r + (b * width) / 2)
+          floor = Math.min(floor, height(corner.x, corner.z) - 1)
+        }
+      const size = new T.Vector3(width, top - floor, length)
+      p.y = (floor + top) / 2
+      obstacles.push({ p, size: size.clone().multiplyScalar(0.5), yaw })
+      // Divide long concourses into bays to keep window scale consistent.
+      const bays = Math.ceil(length / 72)
+      const mesh = new T.InstancedMesh(box, wall, bays)
+      for (let i = 0; i < bays; i++) {
+        const center = f.at(d + length * ((i + 0.5) / bays - 0.5), r)
+        center.y = p.y
+        mesh.setMatrixAt(
+          i,
+          new T.Matrix4()
+            .makeRotationY(yaw)
+            .scale(new T.Vector3(width, size.y, length / bays))
+            .setPosition(center),
+        )
+      }
+      mesh.castShadow = mesh.receiveShadow = true
+      const cap = new T.Mesh(box, roof)
+      cap.position.set(p.x, top + 0.45, p.z)
+      cap.rotation.y = yaw
+      cap.scale.set(width + 3, 0.95, length + 3)
+      group.add(mesh, cap)
+    }
+  }
+  return group
 }
 
 export function frenchAirports(park: ReturnType<typeof airportTraffic>['park']) {

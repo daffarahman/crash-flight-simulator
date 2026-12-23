@@ -169,7 +169,7 @@ try {
   assert.deepEqual(await savedFiles(), ['/172.bin', '/172.json'])
   await click('.fleet button:has-text("Zezna")')
   await click('.flight-modes button:has-text("Free flight")')
-  assert(!seen.has('/engadin.bin') && !seen.has('/alps.bin'))
+  assert(!seen.has('/engadin.bin') && !seen.has('/alps.bin') && !seen.has('/canaries.bin'))
   await click('.scenery button:has-text("Samedan")')
   await wait('.pack-status:has-text("Retry scenery")')
   assert.match(await page.locator('.pack-status').innerText(), /404/)
@@ -414,7 +414,7 @@ try {
   assert(
     await page
       .locator('.hangar-row img')
-      .evaluateAll((images) => images.length === 6 && images.every((image) => image.naturalWidth > 0)),
+      .evaluateAll((images) => images.length === 7 && images.every((image) => image.naturalWidth > 0)),
   )
   assert.equal(await page.locator('.fleet button:disabled').count(), 2)
   assert.equal(await page.locator('.scenery button:disabled').count(), 2)
@@ -443,7 +443,18 @@ try {
   await wait('[aria-label="Download French Alps"]')
   await wait('.offline-summary:has-text("Ready for offline flight")')
   assert.deepEqual(await savedFiles(), swissFiles)
-  console.log('Reconnection and independent French map save and removal passed')
+  assert(!seen.has('/canaries.bin'))
+  await click('[aria-label="Download Canary Islands"]')
+  await wait('[aria-label="Remove Canary Islands"]')
+  assert.equal(seen.get('/canaries.bin'), 1)
+  const islandFiles = await savedFiles()
+  for (const file of ['/canaries.jpg', '/tenerife.jpg', '/gclp-1.jpg', '/gcxo-0.jpg'])
+    assert(islandFiles.includes(file), file)
+  await click('[aria-label="Remove Canary Islands"]')
+  await click('.pack-buttons button:text-is("Remove")')
+  await wait('[aria-label="Download Canary Islands"]')
+  assert.deepEqual(await savedFiles(), swissFiles)
+  console.log('Reconnection and independent French and Canary Islands map save and removal passed')
   await network(true)
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext

@@ -28,7 +28,6 @@ import { checkSession } from './Account'
 import {
   aircraftPacks,
   download,
-  mapPack,
   missingPack,
   sceneryPacks,
   starter,
@@ -141,11 +140,11 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
   let label = 'Start flight'
   if (checking) label = 'Checking…'
   else if (missing) {
-    if (missing.busy) label = 'Loading…'
+    if (missing.busy) label = 'LOADING'
     else if (!online) label = 'Offline'
     else if (missing.error) label = missing.model ? 'Retry aircraft' : 'Retry scenery'
     else label = 'Download'
-  } else if (!sim.ready) label = 'Loading…'
+  } else if (!sim.ready) label = 'LOADING'
   const waiting = checking || (missing ? missing.busy : !sim.ready)
   return (
     <>
@@ -176,9 +175,11 @@ function StartButton({ plan, obstacle }: { plan: FlightStart | Route; obstacle?:
         aria-busy={waiting || undefined}
         disabled={applying || waiting || (!!missing && !online)}
       >
-        <span className="mode-symbol">
-          {waiting ? <LoaderCircle className="menu-spinner" /> : <PlaneTakeoff />}
-        </span>
+        {(!waiting || checking) && (
+          <span className="mode-symbol">
+            {checking ? <LoaderCircle className="menu-spinner" /> : <PlaneTakeoff />}
+          </span>
+        )}
         <strong>{label}</strong>
       </button>
     </>
@@ -281,7 +282,11 @@ function Scenarios({ selected, choose }: { selected: AirStart; choose: (start: A
               sim.menuNext('scenario-ready')
             }}
           >
-            <img src={'/preview-' + s.field.id + '.jpg'} alt="" draggable={false} />
+            <img
+              src={s.field.island ? '/preview-canaries.jpg' : '/preview-' + s.field.id + '.jpg'}
+              alt=""
+              draggable={false}
+            />
             <small>{s.field.id}</small>
             <strong>{s.title}</strong>
           </button>
@@ -301,11 +306,13 @@ function RouteSummary() {
   const warning =
     start.field === J && start.course === J.course
       ? 'Uphill takeoff on 22 is experimental. Try runway 04.'
-      : !sim.f.spec.fixedGear && (start.field === J || destination === J)
-        ? 'Short runway at Courchevel. Try the ' + starter.label + '.'
-        : destination === J && runway === '04'
-          ? 'Runway 04 has a steep approach over the ridge.'
-          : ''
+      : !sim.f.spec.fixedGear && [start.field, destination].some((f) => f.island && f.length < 1700)
+        ? 'Short island runway. Try the ' + starter.label + '.'
+        : !sim.f.spec.fixedGear && (start.field === J || destination === J)
+          ? 'Short runway at Courchevel. Try the ' + starter.label + '.'
+          : destination === J && runway === '04'
+            ? 'Runway 04 has a steep approach over the ridge.'
+            : ''
   return (
     <div className="hangar-row scenery route-summary" role="group" aria-label="Normal flight">
       <button className="route-map" aria-label="Route map" onClick={() => sim.menuNext('route-map')}>
@@ -373,6 +380,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
   // Start loading on selection, while the previous row is still sliding out.
   // Browsing scenarios doesn't commit an airport. Time keeps the existing plan.
   const setupPage = step === 'time' ? (sim.menuHistory.at(-1) ?? 'mode') : step
+  const airportPage = page === 'canary-airports' ? sim.menuHistory.at(-1) : page
   function selectedField() {
     if (setupPage === 'scenario-ready') return scenario.field
     if (setupPage === 'landing') return landing.field
@@ -396,7 +404,6 @@ export function MainMenu({ step }: { step: MenuStep }) {
   const runwayModel = setupPage === 'free-ready' || setupPage === 'free-map' ? obstacle : undefined
   const player = aircraftPacks[sim.f.model]
   const missing = missingPack(maps, runwayModel)
-  const loadingField = [field, other].find((airport) => airport && mapPack(airport) === missing)
   useFlightPack(maps[0])
   useFlightPack(maps[1])
   // Startup handles the starter aircraft, including a player's choice to remove it.
@@ -405,11 +412,11 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   function chooseAirport(field: Field) {
     if (!sim.canVisit(field)) return
-    if (page === 'free') {
+    if (airportPage === 'free') {
       setSpot(startsAt(field, 'Runway')[0])
       setObstacle(undefined)
       sim.menuNext('free-kind')
-    } else if (page === 'destination') {
+    } else if (airportPage === 'destination') {
       sim.route = planRoute(start, startsAt(field, 'Runway')[0])
       sim.menuNext('landing')
     } else {
@@ -424,6 +431,20 @@ export function MainMenu({ step }: { step: MenuStep }) {
         return <TimePicker />
       case 'mode':
         return <Modes />
+      case 'canary-airports':
+        return (
+          <Airports
+            islands
+            label={
+              airportPage === 'free'
+                ? 'Free flight airport'
+                : airportPage === 'destination'
+                  ? 'Destination'
+                  : 'Departure'
+            }
+            choose={chooseAirport}
+          />
+        )
       case 'normal':
         return <Airports label="Departure" choose={chooseAirport} />
       case 'takeoff':
@@ -539,7 +560,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
 
   return (
     <main className={'menu menu-' + page} inert={!!sim.panel}>
-      <Hangar loadingField={loadingField} missing={missing}>
+      <Hangar missing={missing}>
         <header className="departure-bar" inert={leaving}>
           <nav
             key={page}

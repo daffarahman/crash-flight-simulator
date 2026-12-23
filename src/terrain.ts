@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { airfields, atlantic, islandPhotos, islands, islandStencil } from './canaries'
 import { daylight, lightShader, skyShader, beamShader } from './daylight'
 import { cloudShadow, type CloudUniforms } from './clouds'
 import {
@@ -7,7 +8,8 @@ import {
   S,
   engadinX,
   engadinSize,
-  inEngadin,
+  canaryFields,
+  regionKey,
   height,
   tile,
   clamp,
@@ -25,6 +27,8 @@ export const photos: Record<string, number[]> = {
   lflb: [16, 33835, 23406, 6, 8],
 }
 export function bounds(key: string) {
+  if (key === 'canaries') return new T.Vector4(atlantic.x, atlantic.z, atlantic.width, atlantic.depth)
+  if (islandPhotos[key]) return new T.Vector4().fromArray(islandPhotos[key])
   if (key === 'engadin')
     return new T.Vector4(engadinX - engadinSize / 2, -engadinSize / 2, engadinSize, engadinSize)
   if (key === 'upperEngadin') return new T.Vector4(engadinX - 8500, -7500, 16000, 16000)
@@ -119,14 +123,23 @@ export async function menuValley() {
 
 // A coarse copy of the loaded elevation grid lets the vertex shader test
 // for intervening ridgelines. No per-frame rebuild of the terrain tiles.
-function ridgeMap(swiss: boolean) {
-  const rect = bounds(swiss ? 'engadin' : 'region')
-  const w = swiss ? 512 : 1024,
-    h = swiss ? 512 : 768
+function ridgeMap(key: string) {
+  const rect = bounds(key)
+  const swiss = key === 'engadin'
+  // Sample the island grid directly. This map only casts distant shadows,
+  // so it doesn't need the airport grading and collision queries per texel.
+  const island = islands.find((g) => g.name === key)
+  const w = island ? Math.ceil(island.cols / 3) : swiss ? 512 : 1024,
+    h = island ? Math.ceil(island.rows / 3) : swiss ? 512 : 768
   const samples = new Uint8Array(w * h)
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) {
-      const y = terrainHeight(rect.x + ((x + 0.5) * rect.z) / w, rect.y + ((z + 0.5) * rect.w) / h)
+      const y = island
+        ? island.heights[
+            Math.floor(((z + 0.5) * island.rows) / h) * island.cols +
+              Math.floor(((x + 0.5) * island.cols) / w)
+          ]
+        : terrainHeight(rect.x + ((x + 0.5) * rect.z) / w, rect.y + ((z + 0.5) * rect.w) / h)
       samples[z * w + x] = clamp(Math.round(y / 20), 0, 255)
     }
   const map = new T.DataTexture(samples, w, h, T.RedFormat)
@@ -135,14 +148,36 @@ function ridgeMap(swiss: boolean) {
   return { ridges: { value: map }, regionBounds: { value: rect } }
 }
 
-function groundMaterial(textures: Images, swiss: boolean, clouds: CloudUniforms) {
+function groundMaterial(textures: Images, key: string, clouds: CloudUniforms) {
+  const swiss = key === 'engadin'
+  const island = islandPhotos[key]
+  const airports = island
+    ? canaryFields.filter(
+        (f) =>
+          f.x >= island[0] && f.x < island[0] + island[2] && f.z >= island[1] && f.z < island[1] + island[3],
+      )
+    : []
   const uniforms: Record<string, T.IUniform> = {
     ...T.UniformsUtils.clone(T.UniformsLib.lights),
     ...daylight,
     ...clouds,
-    ...ridgeMap(swiss),
+    ...ridgeMap(key),
   }
-  const layers = swiss ? ['engadin', 'upperEngadin', 'lszs'] : Object.keys(photos)
+  const layers = island
+    ? [key, ...(key === 'granCanaria' ? ['lasPalmas'] : []), ...airports.map((f) => f.island!)]
+    : swiss
+      ? ['engadin', 'upperEngadin', 'lszs']
+      : Object.keys(photos)
+  for (const f of airports) {
+    const id = f.island!
+    uniforms[id + 'Axis'] = { value: new T.Vector4(f.x, f.z, f.s, f.c) }
+    uniforms[id + 'Span'] = { value: new T.Vector4().fromArray(airfields[id].strip) }
+    for (const half of [0, 1]) {
+      const texture = textures[id + '-' + half]
+      texture.anisotropy = 8
+      uniforms[id + half] = { value: texture }
+    }
+  }
   for (const key of layers) {
     uniforms[key] = { value: textures[key] }
     uniforms[key + 'Box'] = { value: bounds(key) }
@@ -156,7 +191,13 @@ function groundMaterial(textures: Images, swiss: boolean, clouds: CloudUniforms)
   }
   return new T.ShaderMaterial({
     uniforms,
-    defines: swiss ? { ENGADIN: 1 } : {},
+    defines: island ? { CANARIES: 1 } : swiss ? { ENGADIN: 1 } : {},
+    // Mark only the visible, above-sea-level shoreline. At long range the
+    // ocean and low terrain can round to the same depth buffer value.
+    stencilWrite: !!island,
+    stencilWriteMask: islandStencil,
+    stencilRef: islandStencil,
+    stencilZPass: T.ReplaceStencilOp,
     lights: true,
     vertexShader: `
       #include <shadowmap_pars_vertex>
@@ -202,6 +243,20 @@ function groundMaterial(textures: Images, swiss: boolean, clouds: CloudUniforms)
       uniform vec4 strip;
       #endif
       ${layers.map((k) => 'uniform sampler2D ' + k + '; uniform vec4 ' + k + 'Box;').join('\n')}
+      #ifdef CANARIES
+      ${airports.map(({ island: k }) => 'uniform vec4 ' + k + 'Axis,' + k + 'Span; uniform sampler2D ' + k + '0,' + k + '1;').join('\n')}
+      vec3 runwayStrip(vec3 base, vec4 axis, vec4 span, sampler2D a, sampler2D b){
+        vec2 q=p.xz-axis.xy;
+        float d=dot(q,vec2(axis.z,-axis.w)),r=dot(q,axis.wz);
+        float edge=min(min(d+96.,span.w+span.z-d), min(r-span.x,span.y-r));
+        vec2 st=vec2((d+96.)/span.z,(span.y-r)/(span.y-span.x));
+        vec2 dx=dFdx(st),dy=dFdy(st);
+        if(edge<=0.)return base;
+        vec3 c=mix(textureGrad(a,st,dx,dy).rgb, textureGrad(b,st-vec2((span.w+96.)/span.z,0.),dx,dy).rgb,
+          smoothstep(span.w+16.,span.z-112.,d));
+        return mix(base,c,smoothstep(0.,42.,edge));
+      }
+      #endif
       vec3 sampleGrid(sampler2D img,vec4 rect,vec3 base){
         vec2 uv=(p.xz-rect.xy)/rect.zw;
         vec2 edge=abs(uv-.5);
@@ -217,7 +272,20 @@ function groundMaterial(textures: Images, swiss: boolean, clouds: CloudUniforms)
         return c;
       }
       void main(){
-        #ifdef ENGADIN
+        #ifdef CANARIES
+        vec2 uv=(p.xz-${key}Box.xy)/${key}Box.zw;
+        vec3 c=texture2D(${key},vec2(uv.x,1.-uv.y)).rgb;
+        ${key === 'granCanaria' ? 'c=sampleGrid(lasPalmas,lasPalmasBox,c);' : ''}
+        ${airports
+          .map(
+            ({ island: k }) => `c=sampleGrid(${k},${k}Box,c);
+        c=runwayStrip(c,${k}Axis,${k}Span,${k}0,${k}1);`,
+          )
+          .join('\n')}
+        // Evaluate texture gradients before the shoreline discard.
+        if(p.y<=0.) discard;
+        float dist=distance(cameraPosition,p);
+        #elif defined(ENGADIN)
         vec2 uv=(p.xz-engadinBox.xy)/engadinBox.zw;
         vec3 c=texture2D(engadin,vec2(uv.x,1.-uv.y)).rgb;
         c=sampleGrid(upperEngadin,upperEngadinBox,c);
@@ -274,16 +342,18 @@ function groundMaterial(textures: Images, swiss: boolean, clouds: CloudUniforms)
   })
 }
 // Tiles switch resolution independently. A skirt hides T junctions at LOD seams.
-function grid(x: number, z: number, w: number, res: number) {
+function grid(x: number, z: number, w: number, res: number, ocean: boolean) {
   const n = res + 1,
     count = n * n + 4 * n
   const pos = new Float32Array(count * 3),
     normals = new T.BufferAttribute(new Int8Array(count * 3), 3, true),
-    idx = new Uint32Array((res * res + 4 * res) * 6)
+    idx = new (count < 65536 ? Uint16Array : Uint32Array)((res * res + 4 * res) * 6)
   const step = w / res,
     eps = clamp(step * 0.65, 7, 62)
   let k = 0
   const quads = (a: number, b: number, c: number, d: number) => {
+    if (ocean && pos[3 * a + 1] <= 0 && pos[3 * b + 1] <= 0 && pos[3 * c + 1] <= 0 && pos[3 * d + 1] <= 0)
+      return
     idx[k++] = a
     idx[k++] = c
     idx[k++] = b
@@ -299,16 +369,35 @@ function grid(x: number, z: number, w: number, res: number) {
       pos[m * 3] = u
       // Leave room below the free surface for the wave troughs. The flight
       // model still reads the lake datum, independent of mesh resolution.
-      const lake = waterAt(u, v)
+      const lake = ocean ? undefined : waterAt(u, v)
       pos[m * 3 + 1] = lake
-        ? lake.level - (inEngadin(u) ? 0 : Math.min(16, step * 0.24))
+        ? lake.level - (regionKey({ x: u, z: v }) === 'engadin' ? 0 : Math.min(16, step * 0.24))
         : terrainHeight(u, v)
       pos[m * 3 + 2] = v
-      const dx = height(u - eps, v) - height(u + eps, v),
-        dz = height(u, v - eps) - height(u, v + eps)
-      const length = Math.sqrt(dx * dx + 4 * eps * eps + dz * dz)
-      normals.setXYZ(m, dx / length, (2 * eps) / length, dz / length)
+    }
+  // Reuse sampled neighbours for the island normals. Query the adjacent
+  // tile only at its border so equal-resolution edges share a normal.
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const m = j * n + i
       if (i < res && j < res) quads(m, m + 1, m + n, m + n + 1)
+      if (ocean && pos[m * 3 + 1] <= 0) {
+        normals.setXYZ(m, 0, 1, 0)
+        continue
+      }
+      const u = x + i * step,
+        v = z + j * step,
+        delta = ocean ? step : eps
+      const dx =
+        ocean && i > 0 && i < res
+          ? Math.max(0, pos[(m - 1) * 3 + 1]) - Math.max(0, pos[(m + 1) * 3 + 1])
+          : height(u - delta, v) - height(u + delta, v)
+      const dz =
+        ocean && j > 0 && j < res
+          ? Math.max(0, pos[(m - n) * 3 + 1]) - Math.max(0, pos[(m + n) * 3 + 1])
+          : height(u, v - delta) - height(u, v + delta)
+      const length = Math.sqrt(dx * dx + 4 * delta * delta + dz * dz)
+      normals.setXYZ(m, dx / length, (2 * delta) / length, dz / length)
     }
   for (let a = 0; a < 4; a++) {
     const offset = n * n + a * n,
@@ -327,32 +416,59 @@ function grid(x: number, z: number, w: number, res: number) {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(pos, 3))
   g.setAttribute('normal', normals)
-  g.setIndex(new T.BufferAttribute(idx, 1))
+  g.setIndex(new T.BufferAttribute(idx.subarray(0, k), 1))
   return g
 }
 export function landscape(textures: Images, clouds: CloudUniforms) {
   const group = new T.Group()
-  let french: T.ShaderMaterial | undefined
-  let engadin: T.ShaderMaterial | undefined
+  const materials = new Map<string, T.ShaderMaterial>()
   const meshes = new Map<number, { mesh: T.Mesh; lod: number }>()
+  function release(key: string, material: T.ShaderMaterial) {
+    material.uniforms.ridges.value.dispose()
+    // Island textures belong to just one material. Release GPU copies as
+    // they leave range. Three.js can re-upload the verified images on return.
+    if (islandPhotos[key])
+      for (const { value } of Object.values(material.uniforms)) {
+        if (
+          value instanceof T.Texture &&
+          value !== material.uniforms.ridges.value &&
+          textures[value.name] === value
+        )
+          value.dispose()
+      }
+    material.dispose()
+  }
   const last = new T.Vector3(1e6, 0, 0)
   function update(p: T.Vector3) {
     if (last.distanceToSquared(p) < 400 * 400) return
     last.copy(p)
-    const swiss = inEngadin(p.x)
-    const mat = swiss
-      ? (engadin ??= groundMaterial(textures, true, clouds))
-      : (french ??= groundMaterial(textures, false, clouds))
-    const size = swiss ? engadinSize / 8 : tile
-    const cols = swiss ? 8 : 16
-    const rows = swiss ? 8 : 12
+    const key = regionKey(p)
+    const swiss = key === 'engadin',
+      ocean = key === 'canaries'
+    const size = ocean ? 8000 : swiss ? engadinSize / 8 : tile
+    const cols = ocean ? atlantic.width / size : swiss ? 8 : 16
+    const rows = ocean ? atlantic.depth / size : swiss ? 8 : 12
     const seen = new Set<number>()
+    const visible = new Set<string>()
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
-        const x = swiss ? engadinX + (i - 4) * size : (i - 12.5) * size,
-          z = (j - (swiss ? 4 : 8)) * size
+        const x = ocean ? atlantic.x + i * size : swiss ? engadinX + (i - 4) * size : (i - 12.5) * size,
+          z = ocean ? atlantic.z + j * size : (j - (swiss ? 4 : 8)) * size
         const d = Math.hypot(x + size * 0.5 - p.x, z + size * 0.5 - p.z)
         if (d > 36800) continue
+        // Open Atlantic needs only the water mesh. Bind just the photos
+        // covering this island so long flights stay within sampler limits.
+        const island =
+          ocean &&
+          islands.find((g) => x + size > g.x && x < g.x + g.width && z + size > g.z && z < g.z + g.depth)
+        if (ocean && !island) continue
+        const materialKey = island ? island.name : key
+        visible.add(materialKey)
+        let mat = materials.get(materialKey)
+        if (!mat) {
+          mat = groundMaterial(textures, materialKey, clouds)
+          materials.set(materialKey, mat)
+        }
         const cuts = d < 10500 ? 4 : 1,
           w = size / cuts
         for (let a = 0; a < cuts; a++)
@@ -361,21 +477,32 @@ export function landscape(textures: Images, clouds: CloudUniforms) {
               v = z + w * b,
               cx = u + w * 0.5,
               cz = v + w * 0.5
-            const id = ((swiss ? 16 * 12 : 0) + j * cols + i) * 20 + (cuts === 1 ? 19 : a * 4 + b)
+            const id =
+              ((ocean ? 256 : swiss ? 16 * 12 : 0) + j * cols + i) * 20 + (cuts === 1 ? 19 : a * 4 + b)
             seen.add(id)
             const range = Math.hypot(cx - p.x, cz - p.z)
-            const near = swiss
-              ? Math.hypot(cx - engadinX, cz) < 1550
-              : Math.hypot(cx, cz) < 1550 || (Math.abs(cx - B.x) < 1300 && Math.abs(cz - B.z - 980) < 2400)
+            const near = ocean
+              ? canaryFields.some(
+                  (f) =>
+                    Math.abs(f.across(cx, cz)) < 1850 &&
+                    Math.abs(f.along(cx, cz) - f.length / 2) < f.length / 2 + 1500,
+                )
+              : swiss
+                ? Math.hypot(cx - engadinX, cz) < 1550
+                : Math.hypot(cx, cz) < 1550 || (Math.abs(cx - B.x) < 1300 && Math.abs(cz - B.z - 980) < 2400)
+            // The islands have a 40 m DEM. Reserve the denser grid for the
+            // graded runway and apron, where the wheels meet the ground.
+            const fine = ocean ? 128 : 256
             const lod =
-              cuts === 4 ? (near && range < 5400 ? 256 : range < 5100 ? 64 : 32) : d < 16500 ? 64 : 32
+              cuts === 4 ? (near && range < 5400 ? fine : range < 5100 ? 64 : 32) : d < 16500 ? 64 : 32
             const old = meshes.get(id)
             if (old?.lod === lod) continue
             if (old) {
               group.remove(old.mesh)
               old.mesh.geometry.dispose()
             }
-            const mesh = new T.Mesh(grid(u, v, w, lod), mat)
+            const mesh = new T.Mesh(grid(u, v, w, lod, ocean), mat)
+            if (ocean) mesh.renderOrder = -1 // Write the shoreline before either ocean pass.
             meshes.set(id, { mesh, lod })
             group.add(mesh)
           }
@@ -386,12 +513,14 @@ export function landscape(textures: Images, clouds: CloudUniforms) {
         mesh.geometry.dispose()
         meshes.delete(id)
       }
+    for (const [name, material] of materials)
+      if (islandPhotos[name] && !visible.has(name)) {
+        release(name, material)
+        materials.delete(name)
+      }
   }
   function dispose() {
-    for (const material of [french, engadin]) {
-      material?.uniforms.ridges.value.dispose()
-      material?.dispose()
-    }
+    for (const [name, material] of materials) release(name, material)
     for (const { mesh } of meshes.values()) mesh.geometry.dispose()
   }
   return { group, update, dispose }

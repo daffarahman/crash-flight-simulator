@@ -2,7 +2,7 @@ import * as T from 'three'
 import { daylight } from './daylight'
 import type { Flight } from './flight'
 import { startsAt } from './starts'
-import { B, J, S, engadinX, height, smooth, waterAt, type Field } from './world'
+import { B, J, S, canaryFields, parallel, engadinX, height, smooth, waterAt, type Field } from './world'
 
 // Bake a second, sparse texture alongside each facade. Reuse the same
 // windows at every dusk without redrawing the canvas or adding geometry.
@@ -170,6 +170,11 @@ function runway(f: Field, add: ReturnType<typeof lights>['add']) {
       add(f.at(f.length - 1, side * i * 3.75, 0.46), 0x20ff99, 1.9, f, -1)
     }
   }
+  if (f.island) {
+    if (f !== parallel)
+      for (const { d, r } of startsAt(f, 'Parking')) add(f.at(d, r + Math.sign(r) * 23, 10), 0xffe1b4, 3)
+    return
+  }
   for (const { d, r } of exits)
     for (let x = f.width / 2 + 8; x < Math.abs(r) + 10; x += 14)
       for (const sign of [-1, 1]) add(f.at(d + sign * 9, Math.sign(r) * x, 0.45), 0x2486ff, 1.6)
@@ -181,12 +186,14 @@ function runway(f: Field, add: ReturnType<typeof lights>['add']) {
   }
 }
 
-export function groundLights(buildings?: Float32Array) {
+export function groundLights(buildings?: Float32Array, ocean = false) {
   const { add, build } = lights()
   let seed = 8525
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   const warm = () => (random() < 0.7 ? 0xffab55 : 0xffe1b4)
-  if (buildings) {
+  if (ocean) {
+    for (const f of [...canaryFields, parallel]) runway(f, add)
+  } else if (buildings) {
     runway(S, add)
     // Place street lamps by the actual building footprints.
     for (let i = 0; i < buildings.length; i += 6) {

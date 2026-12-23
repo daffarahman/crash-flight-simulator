@@ -4,6 +4,7 @@ import { aircraft, models, starterModel, type Model } from './aircraft'
 import { parseParts } from './plane'
 import { preferences, savePreferences } from './preferences'
 import { sim } from './sim'
+import { airfields, islandKeys, islandPhotos, loadCanaries } from './canaries'
 import { photos } from './terrain'
 import { loadDEM, loadLand, loadEngadin, S, type Field } from './world'
 
@@ -33,6 +34,12 @@ export const france = pack('French Alps', [
   ...Object.keys(photos).map((key) => key + '.jpg'),
 ])
 export const engadin = pack('Swiss Alps', ['engadin.bin', 'samedan.bin', ...swiss.map((key) => key + '.jpg')])
+export const canaries = pack('Canary Islands', [
+  'canaries.bin',
+  'canaries.jpg',
+  ...Object.keys(islandPhotos).map((k) => k + '.jpg'),
+  ...islandKeys.flatMap((k) => [k + '-0.jpg', k + '-1.jpg']),
+])
 export type Pack = ReturnType<typeof pack>
 export const aircraftPacks = Object.fromEntries(
   models.map((id) => [id, pack(aircraft[id].name, [id + '.json', id + '.bin'], id)]),
@@ -42,11 +49,12 @@ export const offlinePacks = [engadin, starter]
 export const packs = [
   engadin,
   france,
+  canaries,
   starter,
   ...models.filter((id) => id !== starterModel).map((id) => aircraftPacks[id]),
 ]
 
-export const mapPack = (field: Field) => (field === S ? engadin : france)
+export const mapPack = (field: Field) => (field.island ? canaries : field === S ? engadin : france)
 
 export function sceneryPacks(field?: Field, other?: Field) {
   if (!field) return []
@@ -164,16 +172,24 @@ export function photoURL(key: string) {
   return photosByName.get(key)
 }
 async function decode(key: string, data: ArrayBuffer) {
-  if (sim.images[key]) return
+  if (sim.images[key] || (key === 'canaries' && photosByName.has(key))) return
   const image = new Image()
   image.src = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }))
+  // The regional chart is only used in SVG. Let the browser decode it
+  // when the map opens instead of retaining a full-size terrain texture.
+  if (key === 'canaries') {
+    photosByName.set(key, image.src)
+    return
+  }
   try {
     await image.decode()
     let pixels: HTMLCanvasElement | HTMLImageElement = image
     const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
     const compact =
       (memory && memory <= 4) || sim.quality < 1 || (sim.adaptive && matchMedia('(pointer: coarse)').matches)
-    const scale = 2048 / Math.max(image.width, image.height)
+    const strip = key.startsWith('gc') && key.includes('-')
+    const limit = strip ? 1536 : key in islandPhotos ? 1024 : 2048
+    const scale = limit / Math.max(image.width, image.height)
     if (compact && scale < 1) {
       const canvas = document.createElement('canvas')
       canvas.width = Math.round(image.width * scale)
@@ -184,10 +200,15 @@ async function decode(key: string, data: ArrayBuffer) {
         pixels = canvas
       }
     }
-    if (['region', 'engadin', 'lflb', 'lflj', 'lszs', 'lszs-south', 'lszs-north'].includes(key)) {
+    if (
+      key in airfields ||
+      strip ||
+      ['region', 'engadin', 'lflb', 'lflj', 'lszs', 'lszs-south', 'lszs-north'].includes(key)
+    ) {
       photosByName.set(key, image.src)
     } else URL.revokeObjectURL(image.src)
     const texture = new Texture(pixels)
+    texture.name = key
     texture.needsUpdate = true
     sim.images[key] = texture
   } catch (e) {
@@ -201,6 +222,8 @@ function prepare(p: Pack, buffers: Map<string, ArrayBuffer>) {
   if (p.model) {
     const meta = JSON.parse(new TextDecoder().decode(get(p.model + '.json')))
     sim.geos[p.model] = parseParts(meta, get(p.model + '.bin'))
+  } else if (p === canaries) {
+    loadCanaries(get('canaries.bin'))
   } else if (p === france) {
     loadDEM(get('alps.bin'))
     loadLand(get('land.bin'))

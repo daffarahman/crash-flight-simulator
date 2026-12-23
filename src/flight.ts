@@ -137,7 +137,8 @@ export class Flight {
     // Nose to the left of the reference runway. The right wing points along
     // the runway, so its grade becomes roll, even on Courchevel's steep slope.
     const roll = Math.atan(field.grade(d))
-    const clearance = (field === S ? 0 : runwaySurface) - aircraft[model].wheels[1].y / Math.cos(roll)
+    const clearance =
+      (field === S || field.island ? 0 : runwaySurface) - aircraft[model].wheels[1].y / Math.cos(roll)
     const f = Flight.parkedAt(model, field.at(d, 0, clearance), (90 - field.course) * rad, roll)
     f.read()
     return f
@@ -156,6 +157,11 @@ export class Flight {
       const swiss = scenario.field === S
       this.p.copy(swiss ? S.at(3800, 280, 840) : J.at(-5900, 1000, 1350))
       course = swiss ? 211 : 241
+      if (scenario.field.island) {
+        // Just offshore, looking along the Las Palmas waterfront to Gando.
+        this.p.set(41800, 1150, 286800)
+        course = 188
+      }
       roll = swiss ? -0.035 : -0.12
       pitch = light ? 3.58 : 3.65
       speed = light ? 56 : 122 * Math.exp(this.p.y / 19500)
@@ -194,6 +200,7 @@ export class Flight {
         // The ridge behind Courchevel 04 blocks a conventional glide path.
         // Start inside it, on a steeper descent to the high threshold.
         const steep = f.alpine && reverse
+        const low = f === B || !!f.island
         const dist = steep ? 850 : f === B ? 2700 : 2350
         const slope = steep ? 0.23 : 0.0524
         const threshold = landingThreshold(runway)
@@ -201,12 +208,12 @@ export class Flight {
         this.p.y = f.elevation(threshold) + dist * slope + 17
         this.flaps = this.flapTarget = this.spec.maxFlaps
         pitch = (light ? 2.7 : 0.65) - (Math.atan(slope) - Math.atan(0.0524)) / rad
-        speed = light ? (f === B ? 32 : 35) : 71.5 * Math.exp(this.p.y / 19500)
+        speed = light ? (low ? 32 : 35) : 71.5 * Math.exp(this.p.y / 19500)
         descent = -speed * slope
         this.trim = light ? 3.45 : 1.52
         if (steep) this.throttle = 0
-        else if (light) this.throttle = f === B ? 0.255 : 0.32
-        else if (model === '747') this.throttle = f === B ? 0.25 : 0.3
+        else if (light) this.throttle = low ? 0.255 : 0.32
+        else if (model === '747') this.throttle = low ? 0.25 : 0.3
         else this.throttle = 0.22
       }
     }

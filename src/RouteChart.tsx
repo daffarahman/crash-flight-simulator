@@ -2,7 +2,7 @@ import type { Vector3 } from 'three'
 import { bounds } from './terrain'
 import { photoURL, useDownloads } from './downloads'
 import { runwayNumber } from './starts'
-import { clamp, inEngadin } from './world'
+import { clamp, regionKey, regionName } from './world'
 import type { Route } from './routes'
 
 function Track({
@@ -20,8 +20,7 @@ function Track({
 }) {
   const width = split ? 425 : 850
   useDownloads()
-  const swiss = inEngadin(points[0].x)
-  const key = swiss ? 'engadin' : 'region'
+  const key = regionKey(points[0])
   const map = bounds(key)
   const xs = points.map((p) => p.x),
     zs = points.map((p) => p.z)
@@ -29,13 +28,12 @@ function Track({
     right = Math.max(...xs)
   const top = Math.min(...zs),
     bottom = Math.max(...zs)
-  const scale = Math.max(
-    width / map.z,
-    390 / map.w,
-    Math.min((width - 95) / (right - left), 260 / (bottom - top)),
-  )
-  const ox = clamp((left + right - width / scale) / 2, map.x, map.x + map.z - width / scale)
-  const oz = clamp((top + bottom - 438 / scale) / 2, map.y, map.y + map.w - 390 / scale)
+  const fit = Math.min((width - 95) / (right - left), 260 / (bottom - top))
+  const scale = key === 'canaries' ? fit : Math.max(width / map.z, 390 / map.w, fit)
+  const centerX = (left + right - width / scale) / 2
+  const ox = key === 'canaries' ? centerX : clamp(centerX, map.x, map.x + map.z - width / scale)
+  const centerZ = (top + bottom - 438 / scale) / 2
+  const oz = key === 'canaries' ? centerZ : clamp(centerZ, map.y, map.y + map.w - 390 / scale)
   const x = (p: Vector3) => (p.x - ox) * scale
   const y = (p: Vector3) => (p.z - oz) * scale
   const first = points[0],
@@ -46,7 +44,8 @@ function Track({
     b = points[arrow]
   const angle = (Math.atan2(b.z - a.z, b.x - a.x) * 180) / Math.PI
   return (
-    <svg x={split && swiss ? width : 0} width={width} height="390" overflow="hidden">
+    <svg x={split && arrival ? width : 0} width={width} height="390" overflow="hidden">
+      {key === 'canaries' && <rect width={width} height="390" fill="#0c3550" opacity=".66" />}
       <image
         href={photoURL(key)}
         preserveAspectRatio="none"
@@ -109,13 +108,13 @@ export function RouteChart({ route }: { route: Route }) {
   const { start, destination, gates, threshold, landing } = route
   const exit = gates.findIndex((g) => g.entry)
   const points = [start.field.at(start.d), ...gates.map((g) => g.position), threshold]
-  const local = start.field === destination
+  const local = start.field.id === destination.id
   const title = !local
-    ? 'French Alps'
+    ? regionName(start.field)
     : start.course === landing.course
       ? 'Local circuit'
       : 'Opposite direction'
-  const region = (p: Vector3) => (inEngadin(p.x) ? 'Engadin' : 'French Alps')
+  const region = regionName
   return (
     <div className="airport-chart route-chart">
       <div className="chart-map">

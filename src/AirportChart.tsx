@@ -4,7 +4,8 @@ import { photoURL, useDownloads } from './downloads'
 import type { Model } from './aircraft'
 import { startsAt, type GroundStart } from './starts'
 import { bounds } from './terrain'
-import { S, formatHeading, type Field } from './world'
+import { airfields } from './canaries'
+import { S, parallel, formatHeading, type Field } from './world'
 
 export const silhouettes = {
   '330':
@@ -22,6 +23,25 @@ const AirportSurface = memo(function AirportSurface({ field, scale }: { field: F
   const photo = bounds(key)
   const north = 90 - field.course
   const taxi = startsAt(field, 'Taxiway')
+  if (field.island) {
+    const [top, bottom, length, second] = airfields[field.island].strip
+    return (
+      <>
+        <image
+          href={photoURL(key)}
+          transform={`rotate(${north})`}
+          x={photo.x - field.x}
+          y={photo.y - field.z}
+          width={photo.z}
+          height={photo.w}
+        />
+        <g transform={field === parallel ? 'translate(-1.14 -210.08)' : undefined}>
+          <image href={photoURL(key + '-0')} x={-96} y={top} width={length} height={bottom - top} />
+          <image href={photoURL(key + '-1')} x={second} y={top} width={length} height={bottom - top} />
+        </g>
+      </>
+    )
+  }
   if (field === S)
     return (
       <>
@@ -124,7 +144,19 @@ type Props = {
 export function AirportChart({ start, model, choose, obstacle }: Props) {
   const { field, kind } = start
   const scale = 380 / field.length
-  const y = field.alpine ? 76 : field === S ? 82 : 98
+  const y = field.island
+    ? field === parallel
+      ? 105
+      : field.island === 'gcla'
+        ? 61
+        : field.island === 'gclb'
+          ? 108
+          : 87
+    : field.alpine
+      ? 76
+      : field === S
+        ? 82
+        : 98
   const north = 90 - field.course
   const spots = startsAt(field, kind)
   const middle = (spots[0].d + spots[1].d) / 2

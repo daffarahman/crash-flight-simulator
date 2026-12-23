@@ -32,6 +32,7 @@ export function exteriorInstruments(panel: HTMLElement, redraw: () => void) {
       stencilWrite: true,
       stencilFunc: T.EqualStencilFunc,
       stencilRef: 0,
+      stencilFuncMask: 1, // Ignore the ocean's land mask.
     })
     const mesh = new T.Mesh(quad, material)
     scene.add(mesh)

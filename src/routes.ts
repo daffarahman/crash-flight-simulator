@@ -200,7 +200,150 @@ function swissLeg(north: boolean) {
   ]
 }
 
+// Each side of a Canary runway has a straight final followed by a turn
+// towards open water. Tenerife North has a different coast at either end.
+function coastLeg(f: Field, forward: boolean, local = false) {
+  const side = f.id === 'GCHI' || (f.id === 'GCXO' && (!forward || local)) ? -1 : 1
+  const fix = (d: number, r: number, h: number, radius = 240) =>
+    gate(f.at(forward ? f.length + d : -d, r * side, h), radius)
+  return [
+    fix(2700, 0, f.length < 1000 ? 254 : f.length < 1500 ? 212 : 180, 135),
+    fix(5000, 0, 313, 170),
+    fix(6500, 900, 425),
+    fix(7100, 3000, 540),
+    fix(7100, 7200, 775),
+  ]
+}
+
+function islandCircuit(from: Field, to: Field, out: boolean, arrive: boolean) {
+  const a = coastLeg(from, out, true),
+    b = coastLeg(to, arrive, true)
+  const side = from.id === 'GCHI' || from.id === 'GCXO' ? -1 : 1
+  if (out !== arrive) {
+    return [
+      ...a.slice(0, 3),
+      gate(from.at(out ? from.length + 6150 : -6150, side * 3000, 510)),
+      gate(from.at(out ? from.length + 3600 : -3600, side * 4100, 580)),
+      gate(from.at(from.length / 2, side * 4100, 630)),
+      gate(to.at(arrive ? to.length + 3600 : -3600, side * 4100, 580)),
+      gate(to.at(arrive ? to.length + 6150 : -6150, side * 3000, 510)),
+      ...b.slice(0, 3).reverse(),
+    ]
+  }
+  const turn = (d: number, r: number, h: number) => gate(from.at(out ? from.length + d : -d, r * side, h))
+  if (from.id === 'GCLA' && out)
+    return [
+      a[0],
+      turn(3800, 1300, 255),
+      turn(4900, 2900, 350),
+      turn(6700, 3000, 414),
+      turn(7700, 1500, 450),
+      turn(7000, 260, 420),
+      b[1],
+      b[0],
+    ]
+  return [
+    a[0],
+    turn(4400, 1050, 288),
+    turn(6200, 2800, 400),
+    turn(8650, 2900, 482),
+    turn(9850, 1500, 520),
+    turn(9200, 240, 486),
+    turn(7250, 0, 408),
+    b[1],
+    b[0],
+  ]
+}
+
+// Round the turn from each offshore fix onto the cruise track. A straight
+// connection alone can ask the pilot to reverse direction at a single gate.
+function turnOntoTrack(leg: Marker[], target: Vector3) {
+  const origin = leg.at(-1)!.position
+  const prev = leg.at(-2)!.position
+  const heading = Math.atan2(origin.z - prev.z, origin.x - prev.x)
+  const bearing = Math.atan2(target.z - origin.z, target.x - origin.x)
+  const angle = Math.atan2(Math.sin(bearing - heading), Math.cos(bearing - heading))
+  if (Math.abs(angle) < 38 * rad) return []
+  const radius = Math.sign(angle) * 2450
+  const cx = origin.x - radius * Math.sin(heading),
+    cz = origin.z + radius * Math.cos(heading)
+  const tangent =
+    Math.atan2(target.z - cz, target.x - cx) +
+    Math.asin(radius / Math.max(2600, Math.hypot(target.x - cx, target.z - cz)))
+  const sweep = Math.sign(angle) * ((Math.sign(angle) * (tangent - heading) + 2 * Math.PI) % (2 * Math.PI))
+  const count = Math.ceil(Math.abs(sweep) / (40 * rad))
+  return Array.from({ length: count }, (_, i) => {
+    const dir = heading + (sweep * (i + 1)) / count
+    return new Vector3(cx + radius * Math.sin(dir), 0, cz - radius * Math.cos(dir))
+  })
+}
+
+// Link the two coastal legs with regular cruise gates. Route around Teide
+// instead of crossing the summit. The menu can plan before terrain downloads.
+function oceanTrack(a: Marker[], b: Marker[]) {
+  const begin = a.at(-1)!.position,
+    end = b.at(-1)!.position
+  const points = [begin]
+  const across = (x: number) => begin.z + ((end.z - begin.z) * (x - begin.x)) / (end.x - begin.x)
+  if (
+    Math.min(begin.x, end.x) < -81000 &&
+    Math.max(begin.x, end.x) > -81000 &&
+    Math.abs(across(-81000) - 274000) < 22000
+  )
+    points.push(new Vector3(-81000, 0, across(-81000) < 274000 ? 234000 : 311000))
+  points.push(end)
+  const entry = turnOntoTrack(a, points[1])
+  const exit = turnOntoTrack(b, points.at(-2)!)
+  points.splice(1, 0, ...entry)
+  points.splice(points.length - 1, 0, ...exit.reverse())
+  const fixes: Vector3[] = []
+  const distance: number[] = []
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1],
+      q = points[i]
+    const length = Math.hypot(q.x - p.x, q.z - p.z)
+    const count = Math.ceil(length / 7400)
+    for (let k = 1; k <= count; k++) {
+      if (k === count && i === points.length - 1) break
+      fixes.push(p.clone().lerp(q, k / count))
+      distance.push(total + (length * k) / count)
+    }
+    total += length
+  }
+  const cruise = fixes.map((p, i) => {
+    p.y = Math.min(3250, begin.y + distance[i] * 0.065, end.y + (total - distance[i]) * 0.065)
+    return gate(p, 390)
+  })
+  return [...a, ...cruise, ...b.slice().reverse()]
+}
+
+function islandTrack(start: GroundStart, landing: GroundStart) {
+  const from = start.field,
+    to = landing.field
+  const out = start.course === from.course,
+    arrive = landing.course !== to.course
+  if (from.id === to.id) return islandCircuit(from, to, out, arrive)
+  if (from.island && to.island) return oceanTrack(coastLeg(from, out), coastLeg(to, arrive))
+
+  // Match the heading and level of the existing Alpine transfer corridors.
+  const alpine = from.island ? to : from
+  const north = from.island ? Math.cos(landing.course * rad) < 0 : Math.cos(start.course * rad) > 0
+  const swiss = alpine === S
+  const alpineLeg = swiss ? swissLeg(north) : frenchLeg(alpine, north, true)
+  const edge = swiss ? swissEdge : franceEdge
+  const x = swiss ? 297500 : -297500,
+    z = swiss ? 219000 : 262000
+  const oceanEdge = new Vector3(x, 3350, z)
+  const shore = from.island ? coastLeg(from, out) : coastLeg(to, arrive)
+  const ocean = oceanTrack(shore, [point(x * 0.98, 3350, z), point(x * 0.96, 3250, z)])
+  return from.island
+    ? [...ocean, gate(oceanEdge, 360, edge), ...alpineLeg.reverse()]
+    : [...alpineLeg, gate(edge, 360, oceanEdge), ...ocean.reverse()]
+}
+
 function track(start: GroundStart, landing: GroundStart) {
+  if (start.field.island || landing.field.island) return islandTrack(start, landing)
   const from = start.field,
     to = landing.field
   // A southbound landing approaches from the north, and vice versa.

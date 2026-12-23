@@ -22,6 +22,28 @@ Changes include rescaling, separate component materials,
 moving gear, propeller and control surfaces, and cuts for structural damage.
 
 Scenery
+Canary Islands, Spain
+Work derived from Sentinel-2 satellite mosaics and PNOA Máxima Actualidad
+orthophotography, retrieved 2026-12-23. CC BY 4.0 scne.es.
+Instituto Geográfico Nacional de España and participating administrations.
+Contains modified Copernicus Sentinel data. Cropped, reprojected, masked
+and resampled for the islands, airport textures, previews and charts.
+https://pnt.ign.es/visualizadores-y-servicios-web
+https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&REQUEST=GetCapabilities
+https://creativecommons.org/licenses/by/4.0/
+
+Elevation and coastlines produced using Copernicus WorldDEM-30
+© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
+provided under COPERNICUS by the European Union and ESA; all rights reserved.
+GLO-30 grid via AWS, resampled to 40 m in UTM 28N and graded near runways.
+https://copernicus-dem-30m.s3.amazonaws.com/readme.html
+
+Airport references, ENAIRE AIP España AD 2 and Guía VFR.
+Simplified runway grades, terminals, taxi and parking positions and routes.
+https://aip.enaire.es/aip/
+https://guiavfr.enaire.es/contenido_GuiaVFR/AD/LE_guiaVFR_GCLB.pdf
+
+
 Engadin, Switzerland
 Contains modified Copernicus Sentinel data 2025.
 Sentinel-2B true colour, tile 32TNS, 8 August 2025, via Element 84 and AWS.
@@ -50,7 +72,7 @@ this simulator. Licence Ouverte / Open Licence 2.0.
 https://geoservices.ign.fr/bdortho
 https://www.etalab.gouv.fr/licence-ouverte-open-licence/
 
-Regional elevations in both maps
+Regional elevations in the two Alpine maps
 Mapzen Terrain Tiles, via AWS Open Data. European terrain derived from
 Copernicus EU-DEM, funded by the European Union. SRTM and GMTED2010
 courtesy of the U.S. Geological Survey. Heights rounded and modified

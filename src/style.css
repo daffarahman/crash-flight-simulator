@@ -1040,11 +1040,6 @@ input {
   font-size: 15px;
   z-index: 15;
 }
-.loading progress {
-  height: 5px;
-  width: 220px;
-  accent-color: var(--accent);
-}
 .rotate-notice {
   align-content: end;
   gap: 12px;
@@ -1085,41 +1080,10 @@ input {
 :fullscreen .rotate-notice button {
   display: none;
 }
-.map-transfer {
-  pointer-events: auto;
-  color: var(--muted);
-  gap: 12px;
-  font: 500 14px var(--sans);
-}
-.map-transfer[data-phase='loading'] {
+.loading-screen[data-phase='loading'] {
   animation: cover-map 0.25s ease-out;
 }
-.map-transfer > svg {
-  width: 38px;
-  height: 38px;
-  color: var(--accent);
-}
-.map-transfer strong {
-  font: 600 clamp(32px, 8vw, 78px)/1.1 var(--sans);
-  letter-spacing: -0.025em;
-  color: white;
-}
-.map-transfer progress {
-  margin-top: 14px;
-}
-.flight-loading {
-  isolation: isolate;
-}
-.flight-loading img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.26;
-  z-index: -1;
-}
-.map-transfer[data-phase='ready'] {
+.loading-screen[data-phase='ready'] {
   animation: cover-map 0.45s ease-in 0.48s reverse forwards;
 }
 @keyframes cover-map {

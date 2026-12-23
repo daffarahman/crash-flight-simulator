@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { inCanaries } from './canaries'
 import { boundary, height, rad, smooth } from './world'
 
 // All materials share the same uniform objects, including the lake reflection
@@ -20,11 +21,12 @@ export const daylight = {
   beamPower: { value: 0 },
 }
 
-// A repeatable equinox day at 46° N, in local solar time. East is +X,
+// A repeatable equinox day at the region's latitude, in local solar time. East is +X,
 // south is +Z. A full moon travels opposite the sun. Fade through zero
 // direct light at the horizon so changing the shadow caster is seamless.
-const latitude = 46 * rad
+let latitude = 46 * rad
 export function setDaylight(minutes: number, position?: T.Vector3) {
+  latitude = (position && inCanaries(position.z) ? 28 : 46) * rad
   const angle = (minutes / 720 - 1) * Math.PI
   const south = Math.cos(angle)
   const { sun, keyDir, keyTint, fillTint, horizon, glow, day, dusk, night, lamps } = daylight
@@ -164,13 +166,14 @@ export function starField() {
       }`,
   })
   const stars = new T.Points(geometry, material)
-  const axis = new T.Vector3(0, Math.sin(latitude), -Math.cos(latitude))
+  const axis = new T.Vector3()
   stars.frustumCulled = false
   stars.renderOrder = -95
   return {
     stars,
     update(minutes: number) {
       stars.visible = daylight.night.value > 0
+      axis.set(0, Math.sin(latitude), -Math.cos(latitude))
       stars.quaternion.setFromAxisAngle(axis, (-minutes * Math.PI) / 720)
     },
   }

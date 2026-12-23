@@ -4,7 +4,6 @@ import {
   CloudOff,
   Download,
   HardDriveDownload,
-  LoaderCircle,
   MonitorDown,
   MountainSnow,
   Plane,
@@ -20,6 +19,7 @@ import {
   mb,
   offlinePacks,
   packs,
+  canaries,
   removePack,
   starter,
   useDownloads,
@@ -28,7 +28,6 @@ import {
 import { applyUpdate, checkForUpdates, installGame, usePwa } from './pwa'
 import { localPilot } from './Account'
 import { sim } from './sim'
-import type { Field } from './world'
 import './offline.css'
 
 export function InstallButton() {
@@ -107,7 +106,7 @@ export function InstallHelp() {
   )
 }
 
-export function MenuStatus({ missing: p, field }: { missing?: Pack; field?: Field }) {
+export function MenuStatus({ missing: p }: { missing?: Pack }) {
   const { online, update, applying } = usePwa()
   if (p) {
     if (!online && !p.busy && p.saved < p.total)
@@ -120,29 +119,17 @@ export function MenuStatus({ missing: p, field }: { missing?: Pack; field?: Fiel
           </span>
         </button>
       )
-    if (p.busy) {
-      const preparing = p.bytes >= p.total
-      const title = (preparing ? 'Preparing ' : 'Loading ') + (field?.name ?? p.label)
-      const progress = Math.floor((100 * p.bytes) / p.total)
+    if (p.busy)
       return (
         <button
           className="pack-status loading-pack"
-          title="Open downloads"
+          aria-label="Loading · Open downloads"
           onClick={() => sim.open('downloads')}
         >
-          <LoaderCircle className="menu-spinner" />
-          <span>
-            <b role="status">{title}</b>
-            <small>
-              {field ? p.label + ' · ' : ''}
-              {mb(p.bytes)} / {mb(p.total)}
-            </small>
-          </span>
-          {!preparing && <b aria-hidden="true">{progress}%</b>}
-          <progress aria-label={p.label} value={preparing ? undefined : p.bytes} max={p.total} />
+          <b role="status">LOADING</b>
+          <progress aria-label={p.label} value={p.bytes < p.total ? p.bytes : undefined} max={p.total} />
         </button>
       )
-    }
     const error = p.error
     const message = error || 'Download ' + mb(p.total)
     return (
@@ -158,8 +145,8 @@ export function MenuStatus({ missing: p, field }: { missing?: Pack; field?: Fiel
   if (!sim.ready || sim.loadingValley)
     return (
       <div className="pack-status loading-pack" role="status">
-        <LoaderCircle className="menu-spinner" />
-        Preparing preview
+        <b>LOADING</b>
+        <progress aria-label="Loading preview" />
       </div>
     )
   if (update && sim.menu === 'mode')
@@ -188,11 +175,13 @@ function PackageRow({ pack: p }: { pack: Pack }) {
   const description =
     p === engadin
       ? 'Samedan · Required offline'
-      : p === france
-        ? 'Chambéry and Courchevel · ' + access
-        : p === starter
-          ? 'Guest flights · Required offline'
-          : 'Optional · ' + access
+      : p === canaries
+        ? 'Nine airports · ' + access
+        : p === france
+          ? 'Chambéry and Courchevel · ' + access
+          : p === starter
+            ? 'Guest flights · Required offline'
+            : 'Optional · ' + access
   const status = p.busy
     ? mb(p.bytes) + ' / ' + mb(p.total)
     : saved
@@ -292,8 +281,8 @@ export function Downloads() {
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
             Save the Swiss Alps and {starter.label} to fly offline at Samedan.{' '}
             {localPilot
-              ? 'Use the local pilot profile for French airports and both jets.'
-              : 'French airports and both jets require an online sign-in.'}{' '}
+              ? 'Use the local pilot profile for French and Canary Islands airports and both jets.'
+              : 'French and Canary Islands airports and both jets require an online sign-in.'}{' '}
             Sizes are shown before compression.
           </p>
         </>

@@ -18,7 +18,6 @@ import {
   SlidersHorizontal,
   Eye,
   House,
-  PlaneLanding,
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
@@ -39,7 +38,7 @@ import { drawHeadUp } from './cockpit/headUp'
 import { sim, type Panel } from './sim'
 import type { Replay } from './replay'
 import { adjustClouds, altitudeStep, cloudCeiling, defaultClouds, type CloudLayer } from './weather'
-import { inEngadin, formatHeading as hdg, waterAt } from './world'
+import { formatHeading as hdg, waterAt } from './world'
 const round = Math.round
 const bearing = (d: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][round(d / 45) % 8]
 const sequence = (n: number) => Array.from({ length: 2 * n + 1 }, (_, i) => i - n)
@@ -676,7 +675,8 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
                 CC BY 4.0
               </a>{' '}
               · Modified geometry and materials. Scenery © IGN France, Mapzen &amp; contributors, ©swisstopo.
-              Contains modified Copernicus Sentinel data 2025.{' '}
+              Canary Islands © IGN Spain, CC BY 4.0 scne.es, and Copernicus DEM. Contains modified Copernicus
+              Sentinel data.{' '}
               <a href="/credits.txt" target="_blank">
                 Credits
               </a>
@@ -691,8 +691,16 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
     </div>
   )
 }
+function LoadingScreen({ phase }: { phase?: NormalFlight['transition'] }) {
+  return (
+    <div className="loading-screen" role="status" data-phase={phase}>
+      <strong>LOADING</strong>
+      <progress aria-label="Loading scenery" />
+    </div>
+  )
+}
 function MapTransfer({ flight }: { flight: NormalFlight }) {
-  const { transition, route } = flight
+  const { transition } = flight
   useEffect(() => {
     // Show the cover before building terrain, even if all textures are cached.
     if (transition === 'rendering') return
@@ -708,17 +716,7 @@ function MapTransfer({ flight }: { flight: NormalFlight }) {
     )
     return () => clearTimeout(timer)
   }, [flight, transition])
-  return (
-    <div className="loading map-transfer" role="status" data-phase={transition}>
-      <PlaneLanding aria-hidden="true" />
-      <span>Loading {inEngadin(route.destination.x) ? 'the Engadin' : 'the French Alps'}</span>
-      <strong>{route.destination.name}</strong>
-      <span>
-        {route.destination.id} · Runway {route.runway}
-      </span>
-      <progress aria-label="Loading scenery" />
-    </div>
-  )
+  return <LoadingScreen phase={transition} />
 }
 function useFlightStatus(f: typeof sim.f) {
   const flight = sim.normalFlight
@@ -897,17 +895,7 @@ export function HUD() {
   const jetWindow = sim.fixedCockpit
   const status = useFlightStatus(f)
   const open = (p: Panel) => () => sim.open(p)
-  if (!sim.menu && !sim.ready) {
-    const { field } = f.scenario
-    return (
-      <div className="loading map-transfer flight-loading" role="status">
-        <img src={'/preview-' + field.id + '.jpg'} alt="" />
-        <span>Preparing flight · {field.id}</span>
-        <strong>{field.name}</strong>
-        <progress aria-label="Loading scenery" />
-      </div>
-    )
-  }
+  if (!sim.menu && !sim.ready) return <LoadingScreen />
   if (sim.waitingForControls) {
     return (
       <div className="hud">

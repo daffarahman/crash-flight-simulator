@@ -3,6 +3,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Flight } from './flight'
 import type { Replay } from './replay'
 import { daylight, skyShader } from './daylight'
+import { atlantic, islands, islandStencil } from './canaries'
 import { clamp, lakes, waves } from './world'
 
 // Periodic wave slopes, with most of the energy along the prevailing wind.
@@ -116,6 +117,7 @@ const vertexShader = `
   #include <shadowmap_pars_vertex>
   ${waveShader}
   uniform vec4 lake;
+  uniform bool ocean;
   uniform mat4 textureMatrix;
   varying vec3 p;
   varying vec4 reflected;
@@ -126,8 +128,10 @@ const vertexShader = `
     vec2 s=vec2(position.x,-position.y)*2.;
     vec2 anchor=clamp(cameraPosition.xz-lake.xy,vec2(0.),lake.zw);
     vec2 span=mix(anchor,lake.zw-anchor,step(vec2(0.),s));
+    if(ocean) span=min(span,vec2(50000.));
     vec2 inner=min(span,vec2(110.));
-    vec2 offset=s*(inner+(span-inner)*pow(abs(s),vec2(10.)));
+    float exponent=ocean && cameraPosition.y>=250. ? 3. : 10.;
+    vec2 offset=s*(inner+(span-inner)*pow(abs(s),vec2(exponent)));
     shoreUV=(anchor+offset)/lake.zw;
     p=vec3(lake.x+anchor.x+offset.x,modelMatrix[3].y,lake.y+anchor.y+offset.y);
     float nearWave=1.-smoothstep(85.,210.,distance(cameraPosition,p));
@@ -148,13 +152,14 @@ const fragmentShader = `
   ${skyShader}
   uniform sampler2D shore, ripple, tDiffuse, foam;
   uniform float mirror;
+  uniform bool ocean;
   uniform vec2 wakeOrigin;
   varying vec3 p;
   varying vec4 reflected;
   varying vec2 shoreUV;
   void main(){
     float wet=textureLod(shore,shoreUV,0.).r;
-    if(wet<.5) discard;
+    if(!ocean && wet<.5) discard;
     vec3 eye=cameraPosition-p;
     float dist=length(eye);
     vec3 V=eye/dist;
@@ -186,6 +191,14 @@ const fragmentShader = `
     float coast=textureLod(shore,shoreUV,2.).r;
     float shallows=1.-smoothstep(.46,1.,mix(wet,coast,.76)+.07*wind.b);
     vec3 body=mix(vec3(.027,.22,.264),vec3(.115,.43,.407),shallows);
+    if(ocean){
+      // The DEM cuts the shore at sea level. Use its downsampled mask only
+      // to colour the shelf, keeping every bay open to the animated surface.
+      float reef=1.-smoothstep(.38,1.,mix(wet,coast,.57)+wind.b*.08);
+      body=mix(vec3(.018,.157,.276),vec3(.02,.49,.52),reef);
+      float surf=(1.-smoothstep(.4,.76,wet)) * smoothstep(.06,.54,a.b+b.b+wind.r);
+      body=mix(body,vec3(.74,.89,.91),surf*.62);
+    }
     body+=vec3(.024,.096,.108)*(wind.b+.5*waveShape.z+.7*slope.y);
     vec3 color=mix(body*fillTint,env*vec3(.84,.957,1.),fresnel);
     float spec=max(0.,dot(R,keyDir));
@@ -208,7 +221,21 @@ const fragmentShader = `
     gl_FragColor=vec4(mix(color,fog,haze),1.);
   }`
 
-export function water() {
+function oceanSurface() {
+  const cols = atlantic.width / 160,
+    rows = atlantic.depth / 160
+  const mask = new Uint8Array(cols * rows).fill(255)
+  for (const { x, z, heights, cols: w, rows: h } of islands)
+    for (let j = 0; j < h; j += 4)
+      for (let i = 0; i < w; i += 4)
+        if (heights[j * w + i] > 0)
+          mask[
+            Math.floor((z - atlantic.z + j * 40) / 160) * cols + Math.floor((x - atlantic.x + i * 40) / 160)
+          ] = 0
+  return { ...atlantic, cols, rows, mask }
+}
+
+export function water(ocean = false) {
   const group = new T.Group()
   const trail = wake()
   const shared = {
@@ -219,7 +246,9 @@ export function water() {
     foam: { value: trail.texture },
     wakeOrigin: { value: trail.origin },
   }
-  const flat = new T.PlaneGeometry()
+  // Subdivide the 600 km ocean even from altitude. A single clipped
+  // triangle spanning the entire map loses precision near the camera.
+  const flat = ocean ? new T.PlaneGeometry(1, 1, 32, 32) : new T.PlaneGeometry()
   const dense = new T.PlaneGeometry(1, 1, 256, 256)
   const coarse = new T.PlaneGeometry(1, 1, 128, 128)
   const shader = {
@@ -233,21 +262,36 @@ export function water() {
   }
   // Share one planar reflection target between all lakes. In performance
   // mode and at distance the clear sky still reflects off the ripples.
-  const mirror = new Reflector(dense, { textureWidth: 768, textureHeight: 432, multisample: 0, shader })
+  const mirror = new Reflector(dense, {
+    textureWidth: ocean ? 512 : 768,
+    textureHeight: ocean ? 288 : 432,
+    multisample: 0,
+    shader,
+  })
   const mat = mirror.material as T.ShaderMaterial
   function setup(m: T.ShaderMaterial) {
     Object.assign(m.uniforms, T.UniformsUtils.clone(T.UniformsLib.lights), shared, {
+      ocean: { value: ocean },
       mirror: { value: 0 },
       lake: { value: new T.Vector4() },
       shore: { value: null },
     })
     m.lights = true
-    m.polygonOffset = true
-    m.polygonOffsetUnits = -2
+    if (ocean) {
+      // Both the reflection and the cheaper sky-only material must respect
+      // the same coastline, including when graphics quality changes.
+      m.stencilWrite = true
+      m.stencilWriteMask = 0
+      m.stencilFunc = T.EqualStencilFunc
+      m.stencilFuncMask = islandStencil
+    } else {
+      m.polygonOffset = true
+      m.polygonOffsetUnits = -2
+    }
   }
   setup(mat)
   group.add(mirror)
-  const surfaces = lakes.map((lake) => {
+  const surfaces = (ocean ? [oceanSurface()] : lakes).map((lake) => {
     const { mask, cols, rows, x, z, width, depth, level } = lake
     const shore = new T.DataTexture(mask, cols, rows, T.RedFormat)
     shore.generateMipmaps = true
@@ -275,8 +319,11 @@ export function water() {
     frustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
+    // At altitude the moving sky reflection is enough. Avoid rendering
+    // the entire island a second time through the reflection camera.
+    const reach = ocean && quality <= 1 ? 950 : 3400
     let closest,
-      distance = 3400
+      distance = reach
     for (const surface of surfaces) {
       const { mesh, bounds } = surface
       const d = bounds.distanceToPoint(camera.position)
@@ -297,7 +344,7 @@ export function water() {
       mirror.scale.copy(closest.scale)
       mat.uniforms.shore.value = closest.material.uniforms.shore.value
       mat.uniforms.lake.value.copy(closest.material.uniforms.lake.value)
-      mat.uniforms.mirror.value = clamp((3400 - distance) / 1100)
+      mat.uniforms.mirror.value = clamp((reach - distance) / (reach === 950 ? 400 : 1100))
     }
   }
   function dispose() {

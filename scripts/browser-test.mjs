@@ -22,7 +22,7 @@ try {
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
     const file = path.split('/').pop()
-    if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'sky.jpg'].includes(file)) maps.push(file)
+    if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'canaries.bin', 'sky.jpg'].includes(file)) maps.push(file)
     const match = path.match(/\/(172|330|747)\.(bin|json)$/)
     if (match) assets.push(match[0])
   })
@@ -252,7 +252,7 @@ try {
   await wait('.menu-mode')
   assert.equal(await page.locator('.flight-modes button').count(), 3)
   await fly('Normal flight')
-  assert.equal(await page.locator('.scenery button').count(), 3)
+  assert.equal(await page.locator('.scenery button').count(), 4)
   assert.equal(await page.locator('.fleet button').count(), 3)
   // Only the aircraft itself should cover the flat tile.
   for (const image of await page.locator('.fleet img').all()) {
@@ -312,21 +312,27 @@ try {
       .evaluateAll((tiles) => tiles.every((tile) => !getComputedStyle(tile).filter.includes('grayscale'))),
   )
   assert.deepEqual(maps, [], 'Browsing airports must not request a region')
+  const checkLoading = async (label) => {
+    const status = page.locator('.loading-pack')
+    await status.locator('progress[aria-label="' + label + '"]').waitFor()
+    assert.equal((await status.innerText()).trim(), 'LOADING')
+    assert.equal(await status.locator('img, svg').count(), 0)
+  }
   const releaseFrance = await holdBinary('alps')
   await pick('normal', 'Chambéry')
   await wait('.menu-takeoff .positions')
-  await wait('.loading-pack:has-text("Loading Chambéry") progress[aria-label="French Alps"]')
+  await checkLoading('French Alps')
   assert.equal(await previewMoves(), true, 'menu should keep flying while scenery loads')
   assert.equal(await page.locator('.airports, .menu-action').count(), 0)
   await back('normal')
   assert.equal(await page.locator('.loading-pack').count(), 0)
   await route('Courchevel', '04', 'Chambéry', '18')
-  await wait('.loading-pack:has-text("Loading Courchevel")')
+  await checkLoading('French Alps')
   releaseFrance()
   const releaseAmbus = await holdBinary('330')
   await click('.fleet button:has-text("Ambus 330")')
   await wait('.menu-action:disabled:has-text("Loading")')
-  await wait('.pack-status progress[aria-label="Ambus 330"]')
+  await checkLoading('Ambus 330')
   await wait('.fleet button[aria-pressed=true][aria-busy=true] .menu-spinner')
   assert.equal(await previewMoves(), true, 'the previous aircraft should keep flying during a model swap')
   releaseAmbus()
@@ -355,10 +361,10 @@ try {
   await pick('destination', 'Samedan')
   await pick('landing', 'Runway 03')
   await wait('.menu-route .menu-action:disabled:has-text("Loading")')
-  await wait('.pack-status:has-text("Loading Samedan") progress[aria-label="Swiss Alps"]')
+  await checkLoading('Swiss Alps')
   await click('.route-map')
   await wait('.map-view .chart-data:has-text("LFLJ 04 → LSZS 03")')
-  await wait('.loading-pack:has-text("Loading Samedan")')
+  await checkLoading('Swiss Alps')
   await back('route')
   releaseSwiss()
   await wait('.menu-route .menu-action:has-text("Start flight")')
@@ -366,7 +372,7 @@ try {
   await back('landing', 'destination', 'takeoff', 'normal', 'mode')
   await fly('Scenarios')
   const scenarios = page.locator('.menu-choices button')
-  assert.equal(await scenarios.count(), 3)
+  assert.equal(await scenarios.count(), 4)
   assert.ok(
     await scenarios.evaluateAll((buttons) =>
       buttons.every((button) => !button.querySelector('svg') && getComputedStyle(button).filter === 'none'),
@@ -843,7 +849,7 @@ try {
   await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Ambus 330")')
   await fly('Scenarios')
-  assert.equal(await page.locator('.menu-choices button').count(), 3)
+  assert.equal(await page.locator('.menu-choices button').count(), 4)
   await click('.menu-choices button:has-text("Alpine flight")')
   await click('.menu-action:has-text("Start flight")')
   await waitForMotion()
@@ -1255,6 +1261,90 @@ try {
   await wait('.joystick[data-centered=true]')
   await gravity()
   console.log('Accelerometer permission, joystick visibility, mode switching and sensor loss passed')
+  await openPause()
+  await click('.pause .option:has-text("Main menu")')
+  await fly('Normal flight')
+  await pick('normal', 'Canary Islands')
+  await wait('.island-list')
+  assert.equal(await page.locator('.island-list button').count(), 9)
+  // The original photo crops included solid black or white rectangles
+  // offshore. Check the complete files, including edges hidden on desktop.
+  const blankEdges = await page.locator('.island-list img').evaluateAll(async (images) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 32
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    await Promise.all(images.map((img) => img.decode()))
+    return images.filter((img) => {
+      ctx.drawImage(img, 0, 0, 64, 32)
+      const { data } = ctx.getImageData(0, 0, 64, 32)
+      let blank = 0
+      for (let i = 0; i < data.length; i += 4) {
+        const rgb = data[i] + data[i + 1] + data[i + 2]
+        if (rgb < 12 || rgb > 753) blank++
+      }
+      return blank > 64
+    }).map((img) => img.src)
+  })
+  assert.deepEqual(blankEdges, [])
+  assert.ok(!maps.includes('canaries.bin'), 'Browsing islands must not download scenery')
+  await pick('canary-airports', 'Tenerife North · Los Rodeos')
+  await pick('takeoff', 'Runway 12')
+  await pick('destination', 'Canary Islands')
+  await pick('canary-airports', 'Gran Canaria · Las Palmas')
+  await pick('landing', 'Runway 21L')
+  await checkRoute('GCXO 12 → GCLP 21L')
+  await click('.route-summary .menu-action:has-text("Start flight")')
+  await openMap('Tenerife North taxi map')
+  await chooseScenario('Canary Islands')
+  await waitForMotion()
+  if (server) {
+    // At this angle the Atlantic previously covered both runways at Gando.
+    const { runway, ocean } = await page.evaluate(async () => {
+      const { sim } = await import('/src/sim.ts')
+      const { granCanaria, rad } = await import('/src/world.ts')
+      const { angle, elevation, running, clouds, drawHud, startMinutes } = sim
+      const position = sim.f.p.clone()
+      sim.running = false
+      sim.clouds = { ...clouds, density: 0 }
+      sim.startMinutes = 14 * 60 + 30
+      sim.f.p.set(49500, 4200, 297000)
+      sim.angle = (sim.f.hdg - 224) * rad
+      sim.elevation = 0.36
+      try {
+        return await new Promise((resolve) => {
+          sim.drawHud = (camera, _w, _h, renderer) => {
+            // Read before the HUD. The airport and nearby ocean should be
+            // distinct even when the runway is many kilometres away.
+            const gl = renderer.getContext()
+            function blue(point) {
+              point.project(camera)
+              const x = Math.floor(((point.x + 1) * gl.drawingBufferWidth) / 2)
+              const y = Math.floor(((point.y + 1) * gl.drawingBufferHeight) / 2)
+              if (x < 2 || x + 2 >= gl.drawingBufferWidth || y < 2 || y + 2 >= gl.drawingBufferHeight)
+                return NaN
+              const pixels = new Uint8Array(5 * 5 * 4)
+              gl.readPixels(x - 2, y - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+              let sum = 0
+              for (let i = 0; i < pixels.length; i += 4) sum += pixels[i + 2] - pixels[i]
+              return sum / 25
+            }
+            resolve({ runway: blue(granCanaria.at(1600)), ocean: blue(granCanaria.at(1600, 2600).setY(0)) })
+          }
+          sim.redraw()
+        })
+      } finally {
+        sim.f.p.copy(position)
+        Object.assign(sim, { angle, elevation, running, clouds, drawHud, startMinutes })
+        sim.redraw()
+      }
+    })
+    assert(Number.isFinite(ocean + runway), 'Both shoreline samples must be in view')
+    assert(ocean > 45 && runway < ocean - 14, `Flooded airport, blue contrast ${runway} vs ${ocean}`)
+  }
+  await openMap('Moving map of the Canary Islands')
+  assert.equal(await page.locator('.flight-map text:has-text("END")').count(), 0)
+  console.log('Island picker, inter-island route, taxi chart and Atlantic flight passed')
   // Simulate a session ending elsewhere while a restricted flight is being planned.
   await openPause()
   await click('.pause .option:has-text("Main menu")')
@@ -1291,7 +1381,7 @@ try {
   assert.equal(await page.locator('.systems').count(), 0)
   console.log('Expired session, guest circuit, restart and guest Free flight passed')
   assert.equal(assets.length, 6, 'Each aircraft file should only be fetched once')
-  assert.deepEqual(maps.slice().sort(), ['alps.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
+  assert.deepEqual(maps.slice().sort(), ['alps.bin', 'canaries.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
   assert.deepEqual(errors, [])
   console.log(
     'Browser smoke test passed for main menu startup, immediate flight and resets, all aircraft, menu-based flight selection, ignored number keys, maps, camera cycling, sound, resolution, keyboard controls, gear, throttle, pause menu and settings',
