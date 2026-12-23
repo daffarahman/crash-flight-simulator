@@ -254,6 +254,21 @@ try {
   await fly('Normal Flight')
   assert.equal(await page.locator('.scenery button').count(), 3)
   assert.equal(await page.locator('.fleet button').count(), 2)
+  // A solid backdrop in a thumbnail makes the drop shadow outline a rectangle.
+  for (const image of await page.locator('.fleet img').all()) {
+    const cutout = await image.evaluate(async (img) => {
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const corners = [0, canvas.width - 1, canvas.width * (canvas.height - 1), data.length / 4 - 1]
+      return corners.every((i) => data[4 * i + 3] === 0) && data.some((v, i) => i % 4 === 3 && v === 255)
+    })
+    assert(cutout, `Expected aircraft on a transparent background in ${await image.getAttribute('src')}`)
+  }
   const checkDock = async () => {
     const fleet = await page.locator('.fleet').boundingBox()
     assert(Math.abs(fleet.y + fleet.height - page.viewportSize().height) < 1)

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { Flight } from './flight'
 import { aircraft, type Model } from './aircraft'
-import { buildStructure, type Seam } from './structure'
+import { buildStructure, type Seam, type Section } from './structure'
+import { prepareSkin, tornSkin } from './tornSkin'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { smooth } from './world'
 import { skyShader, daylight } from './daylight'
@@ -33,8 +34,8 @@ export function parseParts(meta: Record<string, number[]>, bin: ArrayBuffer) {
   return geometries
 }
 // Each skin vertex follows its local frame and, near a seam, the adjacent
-// frame. The two sides of the exact cut receive identical weights until the
-// last load path fails. After that each lip moves with its own fragment.
+// frame. Undamaged cuts receive matching weights. A torn hull can unblend
+// one side of a joint before the opposite connections give way.
 type Layout = ReturnType<typeof buildStructure>
 function skin(id: string, g: T.BufferGeometry, layout: Layout) {
   const self = id.startsWith('root') ? layout.core : layout.parts.find((s) => s.id === id)
@@ -43,6 +44,7 @@ function skin(id: string, g: T.BufferGeometry, layout: Layout) {
   const seamDistance = new T.BufferAttribute(new Float32Array(p.count), 1)
   g.setAttribute('frame', weights)
   g.setAttribute('edgeDistance', seamDistance)
+  g.setAttribute('crumple', new T.BufferAttribute(new Float32Array(p.count * 4), 4))
   if (!self) {
     for (let i = 0; i < p.count; i++) weights.setX(i, -1)
     return
@@ -77,9 +79,9 @@ function skin(id: string, g: T.BufferGeometry, layout: Layout) {
   }
 }
 
-const deformationFor = (count: number, model: Model, { root, tip }: Layout['wingGeometry']) => `
+const deformationFor = (count: number, model: Model, { hull, wingGeometry: { root, tip } }: Layout) => `
     const float unitScale = ${aircraft[model].scale.toFixed(3)};
-    attribute vec4 frame;
+    attribute vec4 frame,crumple;
     attribute float surface,edgeDistance;
     uniform mat4 pose[${count}];
     uniform float spoilers;
@@ -90,6 +92,7 @@ const deformationFor = (count: number, model: Model, { root, tip }: Layout['wing
     uniform vec2 flex,bogie;
     uniform vec4 travel[${Math.ceil(count / 4)}];
     mat4 skinTransform(){
+      if(crumple.w<0.)return mat4(1.);
       float blend=frame.z*(1.-step(.999,failure(int(frame.w))));
       mat4 skin=pose[int(frame.x)]*(1.-blend)+pose[int(frame.y)]*blend;
       #if LIGHT_PLANE
@@ -128,6 +131,8 @@ const deformationFor = (count: number, model: Model, { root, tip }: Layout['wing
       n.yz=mat2(c,-s,s,c)*n.yz;
     }
     vec3 deform(vec3 a,mat4 skin,inout vec3 norm){
+      if(crumple.w<0.)return a+crumple.xyz;
+      a+=crumple.xyz;
       if(frame.x<0.){
         #if !LIGHT_PLANE
         // The brake housings and axle beam share the strut mesh. Rotate
@@ -166,7 +171,8 @@ const deformationFor = (count: number, model: Model, { root, tip }: Layout['wing
       #endif
       float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
       float edge=1.-smoothstep(.02,.64,edgeDistance/unitScale);
-      for(int i=0;i<2;i++){
+      // The rig puts hulls first. They already receive the shell displacement.
+      if(id>=${hull.length})for(int i=0;i<2;i++){
         int site=id*2+i;
         if(pressure[site].w<=0.)continue;
         vec3 delta=(a-dent[site].xyz)/unitScale;
@@ -214,14 +220,15 @@ function finish(count: number, deformation: string, model: Model) {
     },
     vertexShader: `
       ${deformation}
-      varying float mat,damage,soot,cabinFacing;
+      varying float mat,damage,soot,cabinFacing,fold;
       varying vec3 p,n,viewDir;
       void main(){
         p=position;mat=surface;
         // The panel faces aft and the lining faces the cabin centre.
         cabinFacing=surface==2. ? normal.z : -dot(position.xy,normal.xy);
         mat4 skin=mat4(1.);
-        damage=0.;soot=0.;
+        fold=abs(crumple.w);
+        damage=fold;soot=0.;
         if(frame.x>=0.){
           skin=skinTransform();
           int base=int(frame.x)*2;
@@ -249,7 +256,7 @@ function finish(count: number, deformation: string, model: Model) {
       uniform float beacon;
       uniform vec3 beaconPos,tipPos;
       uniform float previewTime,propAngle;
-      varying float damage,soot;
+      varying float damage,soot,fold;
       float grain(vec3 p){
         vec3 h=fract(p*.1031);
         h+=dot(h,h.yzx+33.33);
@@ -271,6 +278,9 @@ function finish(count: number, deformation: string, model: Model) {
         float x=abs(p.x),y=p.y,z=p.z;
         int m=int(mat+.5);
         vec3 N=normalize(n),eye=normalize(viewDir);
+        vec3 face=normalize(cross(dFdx(viewDir),dFdy(viewDir)));
+        if(dot(face,N)<0.)face=-face;
+        N=normalize(mix(N,face,smoothstep(.025,.48,fold)));
         vec3 cabinLight=mix(vec3(.52,.5,.51),vec3(1.),day);
         if(dot(N,eye)<0.)N=-N;
         vec3 R=reflect(-eye,N);
@@ -310,8 +320,18 @@ function finish(count: number, deformation: string, model: Model) {
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
         #else
         ${ambusFinish}
+        // The inner face exposed through a tear has no exterior paint.
+        if(m==1 && dot(n,eye)<0.){
+          c=mix(vec3(.24,.25,.26),vec3(.34,.35,.36),noiseAt(p*3.5));
+          c*=1.-.30*line(z,.58,.018);
+          if(glazing)c*=.38;
+          painted=false;
+          metal=.24;
+        }
         #endif
         if(m==31){c=vec3(.064,.07,.08);metal=.2;}
+        if(m==32){c=vec3(.155,.165,.18)*(1.-.32*line(z,1.1,.045));metal=.14;}
+        if(m==33){c=vec3(.49,.51,.5);metal=.4;}
         float direct=max(dot(N,keyDir),0.);
         vec3 light=mix(vec3(.43,.413,.45),vec3(.76,.85,.99),N.y*.5+.5)*fillTint;
         vec3 rgb=c*(light+direct*keyTint*exposureAtPlane*vec3(.48,.414,.312));
@@ -355,8 +375,10 @@ function finish(count: number, deformation: string, model: Model) {
 export function makePlane(geos: PlaneData, model: Model = '330') {
   const layout = buildStructure(model)
   const count = layout.parts.length
-  const deformation = deformationFor(count, model, layout.wingGeometry)
+  const deformation = deformationFor(count, model, layout)
   const light = model === '172'
+  const damaged = new Map<string, ReturnType<typeof tornSkin>>()
+  let warming = false
   const group = new T.Group(),
     mat = finish(count, deformation, model),
     parts: Record<string, T.Mesh> = {}
@@ -415,6 +437,22 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     return { pivot, tyres, joint, strut }
   })
   function update(f: Flight, inside = false, previewTime = -1) {
+    // Spread refinement across idle frames so the first hit doesn't
+    // have to subdivide an entire airliner in a single render.
+    if (!warming && !f.frame.active && typeof window !== 'undefined') {
+      warming = true
+      const queue = [...f.frame.rig.hull]
+      const warm = () => {
+        const s = queue.pop()!
+        prepareSkin(geos[s.id], s.shell!, (g) => skin(s.id, g, layout))
+        if (queue.length) schedule()
+      }
+      const schedule = () =>
+        window.requestIdleCallback
+          ? window.requestIdleCallback(warm, { timeout: 700 })
+          : window.setTimeout(warm, 100)
+      schedule()
+    }
     group.position.copy(f.p)
     group.quaternion.copy(f.q)
     const u = mat.uniforms
@@ -433,16 +471,33 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     u.flex.value.fromArray(f.wingFlex)
     u.bogie.value.set(f.wheels[1].bogie, f.wheels[2].bogie)
     const inverse = f.q.clone().invert()
+    function pose(s: Section, transform = new T.Matrix4()) {
+      const q = inverse.clone().multiply(s.q)
+      return transform
+        .makeRotationFromQuaternion(q)
+        .setPosition(s.p.clone().sub(f.p).applyQuaternion(inverse).sub(s.center.clone().applyQuaternion(q)))
+    }
     f.frame.rig.parts.forEach((s) => {
       u.travel.value[s.index] = s.attached && !f.crashed ? s.control : 0
       const transform = u.pose.value[s.index] as T.Matrix4
-      if (f.frame.active) {
-        const q = inverse.clone().multiply(s.q)
-        transform.makeRotationFromQuaternion(q)
-        transform.setPosition(
-          s.p.clone().sub(f.p).applyQuaternion(inverse).sub(s.center.clone().applyQuaternion(q)),
-        )
-      } else transform.identity()
+      if (f.frame.active) pose(s, transform)
+      else transform.identity()
+      if (s.shell) {
+        const id = s.id
+        let skinMesh = damaged.get(id)
+        if (skinMesh && skinMesh.shell !== s.shell) {
+          skinMesh.geometry.dispose()
+          parts[id].geometry = geos[id]
+          damaged.delete(id)
+          skinMesh = undefined
+        }
+        if (!skinMesh && (s.shell.revision || s.shell.joints.some((j) => j.strain > 0.16))) {
+          skinMesh = tornSkin(geos[id], s.shell, (g) => skin(id, g, layout))
+          parts[id].geometry = skinMesh.geometry
+          damaged.set(id, skinMesh)
+        }
+        skinMesh?.update(pose)
+      }
       const strain = s.parent?.broken ? 1 : Math.min(0.98, s.parent?.strain ?? 0)
       s.dents.forEach(({ at, axis, depth }, i) => {
         const j = s.index * 2 + i

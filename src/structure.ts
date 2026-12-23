@@ -3,10 +3,11 @@ import lightCuts from './172-cuts.json'
 import ambusCuts from './330-cuts.json'
 import { aircraft, type Model } from './aircraft.ts'
 import { clamp } from './world.ts'
+import type { Shell } from './shell.ts'
 
 export const obstacles: { p: V; size: V; yaw: number }[] = []
 export type Probe = { offset: V; r: number }
-export type Kind = 'hull' | 'wing' | 'engine' | 'tail'
+export type Kind = 'hull' | 'wing' | 'engine' | 'tail' | 'skin'
 export class Section {
   p = new V()
   v = new V()
@@ -15,6 +16,7 @@ export class Section {
   invMass: number
   invI: number
   probes: Probe[] = []
+  shell?: Shell
   attached = true
   island = 0
   parent?: Seam
@@ -86,9 +88,10 @@ export class Link {
   gain = 0
   limit = 0
   wear = 0
+  support = 1
   constructor(
     public seam: Seam,
-    point: V,
+    public point: V,
   ) {
     this.a = point.clone().sub(seam.a.center)
     this.b = point.clone().sub(seam.b.center)
@@ -104,7 +107,7 @@ export class Link {
       .multiplyScalar(0.17 / dt)
       .clampLength(0, 2)
     this.gain = 0.91 / (a.invMass + b.invMass + this.ra.lengthSq() * a.invI + this.rb.lengthSq() * b.invI)
-    this.limit = strength * dt * 0.25 * (1 - 0.74 * clamp((this.wear - 0.18) / 0.82))
+    this.limit = strength * dt * 0.25 * this.support * (1 - 0.74 * clamp((this.wear - 0.18) / 0.82))
     this.j.setScalar(0)
   }
   solve() {
@@ -126,7 +129,10 @@ export class Link {
     if (extent < 0.00006) return
     const local = slip.clone().applyQuaternion(inverse.copy(a.q).invert())
     const compression = clamp(local.dot(axis) / extent)
-    this.wear = Math.min(1, this.wear + (extent * (1 - 0.42 * compression)) / travel)
+    // A buckling frame can shorten further than the stretched skin on
+    // the outside of a bend. Keep the crushed side as a plastic hinge.
+    const buckle = b.kind === 'hull' && b.scale > 1 ? 0.66 : 0.42
+    this.wear = Math.min(1, this.wear + (extent * (1 - buckle * compression)) / travel)
     this.a.addScaledVector(local, -0.5)
     this.b.addScaledVector(slip.applyQuaternion(inverse.copy(b.q).invert()), 0.5)
   }
@@ -188,7 +194,7 @@ function builder(model: Model) {
     }
     const stabilizers = parts.filter((s) => s.kind === 'tail' && s !== fin)
     const spec = aircraft[model]
-    const stations = { '172': lightCuts, '330': ambusCuts }[model].wing
+    const { wing: stations, fuselage } = { '172': lightCuts, '330': ambusCuts }[model]
     const strips = wings[0].map((s, i) => {
       const x = Math.abs(s.center.x)
       const start = stations[i],
@@ -210,7 +216,20 @@ function builder(model: Model) {
       root: stations[0],
       tip: stations.at(-1)!,
     }
-    return { parts, seams, core, hull, wings, fin, stabilizers, nacelles, gear, wingGeometry, rollInertia }
+    return {
+      parts,
+      seams,
+      core,
+      hull,
+      fuselage,
+      wings,
+      fin,
+      stabilizers,
+      nacelles,
+      gear,
+      wingGeometry,
+      rollInertia,
+    }
   }
   return { part, connect, finish }
 }

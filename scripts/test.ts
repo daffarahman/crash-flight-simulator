@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { Flight, stepTime } from '../src/flight.ts'
 import { testFlightDamage } from './flight-damage.ts'
+import { testShell } from './shell-test.ts'
 import { testAmbus } from './ambus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
@@ -332,6 +333,7 @@ const ambus = parseParts(
   readFileSync('public/330.bin').buffer,
 )
 const jetPlane = makePlane(ambus, '330')
+testShell(ambus)
 jetPlane.group.traverse((part) => {
   if (!(part instanceof Mesh)) return
   assert(part.material.stencilWrite)

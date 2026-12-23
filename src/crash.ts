@@ -10,6 +10,7 @@ import {
   type Surface,
 } from './world.ts'
 import { buildStructure, obstacles, Section, type Link, type Probe } from './structure.ts'
+import { Panel, Shell } from './shell.ts'
 import type { Flight } from './flight.ts'
 import { aircraft, type Model } from './aircraft.ts'
 
@@ -36,6 +37,7 @@ const hydro = {
   wing: { displacement: 2.1, drag: 0.055, lift: 0.049 },
   tail: { displacement: 1.6, drag: 0.08, lift: 0.04 },
   engine: { displacement: 0.34, drag: 0.19, lift: 0.012 },
+  skin: { displacement: 0.6, drag: 0.24, lift: 0.09 },
 }
 
 function inverseAlong(s: Section, r: V, n: V) {
@@ -62,6 +64,8 @@ class Contact {
     dt: number,
     public b?: Section,
     public otherArm?: V,
+    public left?: Panel,
+    public right?: Panel,
   ) {
     const v = this.relative()
     this.sink = -v.dot(n)
@@ -73,6 +77,12 @@ class Contact {
       give === 0 ? Infinity : this.mass * dt * (12 + plow * plow * 670 + Math.max(depth - give, 0) * 2600)
     this.mu = friction + bite * plow * clamp(this.speed / 16)
     this.correction = clamp(depth - give - 0.008, 0, 0.65)
+    if (material === 'structure' && (left || right)) {
+      this.cap = dt * Math.min(left?.resistance() ?? Infinity, right?.resistance() ?? Infinity)
+      // Plastic motion takes up overlap. Correcting it as well would
+      // push the intruder back out through the very skin it is crushing.
+      if (this.sink > 3) this.correction = 0
+    }
   }
   relative() {
     this.a.velocity(this.arm, rel)
@@ -101,30 +111,39 @@ class Contact {
   }
 }
 
-// Keep one manifold point per pair of sections. The same test handles
-// detached pieces but uses smaller spheres there so a fresh cut can open.
-function sectionContact(a: Section, b: Section, pa: Probe[], pb: Probe[], dt: number, scale = 1) {
-  let best = 0,
-    axis: V | undefined,
-    ra: V | undefined,
-    rb: V | undefined
+// Keep the deepest contact per loaded panel. One point for the entire
+// section would let a broad object cross a row while only loading one bay.
+function sectionContacts(a: Section, b: Section, pa: Probe[], pb: Probe[], dt: number, scale = 1) {
+  const manifold = new Map<Panel | undefined, Contact>()
+  // Compare in B's local frame. Only rotate the winning B probe.
+  const inverse = new Quaternion().copy(b.q).invert()
+  const va = new V(),
+    local = new V()
   for (const left of pa) {
-    const va = left.offset.clone().applyQuaternion(a.q)
+    if (left instanceof Panel && left.loose) continue
+    va.copy(left.offset).applyQuaternion(a.q)
+    local.subVectors(a.p, b.p).add(va).applyQuaternion(inverse)
     for (const right of pb) {
-      const vb = spin.copy(right.offset).applyQuaternion(b.q)
-      const n = temp.subVectors(a.p, b.p).add(va).sub(vb)
+      if (right instanceof Panel && right.loose) continue
+      const n = temp.subVectors(local, right.offset)
       const radii = (left.r + right.r) * scale
       const d2 = n.lengthSq()
       if (d2 >= radii * radii || d2 < 1e-8) continue
       const penetration = radii - Math.sqrt(d2)
-      if (penetration <= best) continue
-      best = penetration
-      axis = n.clone().normalize()
-      ra = va.clone().addScaledVector(axis, -left.r * scale)
-      rb = vb.clone().addScaledVector(axis, right.r * scale)
+      const panelA = left instanceof Panel ? left : undefined
+      const panelB = right instanceof Panel ? right : undefined
+      const key = panelA ?? panelB
+      if (penetration <= (manifold.get(key)?.depth ?? 0)) continue
+      const axis = n.clone().normalize().applyQuaternion(b.q)
+      const ra = va.clone().addScaledVector(axis, -left.r * scale)
+      const rb = right.offset
+        .clone()
+        .applyQuaternion(b.q)
+        .addScaledVector(axis, right.r * scale)
+      manifold.set(key, new Contact(a, ra, axis, penetration, 'structure', dt, b, rb, panelA, panelB))
     }
   }
-  if (axis) return new Contact(a, ra!, axis, best, 'structure', dt, b, rb!)
+  return manifold.values()
 }
 
 type Strike = { left: Flight; right: Flight; contact: Contact }
@@ -132,18 +151,27 @@ export type Motion = { f: Flight; acc: V; angular: V; cg: number }
 
 export class Airframe {
   rig: ReturnType<typeof buildStructure>
+  private bodies: Section[]
   private collisionParts: { part: Section; probes: Probe[]; radius: number }[]
   private tyres: (Probe & { dz: number })[][]
   private radius: number
   constructor(public model: Model = '330') {
     this.rig = buildStructure(model)
+    const { hull, parts, fuselage, seams } = this.rig
+    this.bodies = [...parts]
+    hull.forEach((s, i) => {
+      const joints = seams.filter((j) => j.a === s || j.b === s)
+      s.shell = new Shell(s, fuselage[i], fuselage[i + 1], joints)
+    })
     // Tyres can strike another aircraft. Keep these separate from terrain
     // probes because the suspension already handles normal wheel contact.
     const spec = aircraft[model]
     this.collisionParts = this.rig.parts.map((part) => ({
       part,
-      probes: [...part.probes],
-      radius: Math.max(...part.probes.map((p) => p.offset.length() + p.r)),
+      probes: [...(part.shell?.panels ?? part.probes)],
+      radius:
+        Math.max(...(part.shell?.panels ?? part.probes).map((p) => p.offset.length() + p.r)) +
+        (part.shell ? part.scale : 0),
     }))
     this.tyres = this.rig.gear.map((mount, i) => {
       const distances = i && spec.axleOffset ? [-spec.axleOffset, spec.axleOffset] : [0]
@@ -159,7 +187,8 @@ export class Airframe {
     this.radius = Math.max(...this.collisionParts.map((s) => s.part.center.length() + s.radius))
   }
   private placeTyres(f: Flight) {
-    for (const mount of this.rig.gear) this.collisionParts[mount.index].probes.length = mount.probes.length
+    for (const mount of this.rig.gear)
+      this.collisionParts[mount.index].probes.length = (mount.shell?.panels ?? mount.probes).length
     if (f.gear < 0.99) return
     this.tyres.forEach((truck, i) => {
       const wheel = f.wheels[i]
@@ -204,7 +233,7 @@ export class Airframe {
     return damaged(fin) || stabilizers.some(damaged) ? 'Tail damage' : ''
   }
   get damage() {
-    const total = this.rig.parts.reduce((acc, s) => acc + s.mass * (s.attached ? s.damage : 1), 0)
+    const total = this.bodies.reduce((acc, s) => acc + s.mass * (s.attached ? s.damage : 1), 0)
     return clamp(total / aircraft[this.model].mass)
   }
   align(f: Flight) {
@@ -254,11 +283,11 @@ export class Airframe {
         for (const x of a.collisionParts)
           for (const y of b.collisionParts) {
             if (x.part.p.distanceToSquared(y.part.p) > (x.radius + y.radius) ** 2) continue
-            const contact = sectionContact(x.part, y.part, x.probes, y.probes, dt)
-            if (!contact) continue
-            a.engage(left)
-            b.engage(right)
-            hits.push({ left, right, contact })
+            for (const contact of sectionContacts(x.part, y.part, x.probes, y.probes, dt)) {
+              a.engage(left)
+              b.engage(right)
+              hits.push({ left, right, contact })
+            }
           }
       }
     }
@@ -314,6 +343,7 @@ export class Airframe {
       const crush = clamp(((slam - 45) * dt * 0.09) / count)
       s.damage = clamp(s.damage + crush)
       s.indent(arm, temp.set(0, 1, 0), crush)
+      s.shell?.strike(arm, temp.multiplyScalar(slam * scale), 0.5 * slam * scale * sink)
       if (s.attached && s.kind === 'hull' && s.damage > 0.36) f.crashed = true
     }
     if (depth < 2 * r && speed + sink > 3 && this.stepNo - s.sprayTick >= clamp(700 / speed, 10, 65)) {
@@ -333,13 +363,25 @@ export class Airframe {
     const core = this.rig.core
     for (const box of obstacles)
       if (Math.abs(box.p.x - core.p.x) < 330 && Math.abs(box.p.z - core.p.z) < 330) this.nearby.push(box)
-    for (const s of this.rig.parts) {
+    for (const s of this.bodies) {
       if (s.p.y - height(s.p.x, s.p.z) > 85) continue
-      for (const probe of s.probes) {
-        const r = probe.r,
-          arm = probe.offset.clone().applyQuaternion(s.q)
+      // Keep the volume samples for buoyancy and broad ground support.
+      // Test obstacles against the individual surviving panels.
+      const detailed =
+        s.shell &&
+        this.nearby.some(
+          (box) =>
+            Math.abs(box.p.x - s.p.x) < box.size.x + box.size.z + 10 &&
+            Math.abs(box.p.z - s.p.z) < box.size.x + box.size.z + 10,
+        )
+      const probes = detailed ? s.probes.concat(s.shell!.panels) : s.probes
+      for (const probe of probes) {
+        if (probe instanceof Panel && probe.loose) continue
+        let r = probe.r
+        const arm = probe.offset.clone().applyQuaternion(s.q)
         const p = arm.clone().add(s.p)
-        const lake = waterAt(p.x, p.z)
+        const panel = probe instanceof Panel ? probe : undefined
+        const lake = !panel && waterAt(p.x, p.z)
         let depth = -Infinity
         let n: V | undefined,
           mat: Surface = 'pavement'
@@ -350,44 +392,50 @@ export class Airframe {
             if (dt) this.immerse(f, s, arm, r, immersion, waterMotion.y, dt)
             arm.subVectors(p, s.p)
           }
-        } else {
+        } else if (!panel) {
           depth = terrainHeight(p.x, p.z) + r - p.y
           if (depth > -0.01) {
             n = groundNormal(p.x, p.z)
             depth = (depth - r) * n.y + r
+            if (s.shell?.revision) {
+              const crush = s.shell.recession(arm, n, r)
+              r -= crush
+              depth -= crush
+            }
             mat = surfaceAt(p.x, p.z, n.y)
           }
         }
-        for (const box of this.nearby) {
-          if (
-            Math.abs(box.p.x - p.x) > box.size.x + box.size.z + r ||
-            Math.abs(box.p.z - p.z) > box.size.x + box.size.z + r
-          )
-            continue
-          const up = new V(0, 1, 0)
-          const d = p.clone().sub(box.p).applyAxisAngle(up, -box.yaw)
-          const ext = box.size
-          const delta = d.clone().sub(d.clone().clamp(ext.clone().negate(), ext))
-          const gap = delta.length()
-          let overlap = r - gap
-          if (gap < 1e-7) {
-            const x = ext.x - Math.abs(d.x),
-              y = ext.y - Math.abs(d.y),
-              z = ext.z - Math.abs(d.z)
-            overlap += Math.min(x, y, z)
-            if (x < y && x < z) delta.x = Math.sign(d.x) || 1
-            else if (z < y) delta.z = Math.sign(d.z) || 1
-            else delta.y = Math.sign(d.y) || 1
+        if (!s.shell || panel)
+          for (const box of this.nearby) {
+            if (
+              Math.abs(box.p.x - p.x) > box.size.x + box.size.z + r ||
+              Math.abs(box.p.z - p.z) > box.size.x + box.size.z + r
+            )
+              continue
+            const up = new V(0, 1, 0)
+            const d = p.clone().sub(box.p).applyAxisAngle(up, -box.yaw)
+            const ext = box.size
+            const delta = d.clone().sub(d.clone().clamp(ext.clone().negate(), ext))
+            const gap = delta.length()
+            let overlap = r - gap
+            if (gap < 1e-7) {
+              const x = ext.x - Math.abs(d.x),
+                y = ext.y - Math.abs(d.y),
+                z = ext.z - Math.abs(d.z)
+              overlap += Math.min(x, y, z)
+              if (x < y && x < z) delta.x = Math.sign(d.x) || 1
+              else if (z < y) delta.z = Math.sign(d.z) || 1
+              else delta.y = Math.sign(d.y) || 1
+            }
+            if (overlap > 0 && overlap > depth) {
+              depth = overlap
+              n = delta.normalize().applyAxisAngle(up, box.yaw)
+              mat = 'structure'
+            }
           }
-          if (overlap > 0 && overlap > depth) {
-            depth = overlap
-            n = delta.normalize().applyAxisAngle(up, box.yaw)
-            mat = 'structure'
-          }
-        }
         if (!n || depth < 0 || mat === 'water') continue
         arm.addScaledVector(n, -r)
-        this.contacts.push(new Contact(s, arm, n, depth, mat, dt))
+        this.contacts.push(new Contact(s, arm, n, depth, mat, dt, undefined, undefined, panel))
       }
     }
     if (!this.separated.length) return
@@ -399,19 +447,27 @@ export class Airframe {
         const a = list[i],
           b = list[j]
         if (a.island === b.island || a.p.distanceToSquared(b.p) > 144) continue
-        const contact = sectionContact(a, b, a.probes, b.probes, dt, 0.7)
-        if (contact) this.contacts.push(contact)
+        const contacts = sectionContacts(
+          a,
+          b,
+          a.shell?.panels ?? a.probes,
+          b.shell?.panels ?? b.probes,
+          dt,
+          0.7,
+        )
+        for (const contact of contacts) this.contacts.push(contact)
       }
   }
 
-  private markImpact(f: Flight, c: Contact, side?: 'left' | 'right') {
+  private markImpact(f: Flight, c: Contact, side: 'left' | 'right', internal = false) {
     const { material, normalImpulse: j, speed, sink } = c
     const a = side === 'right' ? c.b! : c.a
     const arm = side === 'right' ? c.otherArm! : c.arm
     const n = side === 'right' ? c.n.clone().negate() : c.n
+    const panel = side === 'right' ? c.right : c.left
     const massScale = aircraft[this.model].mass / 85000
     if (j < massScale) return
-    if (!c.b || side) this.surfaces.add(material)
+    if (!internal) this.surfaces.add(material)
     a.contactTick = this.stepNo
     if (this.firstImpact < 0) this.firstImpact = f.elapsed
     const pos = a.p.clone().add(arm)
@@ -420,6 +476,15 @@ export class Airframe {
     const abrasion = c.friction.length() * speed
     const severity = work / a.mass + (abrasion / a.mass) * (material === 'pavement' ? 0.024 : 0.056)
     if (a.attached) f.impact = Math.max(f.impact, clamp(dv, 0, 14))
+    if (a.shell && sink > 1.2) {
+      const impulse = n
+        .clone()
+        .multiplyScalar(j)
+        .addScaledVector(c.friction, side === 'right' ? -1 : 1)
+      const focused = material === 'structure'
+      const energy = focused ? work + abrasion * 0.38 : work * 0.33 + abrasion * 0.009
+      if (energy > a.mass * 0.08) a.shell.strike(arm, impulse, energy, focused ? panel : undefined)
+    }
     if (sink > 1.2 && dv > 0.18 && severity > 1.5) {
       const bend = clamp((Math.sqrt(severity) - 1.1) * 0.055, 0, 0.95)
       if (bend > 0) a.indent(arm, n, bend)
@@ -446,7 +511,7 @@ export class Airframe {
         a.v.clone().multiplyScalar(0.29),
       )
     }
-    if ((c.b && !side) || speed + Math.max(sink, 0) < 2.5) return
+    if (internal || speed + Math.max(sink, 0) < 2.5) return
     const power = clamp(((dv * 3 + 0.16) * (speed + Math.max(sink, 0))) / 26, 0.24, 1.5)
     if ((this.stepNo + a.index) % 12 === 0 || dv > 2) {
       f.fx(
@@ -491,10 +556,11 @@ export class Airframe {
     else for (const l of this.intact) l.solve()
   }
   private integrate(f: Flight, dt: number) {
-    const { parts, seams } = this.rig
+    const { seams } = this.rig
     this.solidHits.clear()
     for (const c of this.contacts) {
-      this.markImpact(f, c)
+      this.markImpact(f, c, 'left', !!c.b)
+      if (c.b) this.markImpact(f, c, 'right', true)
       if (!c.b && c.correction > (this.solidHits.get(c.a)?.correction ?? 0)) this.solidHits.set(c.a, c)
     }
     for (const [s, c] of this.solidHits) s.p.addScaledVector(c.n, 0.26 * c.correction)
@@ -516,7 +582,17 @@ export class Airframe {
       }
     }
     if (changed) this.connectivity(f)
-    for (const s of parts) {
+    for (const s of this.rig.hull) {
+      s.shell!.release((piece) => {
+        if (s.attached && s.damage > 0.44) f.crashed = true
+        piece.island = piece.index = this.bodies.length
+        this.bodies.push(piece)
+        this.separated.push(piece)
+        const radius = Math.max(...piece.probes.map((p) => p.offset.length() + p.r))
+        this.collisionParts.push({ part: piece, probes: piece.probes, radius })
+      })
+    }
+    for (const s of this.bodies) {
       if (!s.attached) s.age += dt
       s.p.addScaledVector(s.v, dt)
       // Energy dissipation from crumpling, air drag and rolling resistance.
@@ -535,16 +611,17 @@ export class Airframe {
   }
 
   private accelerate({ acc, angular, cg }: Motion, h: number) {
-    const { core, parts } = this.rig
+    const { core } = this.rig
     const center = spin.set(cg, 0, 0).applyQuaternion(core.q).add(core.p)
-    for (const s of parts) {
+    for (const s of this.bodies) {
       s.v.addScaledVector(gravity, h)
       if (s.attached) {
         s.v.addScaledVector(acc, h)
         s.v.addScaledVector(temp.subVectors(s.p, center).cross(angular), -h)
         s.w.addScaledVector(angular, h)
       } else {
-        const drag = s.kind === 'engine' ? 0.00048 : s.kind === 'hull' ? 0.00082 : 0.0024
+        const drag =
+          s.kind === 'engine' ? 0.00048 : s.kind === 'hull' ? 0.00082 : s.kind === 'skin' ? 0.019 : 0.0024
         s.v.multiplyScalar(1 / (1 + h * drag * s.v.length()))
       }
     }
@@ -581,7 +658,7 @@ export class Airframe {
     for (const { f } of motions) f.frame.finish(f, dt)
   }
   private finish(f: Flight, dt: number) {
-    const { core, parts } = this.rig
+    const { core } = this.rig
     f.integrity = Math.min(f.integrity, 1 - this.damage)
     if (f.integrity < 0.48 || (!this.rig.fin.attached && this.losses.some((l) => l > 0.38))) f.crashed = true
     if (f.crashed) {
@@ -594,11 +671,11 @@ export class Airframe {
       f.spoiler = true
     }
     if (f.crashed || f.parked) {
-      const still = parts.every((s) => s.v.lengthSq() < 0.0625 && s.w.lengthSq() < 0.0144)
+      const still = this.bodies.every((s) => s.v.lengthSq() < 0.0625 && s.w.lengthSq() < 0.0144)
       this.sleepTime = still && !this.wet ? this.sleepTime + dt : 0
       if (this.sleepTime > 0.4) {
         this.resting = true
-        for (const s of parts) {
+        for (const s of this.bodies) {
           s.v.setScalar(0)
           s.w.setScalar(0)
         }
