@@ -1,8 +1,9 @@
 import { Vector3 as V, Quaternion } from 'three'
-import lightCuts from './172-cuts.json'
-import ambusCuts from './330-cuts.json'
-import doubleDeckCuts from './380-cuts.json'
-import ambaingCuts from './747-cuts.json'
+import lightCuts from './zezna172-cuts.json'
+import ambusCuts from './ambus330-cuts.json'
+import doubleDeckCuts from './ambus380-cuts.json'
+import narrowBodyCuts from './ambaing757-cuts.json'
+import ambaingCuts from './ambaing747-cuts.json'
 import { profile } from './fuselage.ts'
 import { aircraft, type Model } from './aircraft.ts'
 import { clamp } from './world.ts'
@@ -134,7 +135,7 @@ export class Link {
     const compression = clamp(local.dot(axis) / extent)
     // A buckling frame can shorten further than the stretched skin on
     // the outside of a bend. Keep the crushed side as a plastic hinge.
-    const buckle = b.kind === 'hull' && b.scale > 1 ? 0.66 : 0.42
+    const buckle = b.kind === 'hull' && b.scale >= 1 ? 0.66 : 0.42
     this.wear = Math.min(1, this.wear + (extent * (1 - buckle * compression)) / travel)
     this.a.addScaledVector(local, -0.5)
     this.b.addScaledVector(slip.applyQuaternion(inverse.copy(b.q).invert()), 0.5)
@@ -202,6 +203,7 @@ function builder(model: Model) {
       '330': ambusCuts,
       '380': doubleDeckCuts,
       '747': ambaingCuts,
+      '757': narrowBodyCuts,
     }[model]
     const strips = wings[0].map((s, i) => {
       const x = Math.abs(s.center.x)
@@ -243,7 +245,10 @@ function builder(model: Model) {
 }
 
 export function buildStructure(model: Model = '330') {
-  return model === '172' ? buildCessna() : model === '330' ? buildAmbus() : buildFourEngine(model)
+  if (model === '172') return buildZezna()
+  if (model === '330') return buildAmbus()
+  if (model === '757') return build757()
+  return buildFourEngine(model)
 }
 
 function buildAmbus() {
@@ -349,10 +354,9 @@ function buildAmbus() {
   return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
 }
 
-function buildFourEngine(model: '747' | '380') {
+function profiledHull(model: '747' | '380' | '757', fuselage: number[]) {
   const { part, connect, finish } = builder(model)
-  const doubleDeck = model === '380'
-  const { fuselage, wing, stabilizer, fin: finRoot } = doubleDeck ? doubleDeckCuts : ambaingCuts
+  const narrow = model === '757'
   // The builder normalizes section masses. Scale the joint loads likewise.
   const strength = aircraft[model].mass / aircraft['747'].mass
   const hull = [9500, 16600, 19000, 18200, 50000, 15500, 12600, 7200, 4900].map((mass, i) => {
@@ -360,7 +364,7 @@ function buildFourEngine(model: '747' | '380') {
       length = fuselage[i + 1] - start
     const z = start + length / 2
     const center = i === 4 ? new V() : new V(0, profile(z, model).y, z)
-    const s = part('hull' + i, 'hull', center, mass, Math.hypot(length / Math.sqrt(12), 1.92))
+    const s = part('hull' + i, 'hull', center, mass, Math.hypot(length / Math.sqrt(12), narrow ? 1.13 : 1.92))
     for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
       const station = start + length * t
       const { y, rx, ry } = profile(station, model)
@@ -387,6 +391,86 @@ function buildFourEngine(model: '747' | '380') {
       )
     }
   }
+  return { part, connect, finish, strength, hull, core, tail }
+}
+
+function build757() {
+  const { fuselage, wing, stabilizer, fin: finRoot } = narrowBodyCuts
+  const { part, connect, finish, strength, hull, core, tail } = profiledHull('757', fuselage)
+  const fin = part('fin', 'tail', new V(0, 5.1, 19.85), 1910, 2.75)
+  for (const y of [2.4, 4.5, 6.7, 9.1])
+    for (const z of [12.5 + 1.04 * y, 20.6 + 0.4 * y]) fin.probe(0, y, z, 0.23)
+  connect(tail, fin, new V(0, finRoot, 18.6), new V(0, 0, 2.52), new V(0.32, 0, 0), 4.3e6 * strength, 0.6)
+
+  const nacelles: Section[] = []
+  const wings = [-1, 1].map((dir, index) => {
+    const side = dir < 0 ? 'L' : 'R'
+    const stab = part('stab' + side, 'tail', new V(4 * dir, 0.97, 20.7), 1380, 2.1)
+    for (const x of [1.45, 3.6, 5.6, 7.65])
+      for (const z of [16.45 + 0.77 * x, 21.4 + 0.29 * x]) stab.probe(x * dir, 0.43 + 0.13 * x, z, 0.16)
+    connect(
+      tail,
+      stab,
+      new V(dir * stabilizer, 0.55, 19.5),
+      new V(0, 0, 1.35),
+      new V(0, 0.2, 0),
+      2.8e6 * strength,
+      0.48,
+    )
+
+    const panels: Section[] = []
+    const leading = (x: number) => -5.87 + 0.544 * x
+    const trailing = (x: number) => Math.max(2.53 + 0.095 * x, 1.56 + 0.25 * x)
+    const station = (x: number) => new V(dir * x, -1.01 + 0.086 * x, (leading(x) + trailing(x)) / 2)
+    const chord = (x: number) => trailing(x) - leading(x)
+    for (let i = 0; i < wing.length - 1; i++) {
+      const a = wing[i],
+        b = wing[i + 1],
+        mid = (a + b) / 2
+      const s = part(
+        'wing' + side + i,
+        'wing',
+        station(mid),
+        [11600, 8870, 6350, 4110, 2340, 1090][i],
+        Math.hypot(chord(mid) / Math.sqrt(12), 0.85),
+      )
+      for (const u of [a + 0.15, mid, b - 0.15]) {
+        const { x, y, z } = station(u)
+        for (const t of [-0.44, 0, 0.44]) s.probe(x, y, z + t * chord(u), 0.49 - 0.019 * u)
+      }
+      connect(
+        panels.at(-1) ?? core,
+        s,
+        station(a),
+        new V(0, 0, chord(a) * 0.34),
+        new V(0, 0.48 - 0.019 * a, 0),
+        [41, 28, 17, 11, 5, 2.2][i] * 1e6 * strength,
+        0.86 - 0.104 * i,
+      )
+      panels.push(s)
+    }
+    const e = aircraft['757'].engines[index]
+    const engine = part('engine' + side, 'engine', e.clone(), 7750, 1.63)
+    for (const dz of [-1.39, -0.05, 1.08, 2.56]) engine.probe(e.x, e.y, e.z + dz, dz > 2 ? 0.7 : 1.21)
+    connect(
+      panels[1],
+      engine,
+      new V(e.x, -0.5, -1.3),
+      new V(0, 0, 1.18),
+      new V(0.28, 0, 0),
+      4.6e6 * strength,
+      0.44,
+    )
+    nacelles.push(engine)
+    return panels
+  })
+  return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
+}
+
+function buildFourEngine(model: '747' | '380') {
+  const doubleDeck = model === '380'
+  const { fuselage, wing, stabilizer, fin: finRoot } = doubleDeck ? doubleDeckCuts : ambaingCuts
+  const { part, connect, finish, strength, hull, core, tail } = profiledHull(model, fuselage)
   const fin = part('fin', 'tail', doubleDeck ? new V(0, 10.1, 35.5) : new V(0, 7.9, 34.25), 2310, 4.25)
   for (const y of doubleDeck ? [4.8, 8, 11.5, 15, 18] : [4, 7, 10, 13.3]) {
     const edges = doubleDeck ? [22 + y, 35.3 + y * 0.47] : [19.45 + y * 1.16, 34.4 + y * 0.39]
@@ -475,9 +559,9 @@ function buildFourEngine(model: '747' | '380') {
   return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0], core, core])
 }
 
-// The Cessna's engine sits ahead of the firewall. The main gear loads the
+// The Zezna's engine sits ahead of the firewall. The main gear loads the
 // cabin floor, and the high wing attaches to the roof instead of the belly.
-function buildCessna() {
+function buildZezna() {
   const { part, connect, finish } = builder('172')
   const f = lightCuts.fuselage
   // Match the longitudinal CG of the intact flight model. The empty tail

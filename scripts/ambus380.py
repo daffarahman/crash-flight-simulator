@@ -3,6 +3,7 @@
 import numpy as np
 
 import plane
+from plane import span_cut, swept
 
 
 def mesh(index):
@@ -40,18 +41,6 @@ def gear(groups):
                 # pitch as a rigid unit below the telescoping leg.
                 name += "truck"
         plane.save(groups, name, v, faces, surface)
-
-
-def swept(chunk, intercept, slope, vertical=False):
-    v, f = chunk
-    station = v[:, 1] if vertical else np.abs(v[:, 0])
-    d = v[:, 2] - slope * station
-    return [(a[:, :6], b) for a, b in plane.split((np.c_[v, d], f), 6, intercept)]
-
-
-def span_cut(chunk, side, station):
-    pair = plane.split(chunk, 0, station * side)
-    return pair if side > 0 else pair[::-1]
 
 
 def wing_skin(groups, chunk, side, top):
@@ -137,7 +126,7 @@ def airframe(groups):
 
 
 def bake_380():
-    plane.load_model("models/ambus380.glb")
+    plane.load_model("380")
     groups = {}
     gear(groups)
     airframe(groups)

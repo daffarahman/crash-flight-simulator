@@ -16,7 +16,7 @@ import {
   Moon,
   TriangleAlert,
 } from 'lucide-react'
-import { aircraft, models, type Model } from './aircraft'
+import { aircraftFile, aircraft, models, type Model } from './aircraft'
 import { airborne, finalApproach, runwayNumber, startsAt, type FlightStart, type AirStart } from './starts'
 import { J, type Field } from './world'
 import { DeparturePicker, FreeStarts } from './DeparturePicker'
@@ -348,7 +348,12 @@ function Obstacles({ choose }: { choose: (model?: Model) => void }) {
         .filter((model) => sim.canUse(model))
         .map((model) => (
           <button key={model} onClick={() => choose(model)}>
-            <img className="obstacle-plane" src={'/preview-' + model + '.png'} alt="" draggable={false} />
+            <img
+              className="obstacle-plane"
+              src={'/preview-' + aircraftFile(model) + '.png'}
+              alt=""
+              draggable={false}
+            />
             <strong>{aircraft[model].name}</strong>
           </button>
         ))}

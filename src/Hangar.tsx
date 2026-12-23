@@ -15,7 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { models } from './aircraft'
+import { aircraftFile, models } from './aircraft'
 import { aircraftPacks, download, mb, starter, type Pack } from './downloads'
 import { InstallButton, MenuStatus, UpdateButton } from './Offline'
 import { AccountButton, accountsEnabled, localPilot } from './Account'
@@ -151,7 +151,7 @@ function AircraftStrip() {
                 selected && <Check />
               )}
             </strong>
-            <img src={'/preview-' + model + '.png'} alt="" draggable={false} />
+            <img src={'/preview-' + aircraftFile(model) + '.png'} alt="" draggable={false} />
           </button>
         )
       })}

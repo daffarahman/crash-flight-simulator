@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CloudCheck, CloudOff, HardDrive, RefreshCw } from 'lucide-react'
-import { aircraft } from './aircraft'
+import { aircraftFile, aircraft } from './aircraft'
 import { sim } from './sim'
 import { favoritePlane, flightDuration, type FlightTotals } from './stats'
 
@@ -30,7 +30,7 @@ export function StatsPanel() {
           <dt>Favorite airplane</dt>
           <dd>
             {favorite ? aircraft[favorite].name : 'No flights yet'}
-            {favorite && <img src={'/preview-' + favorite + '.png'} alt="" draggable={false} />}
+            {favorite && <img src={'/preview-' + aircraftFile(favorite) + '.png'} alt="" draggable={false} />}
           </dd>
         </div>
         <div>

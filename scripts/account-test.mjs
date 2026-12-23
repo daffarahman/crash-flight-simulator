@@ -34,7 +34,7 @@ try {
   const jetRequests = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
-    if (/^\/(330|380|747)\.(bin|json)$/.test(path)) jetRequests.push(path)
+    if (/^\/(ambus330|ambus380|ambaing747|ambaing757)\.(bin|json)$/.test(path)) jetRequests.push(path)
   })
   // Use a real browser cookie so losing credentials on a cross-origin fetch
   // or relying on in-memory player state after a reload will fail this test.
@@ -67,6 +67,7 @@ try {
       const { playerId, deviceId, stats } = req.postDataJSON()
       assert.equal(playerId, 'test-1')
       assert.match(deviceId, /^[0-9a-f-]{36}$/)
+      assert.equal(stats.flights['757'], 0)
       uploads.push(structuredClone(stats))
       if (failStats) return route.fulfill({ status: 503, headers })
       // Another device already has 26 hours and four flights in the 747.
@@ -113,7 +114,7 @@ try {
   const guest = async () => {
     await page.locator('.flight-modes').waitFor()
     await page.locator('.fleet [aria-pressed=true]:has-text("Zezna 172")').waitFor()
-    assert.equal(await page.locator('.fleet .locked').count(), 3)
+    assert.equal(await page.locator('.fleet .locked').count(), 4)
     assert.equal(await page.locator('.scenery [aria-pressed=true], .menu-action').count(), 0)
   }
   const mode = async (name) => {
@@ -178,7 +179,7 @@ try {
       }),
     )
     assert.equal(icons.length, 2)
-    assert.equal(await page.locator('.menu-tools button:visible').count(), 6)
+    assert.equal(await page.locator('.menu-tools button:visible').count(), 7)
     assert.ok(
       icons.every((i) => i.hit && i.left >= -0.5 && i.right <= width + 0.5),
       'menu clipped at ' + width,
@@ -251,6 +252,7 @@ try {
     ['Ambus 330', 'Dave Love SketchFab'],
     ['Ambus 380', 'Brout'],
     ['Ambaing 747', 'LB&SCR E2'],
+    ['Ambaing 757', '1883'],
     ['Zezna 172', 'Meee'],
   ]) {
     const entry = credits.getByRole('article').filter({ hasText: name })
@@ -361,7 +363,7 @@ try {
   const trainer = page.locator('.fleet button:has-text("Zezna")')
   await downloads()
   await savedJet('Ambus 330').waitFor()
-  assert.deepEqual(jetRequests.slice().sort(), ['/330.bin', '/330.json'])
+  assert.deepEqual(jetRequests.slice().sort(), ['/ambus330.bin', '/ambus330.json'])
   await closeDownloads()
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
   await page.locator('.fleet [aria-pressed=true]:has-text("Ambus 330")').waitFor()
@@ -378,8 +380,9 @@ try {
   const held = new Promise((resolve) => {
     release = resolve
   })
-  await page.route(/\/330\.bin\?/, async (route) => {
-    if (jetRequests.filter((path) => path === '/330.bin').length === 2) return route.fulfill({ status: 503 })
+  await page.route(/\/ambus330\.bin\?/, async (route) => {
+    if (jetRequests.filter((path) => path === '/ambus330.bin').length === 2)
+      return route.fulfill({ status: 503 })
     await held
     await route.continue()
   })
@@ -391,8 +394,8 @@ try {
   release()
   await downloads()
   await savedJet('Ambus 330').waitFor()
-  assert.equal(jetRequests.filter((path) => path === '/330.json').length, 2)
-  assert.equal(jetRequests.filter((path) => path === '/330.bin').length, 3)
+  assert.equal(jetRequests.filter((path) => path === '/ambus330.json').length, 2)
+  assert.equal(jetRequests.filter((path) => path === '/ambus330.bin').length, 3)
   await closeDownloads()
   assert.equal(await trainer.getAttribute('aria-pressed'), 'true')
   await ambus.click()
@@ -420,7 +423,10 @@ try {
   await Promise.all([page.waitForResponse(api + '/v1/me'), page.reload()])
   await page.locator('.fleet [aria-pressed=true]:has-text("Ambaing 747")').waitFor()
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
-  assert.deepEqual(jetRequests.filter((p) => p.startsWith('/747')).sort(), ['/747.bin', '/747.json'])
+  assert.deepEqual(
+    jetRequests.filter((p) => p.startsWith('/ambaing747')).sort(),
+    ['/ambaing747.bin', '/ambaing747.json'],
+  )
   await ambus.click()
   console.log('Aircraft selection, cache reuse, retry, rapid switching and individual saves passed')
   await account()
@@ -524,7 +530,7 @@ async function testLocalPilot(browser) {
     await local.listen()
     await page.goto(local.resolvedUrls.local[0])
     await page.locator('.menu-mode').waitFor()
-    assert.equal(await page.locator('.fleet button:not(.locked)').count(), 4)
+    assert.equal(await page.locator('.fleet button:not(.locked)').count(), 5)
     await click('Free flight')
     await page.locator('.airports').waitFor()
     assert.equal(await page.locator('.airports button:not(.locked)').count(), 4)
@@ -534,7 +540,7 @@ async function testLocalPilot(browser) {
     await page.locator('.menu-mode .fleet .locked').first().waitFor()
     await page.reload()
     await page.locator('.fleet [aria-pressed=true]:has-text("Zezna")').waitFor()
-    assert.equal(await page.locator('.fleet .locked').count(), 3)
+    assert.equal(await page.locator('.fleet .locked').count(), 4)
     await click('Normal flight')
     await page.locator('.airports').waitFor()
     assert.equal(await page.locator('.airports .locked').count(), 2)
@@ -560,6 +566,13 @@ async function testLocalPilot(browser) {
     await openMenuItem(page, 'Profile')
     await page.locator('.favorite-plane dd:has-text("Ambus 330")').waitFor()
     const saved = await page.locator('.pilot-stats dd').allTextContents()
+    // A returning pilot's saved counters predate the fifth aircraft.
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((key) => key.startsWith('flight-stats-v1:'))
+      const data = JSON.parse(localStorage.getItem(key))
+      delete data.stats.flights['757']
+      localStorage.setItem(key, JSON.stringify(data))
+    })
     await page.reload()
     await openMenuItem(page, 'Profile')
     await page.locator('.pilot-stats').waitFor()

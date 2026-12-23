@@ -156,7 +156,7 @@ try {
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   // A built game on loopback must still start as a guest without a backend.
-  assert.equal(await page.locator('.fleet .locked').count(), 3)
+  assert.equal(await page.locator('.fleet .locked').count(), 4)
   await openMenuItem('Profile')
   await wait('.account-profile:has-text("Guest pilot")')
   assert.equal(await page.locator('.google-login').count(), 0)
@@ -169,7 +169,7 @@ try {
     page.evaluate(async () =>
       (await (await caches.open('flight-assets')).keys()).map((r) => new URL(r.url).pathname).sort(),
     )
-  assert.deepEqual(await savedFiles(), ['/172.bin', '/172.json'])
+  assert.deepEqual(await savedFiles(), ['/zezna172.bin', '/zezna172.json'])
   await click('.fleet button:has-text("Zezna")')
   await click('.flight-modes button:has-text("Free flight")')
   assert(!seen.has('/engadin.bin') && !seen.has('/alps.bin') && !seen.has('/canaries.bin'))
@@ -186,8 +186,6 @@ try {
   await wait('.menu-free-ready')
   assert.equal(seen.get('/samedan.bin'), 2)
   assert.deepEqual(await savedFiles(), [
-    '/172.bin',
-    '/172.json',
     '/engadin.bin',
     '/engadin.jpg',
     '/lszs-north.jpg',
@@ -195,12 +193,15 @@ try {
     '/lszs.jpg',
     '/samedan.bin',
     '/upperEngadin.jpg',
+    '/zezna172.bin',
+    '/zezna172.json',
   ])
   for (const ext of ['json', 'bin']) {
-    assert.equal(seen.get('/172.' + ext), 1)
-    assert(!seen.has('/330.' + ext))
-    assert(!seen.has('/380.' + ext))
-    assert(!seen.has('/747.' + ext))
+    assert.equal(seen.get('/zezna172.' + ext), 1)
+    assert(!seen.has('/ambus330.' + ext))
+    assert(!seen.has('/ambus380.' + ext))
+    assert(!seen.has('/ambaing747.' + ext))
+    assert(!seen.has('/ambaing757.' + ext))
   }
   assert.equal(seen.get('/engadin.bin'), 1)
   const compressed = await page.evaluate(
@@ -257,7 +258,7 @@ try {
   await close()
   await openMenuItem('Credits')
   await wait('.credits a[href="/credits.txt"]')
-  assert.equal(await page.locator('.credits article').count(), 7)
+  assert.equal(await page.locator('.credits article').count(), 8)
   await page.locator('.credits img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
   const notices = await page.evaluate(async () => (await fetch('/credits.txt')).text())
   for (const url of await page.locator('.credits article a').evaluateAll((links) => links.map((a) => a.href)))
@@ -332,7 +333,11 @@ try {
   await page.evaluate(async () => {
     const cache = await caches.open('flight-assets')
     await cache.put('/retired.bin', new Response('obsolete aircraft'))
-    const file = (await cache.keys()).find((key) => key.url.includes('/172.json?'))
+    // Simulate a verified starter pack saved before the aircraft rename.
+    const mesh = (await cache.keys()).find((key) => key.url.includes('/zezna172.bin?'))
+    await cache.put(mesh.url.replace('zezna172.bin', '172.bin'), await cache.match(mesh))
+    await cache.delete(mesh)
+    const file = (await cache.keys()).find((key) => key.url.includes('/zezna172.json?'))
     const original = await (await cache.match(file)).arrayBuffer()
     new Uint8Array(original)[0] ^= 1
     await cache.put(file, new Response(original))
@@ -340,7 +345,9 @@ try {
   await Promise.all([page.waitForEvent('load'), click('.pack-status')])
   await wait('.game canvas')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
-  assert.equal(seen.get('/172.json'), 2)
+  assert.equal(seen.get('/zezna172.json'), 2)
+  assert.equal(seen.get('/zezna172.bin'), 1, 'A renamed mesh with the same hash should stay offline')
+  assert(!(await savedFiles()).includes('/172.bin'))
   assert(!(await savedFiles()).includes('/retired.bin'), 'An update must remove retired packs')
   assert(!seen.has('/alps.bin') && !seen.has('/land.bin'))
   await menu.tap()
@@ -381,10 +388,10 @@ try {
   await wait('.offline-summary:has-text("Offline setup")')
   await page.reload()
   await wait('.pack-status:has-text("Zezna 172"):has-text("Download")')
-  assert.equal(seen.get('/172.bin'), 1)
+  assert.equal(seen.get('/zezna172.bin'), 1)
   await click('.pack-status')
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
-  assert.equal(seen.get('/172.bin'), 2)
+  assert.equal(seen.get('/zezna172.bin'), 2)
   assert(!seen.has('/alps.bin'))
   assert.equal(seen.get('/engadin.bin'), 1)
   await openMenuItem('Downloads')
@@ -431,9 +438,9 @@ try {
   assert(
     await page
       .locator('.hangar-row img')
-      .evaluateAll((images) => images.length === 8 && images.every((image) => image.naturalWidth > 0)),
+      .evaluateAll((images) => images.length === 9 && images.every((image) => image.naturalWidth > 0)),
   )
-  assert.equal(await page.locator('.fleet button:disabled').count(), 3)
+  assert.equal(await page.locator('.fleet button:disabled').count(), 4)
   assert.equal(await page.locator('.scenery button:disabled').count(), 2)
   assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')

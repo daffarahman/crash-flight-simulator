@@ -43,6 +43,16 @@ const doubleDeck = [
   [38, 2.13, 1.24, 1.4],
   [41.55, 2.38, 0.16, 0.7],
 ]
+const narrowBody = [
+  [-23.05, -0.8, 0.18, 0.22],
+  [-22, -0.68, 0.94, 0.84],
+  [-20, -0.1, 1.62, 1.68],
+  [-17, 0.18, 1.87, 2.01],
+  [13, 0.16, 1.87, 2.03],
+  [17, 0.35, 1.65, 1.58],
+  [21, 0.56, 1.02, 0.99],
+  [24.2, 0.7, 0.36, 0.38],
+]
 const light = [
   [-1.02, -0.17, 0.53, 0.52],
   [-0.45, 0, 0.55, 0.7],
@@ -52,7 +62,7 @@ const light = [
   [5.78, 0.06, 0.12, 0.15],
 ]
 export function profile(z: number, model: Model) {
-  const table = { '747': ambaing, '380': doubleDeck, '330': jet, '172': light }[model]
+  const table = { '757': narrowBody, '747': ambaing, '380': doubleDeck, '330': jet, '172': light }[model]
   let i = 1
   while (i < table.length - 1 && z > table[i][0]) i++
   const a = table[i - 1],

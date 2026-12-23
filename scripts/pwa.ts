@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
-import type { Plugin } from 'vite'
+import { normalizePath, type Plugin } from 'vite'
 
 const hash = (content: Buffer | string) => createHash('sha256').update(content).digest('hex')
 
@@ -36,6 +36,14 @@ export function flightPwa(assetBase?: string): Plugin {
   return {
     name: 'flight-pwa',
     config: () => ({ define: { __FLIGHT_ASSETS__: JSON.stringify(assets) } }),
+    configResolved(config) {
+      // The dev client gets the pack hashes from Vite's config. Rebuild that
+      // config when a mesh or its metadata changes, even with an open tab.
+      if (config.command === 'serve') {
+        for (const name of Object.keys(assets))
+          config.configFileDependencies.push(normalizePath(resolve(config.publicDir, name)))
+      }
+    },
     writeBundle(options, bundle) {
       const dir = options.dir!
       for (const name of Object.keys(assets)) {

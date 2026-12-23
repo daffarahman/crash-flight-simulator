@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { Texture } from 'three'
-import { aircraft, models, starterModel, type Model } from './aircraft'
+import { aircraft, aircraftFile, models, starterModel, type Model } from './aircraft'
 import { parseParts } from './plane'
 import { preferences, savePreferences } from './preferences'
 import { sim } from './sim'
@@ -42,7 +42,10 @@ export const canaries = pack('Canary Islands', [
 ])
 export type Pack = ReturnType<typeof pack>
 export const aircraftPacks = Object.fromEntries(
-  models.map((id) => [id, pack(aircraft[id].name, [id + '.json', id + '.bin'], id)]),
+  models.map((id) => {
+    const file = aircraftFile(id)
+    return [id, pack(aircraft[id].name, [file + '.json', file + '.bin'], id)]
+  }),
 ) as Record<Model, Pack>
 export const starter = aircraftPacks[starterModel]
 export const offlinePacks = [engadin, starter]
@@ -220,8 +223,8 @@ async function decode(key: string, data: ArrayBuffer) {
 function prepare(p: Pack, buffers: Map<string, ArrayBuffer>) {
   const get = (name: string) => buffers.get(name)!
   if (p.model) {
-    const meta = JSON.parse(new TextDecoder().decode(get(p.model + '.json')))
-    sim.geos[p.model] = parseParts(meta, get(p.model + '.bin'))
+    const meta = JSON.parse(new TextDecoder().decode(get(p.names[0])))
+    sim.geos[p.model] = parseParts(meta, get(p.names[1]))
   } else if (p === canaries) {
     loadCanaries(get('canaries.bin'))
   } else if (p === france) {

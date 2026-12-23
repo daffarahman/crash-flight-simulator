@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import type { Flight } from '../flight'
 import { formatHeading, rad, smooth } from '../world'
-import { cessnaEye } from './section'
+import { zeznaEye } from './section'
 
 type Context = CanvasRenderingContext2D
 const green = '#71ff97'
@@ -24,7 +24,7 @@ function tape(c: Context, f: Flight, altitude: boolean, compact: boolean) {
   const x = sign * (light ? 395 : 348)
   const center = sign * (light ? 502 : 433)
   const end = sign * (light ? 585 : altitude ? 512 : 484)
-  // The Cessna panel reaches higher than the jet combiner. Shorten the
+  // The Zezna panel reaches higher than the jet combiner. Shorten the
   // scales above the glare shield without moving the nose reference.
   const extent = light ? 132 : 190
   c.save()
@@ -203,8 +203,8 @@ export function drawHeadUp(c: Context, f: Flight, camera: PerspectiveCamera, wid
     .makeScale(width / 2, -height / 2, 1)
     .multiply(camera.projectionMatrix)
     .multiply(camera.matrixWorldInverse)
-  // The jet camera is already in seat coordinates. The Cessna is in world space.
-  if (light) projection.multiply(seat.makeRotationFromQuaternion(f.q).setPosition(f.at(cessnaEye)))
+  // The jet camera is already in seat coordinates. The Zezna is in world space.
+  if (light) projection.multiply(seat.makeRotationFromQuaternion(f.q).setPosition(f.at(zeznaEye)))
   projection.multiply(pane)
   c.canvas.style.transform = `matrix3d(${projection.elements.join(',')}) translate(-50%, -50%)`
 

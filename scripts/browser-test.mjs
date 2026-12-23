@@ -23,7 +23,7 @@ try {
     const path = new URL(request.url()).pathname
     const file = path.split('/').pop()
     if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'canaries.bin', 'sky.jpg'].includes(file)) maps.push(file)
-    const match = path.match(/\/(172|330|380|747)\.(bin|json)$/)
+    const match = path.match(/\/(zezna172|ambus330|ambus380|ambaing747|ambaing757)\.(bin|json)$/)
     if (match) assets.push(match[0])
   })
   page.on('console', (m) => {
@@ -182,6 +182,8 @@ try {
     assert.ok(camera.x + camera.width < page.viewportSize().width / 2)
   }
   const power = page.getByRole('slider', { name: 'Throttle', exact: true })
+  const waitForThrottle = (percent) =>
+    wait(`.throttle[aria-valuenow="${percent}"] .thumb:text-is("${percent}%")`)
   const waitForPower = (percent) =>
     page.waitForFunction((min) => Number(document.querySelector('.throttle')?.ariaValueNow) > min, percent)
   const waitForView = (view) => wait(`[aria-label="Cycle camera"][title^="${view} view"]`)
@@ -257,7 +259,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.game canvas')?.width === 1280)
   await page.locator('.menu-poster').waitFor({ state: 'hidden' })
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
-  assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json'])
+  assert.deepEqual(assets.slice().sort(), ['/zezna172.bin', '/zezna172.json'])
   assert.deepEqual(maps, [], 'The procedural sky should not request a panorama')
   // SwiftShader can present the first scene several browser frames after the poster disappears.
   const deadline = Date.now() + 10000
@@ -271,7 +273,7 @@ try {
   assert.equal(await page.locator('.flight-modes button').count(), 3)
   await fly('Normal flight')
   assert.equal(await page.locator('.scenery button').count(), 4)
-  assert.equal(await page.locator('.fleet button').count(), 4)
+  assert.equal(await page.locator('.fleet button').count(), 5)
   // Only the aircraft itself should cover the flat tile.
   for (const image of await page.locator('.fleet img').all()) {
     const cutout = await image.evaluate(async (img) => {
@@ -347,7 +349,7 @@ try {
   await route('Courchevel', '04', 'Chambéry', '18')
   await checkLoading('French Alps')
   releaseFrance()
-  const releaseAmbus = await holdBinary('330')
+  const releaseAmbus = await holdBinary('ambus330')
   await click('.fleet button:has-text("Ambus 330")')
   await wait('.menu-action:disabled:has-text("Loading")')
   await checkLoading('Ambus 330')
@@ -356,7 +358,12 @@ try {
   releaseAmbus()
   await wait('.route-warning:has-text("Short runway")')
   await wait('.menu-action:has-text("Start flight")')
-  assert.deepEqual(assets.slice().sort(), ['/172.bin', '/172.json', '/330.bin', '/330.json'])
+  assert.deepEqual(assets.slice().sort(), [
+    '/ambus330.bin',
+    '/ambus330.json',
+    '/zezna172.bin',
+    '/zezna172.json',
+  ])
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'land.bin'])
   assert.deepEqual(await checkDock(), before)
   assert.equal(await page.locator('[aria-label="Aircraft"]').count(), 1)
@@ -463,21 +470,33 @@ try {
   await obstacle('Ambus 330')
   await wait('.free-summary .menu-action:has-text("Start flight")')
   assert.deepEqual(assets.slice().sort(), [
-    '/172.bin',
-    '/172.json',
-    '/330.bin',
-    '/330.json',
+    '/ambus330.bin',
+    '/ambus330.json',
+    '/zezna172.bin',
+    '/zezna172.json',
   ])
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   await pick('free-ready', 'Airport map')
   await wait('.chart-obstacle')
   await back('free-ready')
+  await obstacle('Ambaing 757')
+  await wait('.free-summary .menu-action:has-text("Start flight")')
+  assert.deepEqual(
+    assets.filter((p) => p.startsWith('/ambaing757')).sort(),
+    ['/ambaing757.bin', '/ambaing757.json'],
+  )
   await obstacle('Ambaing 747')
   await wait('.free-summary .menu-action:has-text("Start flight")')
-  assert.deepEqual(assets.filter((p) => p.startsWith('/747')).sort(), ['/747.bin', '/747.json'])
+  assert.deepEqual(
+    assets.filter((p) => p.startsWith('/ambaing747')).sort(),
+    ['/ambaing747.bin', '/ambaing747.json'],
+  )
   await obstacle('Ambus 380')
   await wait('.free-summary .menu-action:has-text("Start flight")')
-  assert.deepEqual(assets.filter((p) => p.startsWith('/380')).sort(), ['/380.bin', '/380.json'])
+  assert.deepEqual(
+    assets.filter((p) => p.startsWith('/ambus380')).sort(),
+    ['/ambus380.bin', '/ambus380.json'],
+  )
   await obstacle('Zezna 172')
   await wait('.free-summary button:has-text("Runway 36")')
   await obstacle('Clear runway')
@@ -494,6 +513,16 @@ try {
   await wait('.alt .tape-speed span:has-text("-")')
   await checkFlaps(30)
   await openPause()
+  await click('.pause .option:has-text("Main menu")')
+  await click('.fleet button:has-text("Ambaing 757")')
+  await fly('Scenarios')
+  await click('.menu-choices button:has-text("Alpine flight")')
+  await click('.menu-action:has-text("Start flight")')
+  await waitForMotion()
+  await press('i')
+  await waitForView('Cockpit')
+  await openPause()
+  await wait('.pause header:has-text("Ambaing 757")')
   await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Ambaing 747")')
   await fly('Scenarios')
@@ -528,7 +557,7 @@ try {
   await wait('.pause header:has-text("Ambus 380")')
   await click('.pause .option:has-text("Main menu")')
   await click('.fleet button:has-text("Zezna 172")')
-  console.log('Normal flight routes, Free flight runway approach and four-engine cockpits passed')
+  console.log('Normal flight routes, Free flight runway approach and jet cockpits passed')
   await freeFlight('Chambéry')
   await freeSpot('Runway', 'Runway 36')
   await pick('free-ready', 'Airport map')
@@ -562,7 +591,7 @@ try {
   assert.equal(await page.locator('.systems button').count(), 1)
   assert.equal(await page.locator('.systems .thr, .systems [aria-label=Throttle], .joystick, .wheelBrake').count(), 0)
   assert.equal(await power.getAttribute('aria-orientation'), 'vertical')
-  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  assert.equal(await power.locator('.thumb').innerText(), '0%')
   assert.equal(await power.getAttribute('aria-valuenow'), '0')
   await pressNumberKeys()
   await wait('.hdg:has-text("045°")')
@@ -613,6 +642,17 @@ try {
   await waitForView('Chase')
   const fixedScales = await instrumentPositions()
   assert.equal(fixedScales.length, 3)
+  // A right-button glance returns to the pilot's zoom. Left drag stays in Orbit.
+  await page.mouse.move(700, 360)
+  await page.mouse.wheel(0, 250)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(550, 390, { steps: 3 })
+  await waitForView('Orbit')
+  await page.mouse.up({ button: 'right' })
+  await waitForView('Chase')
+  if (server) assert.deepEqual(await cameraState(), { angle: 0, elevation: 0.165, zoom: 1.22 })
+  await page.mouse.dblclick(550, 390)
+  if (server) assert.equal((await cameraState()).zoom, 1)
   await page.mouse.move(780, 390)
   await page.mouse.down()
   await page.mouse.move(690, 420, { steps: 3 })
@@ -718,7 +758,7 @@ try {
   const thumb = power.locator('.thumb')
   const raised = await thumb.boundingBox()
   await page.keyboard.down('s')
-  await wait('.throttle[aria-valuenow="0"]')
+  await waitForThrottle(0)
   await page.keyboard.up('s')
   const idle = await thumb.boundingBox()
   assert.ok(idle.y > raised.y)
@@ -728,9 +768,9 @@ try {
   await page.mouse.down()
   await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2)
   await page.mouse.up()
-  await wait('.throttle[aria-valuenow="50"]')
+  await waitForThrottle(50)
   await press('r')
-  await wait('.throttle[aria-valuenow="0"]')
+  await waitForThrottle(0)
   await press('p')
   await click('.pause .option:has-text("Main menu")')
   await freeFlight('Courchevel')
@@ -849,7 +889,7 @@ try {
   assert.ok(await reverse.isVisible())
   await page.keyboard.down('t')
   await wait('.status:has-text("Reverse requires touchdown")')
-  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  await waitForThrottle(30)
   await page.keyboard.up('t')
   assert.equal(await page.locator('.landing-gear svg').count(), 1)
   await click('.cockpit [title="Landing gear · G"]')
@@ -919,13 +959,13 @@ try {
   await page.keyboard.down('t')
   await wait('.throttle .thumb:has-text("REV")')
   await page.keyboard.up('t')
-  await wait('.throttle .thumb:has-text("THR")')
+  await waitForThrottle(0)
   await page.keyboard.down('t')
   await press('p')
   await wait('.panel.pause')
   await page.keyboard.up('t')
   await press('p')
-  await wait('.throttle .thumb:has-text("THR")')
+  await waitForThrottle(0)
   assert.ok(await power.isVisible())
   await press('r')
   await waitForView('Cockpit')
@@ -1094,30 +1134,29 @@ try {
   // A press in the lower section does nothing, even when held.
   await touch('touchStart', rev)
   await page.waitForTimeout(250)
-  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  assert.equal(await power.locator('.thumb').innerText(), '0%')
   assert.deepEqual(await center('.throttle .thumb', 2), knob)
   await touch('touchEnd')
   await touch('touchStart', knob, brake)
   await touch('touchMove', { ...knob, y: (knob.y + rev.y) / 2 }, brake)
   await page.waitForFunction((y) => document.querySelector('.throttle .thumb').getBoundingClientRect().top > y, knob.y)
-  assert.equal(await power.locator('.thumb').innerText(), 'THR')
+  assert.equal(await power.locator('.thumb').innerText(), '0%')
   await touch('touchMove', rev, brake)
   await wait('.throttle .thumb:has-text("REV")')
   assert.ok((await center('.throttle .thumb')).y >= rev.y)
   await wait('.wheelBrake[aria-pressed=true]')
   await touch('touchMove', knob, brake)
-  await wait('.throttle .thumb:has-text("THR")')
+  await waitForThrottle(0)
   await touch('touchMove', rev, brake)
   await wait('.throttle .thumb:has-text("REV")')
   await touch('touchCancel')
-  await wait('.throttle .thumb:has-text("THR")')
+  await waitForThrottle(0)
   await wait('.wheelBrake[aria-pressed=false]')
   await touch('touchStart', knob)
   await touch('touchMove', rev)
   await wait('.throttle .thumb:has-text("REV")')
   await touch('touchEnd')
-  await wait('.throttle .thumb:has-text("THR")')
-  await wait('.throttle[aria-valuenow="0"]')
+  await waitForThrottle(0)
   await page.waitForFunction((y) => {
     const box = document.querySelector('.throttle .thumb').getBoundingClientRect()
     return Math.abs(box.y + box.height / 2 - y) < 1
@@ -1191,7 +1230,7 @@ try {
   assert.ok(fullLeft.x > mapAltitude.x + mapAltitude.width)
   const half = await center('.throttle-range', 2)
   await touch('touchMove', roll, { ...half, x: page.viewportSize().width - 1 }, brake)
-  await wait('.throttle[aria-valuenow="50"]')
+  await waitForThrottle(50)
   const fullRight = await page.locator('.throttle .thumb').boundingBox()
   const gap = page.viewportSize().width - fullRight.x - fullRight.width
   assert.ok(gap >= 0 && gap < 6, 'Full right rudder stays on screen')
@@ -1225,10 +1264,10 @@ try {
   const throttle = await center('.throttle-range', 1)
   await touch('touchStart', throttle)
   await touch('touchMove', { ...throttle, y: throttle.y - 150 })
-  await wait('.throttle[aria-valuenow="100"]')
+  await waitForThrottle(100)
   await touch('touchMove', { ...throttle, y: throttle.y + 150 })
   await touch('touchEnd')
-  await wait('.throttle[aria-valuenow="0"]')
+  await waitForThrottle(0)
   await press('r')
   await wait('.status:has-text("Parking brake")')
   for (const [width, height, side = 0, top = 0, bottom = 0] of [
@@ -1314,7 +1353,7 @@ try {
   assert.ok(await notice.isVisible())
   await touch('touchStart', wakeAt)
   await touch('touchEnd')
-  await wait('.throttle[aria-valuenow="0"]')
+  await waitForThrottle(0)
   await wait('.joystick')
   await wait('.systems')
   await touch('touchStart', await center('.status button', 1))
@@ -1366,7 +1405,7 @@ try {
   await wait('.wheelBrake')
   await gravity(-4, 7, 6)
   await press('r')
-  await wait('.throttle[aria-valuenow="0"]')
+  await waitForThrottle(0)
   assert.equal(await page.locator('.joystick').count(), 0)
   await openPause()
   await click('.pause .option:has-text("Resume flight")')
@@ -1508,7 +1547,7 @@ try {
   await checkFlaps(30)
   assert.equal(await page.locator('.systems button').count(), 1)
   console.log('Expired session, guest circuit, restart and guest Free flight passed')
-  assert.equal(assets.length, 8, 'Each aircraft file should only be fetched once')
+  assert.equal(assets.length, 10, 'Each aircraft file should only be fetched once')
   assert.deepEqual(maps.slice().sort(), ['alps.bin', 'canaries.bin', 'engadin.bin', 'land.bin', 'samedan.bin'])
   assert.deepEqual(errors, [])
   console.log(

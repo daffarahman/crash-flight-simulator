@@ -1,4 +1,5 @@
 import { Vector3 as V } from 'three'
+import names from './aircraftNames.json'
 
 function flapSettings(takeoffFlaps: number, flapDetents: number[]) {
   return { takeoffFlaps, flapDetents, maxFlaps: flapDetents[flapDetents.length - 1] }
@@ -22,7 +23,7 @@ function axleLayout(wing: number[], body?: number[], lowAxle: 'front' | 'rear' =
 // (metres, Y up, -Z forward). Wheel positions mark uncompressed contact.
 export const aircraft = {
   '330': {
-    name: 'Ambus 330',
+    name: names['330'],
     category: 'Twin-engine jet',
     mass: 185000,
     thrust: 320000,
@@ -47,7 +48,7 @@ export const aircraft = {
     tipFlex: 0.68,
   },
   '380': {
-    name: 'Ambus 380',
+    name: names['380'],
     category: 'Double-deck jet',
     mass: 430000,
     thrust: 350000,
@@ -83,7 +84,7 @@ export const aircraft = {
     tipFlex: 1.16,
   },
   '747': {
-    name: 'Ambaing 747',
+    name: names['747'],
     category: 'Four-engine jet',
     mass: 268000,
     thrust: 215000,
@@ -118,8 +119,32 @@ export const aircraft = {
     loadLimits: { positive: 2.5, negative: 1 },
     tipFlex: 0.82,
   },
+  '757': {
+    name: names['757'],
+    category: 'Twin-engine jet',
+    mass: 94500,
+    thrust: 181000,
+    inertia: new V(10.2e6, 13.9e6, 3.8e6),
+    area: 185,
+    engines: [new V(-6.735, -2.14, -3.48), new V(6.735, -2.14, -3.48)],
+    wheels: [new V(0, -4.2164, -17.296), new V(-3.712, -4.2164, 1.592), new V(3.712, -4.2164, 1.592)],
+    ...axleLayout([-0.558, 0.558]),
+    radii: [0.441, 0.489, 0.489],
+    clearance: 4.02,
+    rotate: 140,
+    ...flapSettings(10, [0, 1, 5, 10, 15, 20, 25, 30]),
+    fixedGear: false,
+    speedBrakes: true,
+    reverseThrust: true,
+    scale: 1,
+    controlPressure: 3300,
+    spanWeights: [0.3, 0.25, 0.19, 0.13, 0.085, 0.045],
+    aileronStart: 8.15,
+    loadLimits: { positive: 2.5, negative: 1 },
+    tipFlex: 0.47,
+  },
   '172': {
-    name: 'Zezna 172',
+    name: names['172'],
     category: 'Single-engine prop',
     mass: 1080,
     thrust: 3100,
@@ -145,4 +170,9 @@ export const aircraft = {
 }
 export type Model = keyof typeof aircraft
 export const starterModel: Model = '172'
-export const models: Model[] = ['330', '380', '747', '172']
+export const models: Model[] = ['330', '380', '747', '757', '172']
+
+// Keep existing save and account IDs independent of the display name.
+export function aircraftFile(model: Model) {
+  return names[model].toLowerCase().replaceAll(' ', '')
+}

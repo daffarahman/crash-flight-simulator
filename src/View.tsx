@@ -27,6 +27,7 @@ const wingView = {
   '172': [new T.Vector3(0.61, 0.32, -0.32), new T.Vector3(4.2, 0.65, 0.43)],
   '330': [new T.Vector3(2.97, 0.79, -10.7), new T.Vector3(16.2, -0.3, 1.8)],
   '380': [new T.Vector3(3.66, 0.32, -13.4), new T.Vector3(20, -0.82, 2.4)],
+  '757': [new T.Vector3(1.98, 0.64, -9.14), new T.Vector3(11.3, -0.6, 0.8)],
   '747': [new T.Vector3(3.45, 0.85, -13.7), new T.Vector3(16, -1.3, -0.3)],
 }
 
@@ -149,7 +150,6 @@ function build() {
       france.group.visible = french
       france.forest.visible = quality >= 1
     }
-    const scale = f.spec.scale
     const fresh = f === sim.f && lastId !== sim.resetId
     if (fresh) {
       lastId = sim.resetId
@@ -187,6 +187,7 @@ function build() {
       sim.notify()
       lastTime = 0
     }
+    if (fresh || sim.menu || (sim.view !== 'Chase' && sim.view !== 'Orbit')) sim.follow.reset()
     // The map covers the scene, but audio and impact effects still follow the flight.
     if (sim.view === 'Map' && sim.panel !== 'weather') {
       fx.update(camera)
@@ -247,7 +248,7 @@ function build() {
       pilot.placeCamera(camera, f, sim.angle, sim.elevation, tiltRoll, sim.zoom, sim.shake)
     } else {
       camera.layers.enable(aircraftLayer)
-      exterior(camera, scale, flyPosition)
+      exterior(camera, delta, flyPosition)
     }
     if (!sim.menu) terrain.update(plane.group.position)
     markers.update(sim.displayedRoute, f.p)
@@ -261,36 +262,20 @@ function build() {
     sun.target.position.copy(plane.group.position)
     if (inside) return pilot
   }
-  function exterior(camera: T.PerspectiveCamera, scale: number, fly: T.Vector3) {
+  function exterior(camera: T.PerspectiveCamera, delta: number, fly: T.Vector3) {
     const f = sim.displayedFlight
-    const wreckTime = f.crashed ? Math.max(0, f.elapsed - f.frame.crashTime) : 0
-    const spread = Math.min(1, wreckTime * 0.73) * Math.min(1, f.frame.damage * 1.8 + f.debris.length * 0.05)
-    // Hold the original viewing direction as the wreck rolls underneath.
-    const yaw = -(f.frame.headingAtImpact ?? f.hdg) * rad + sim.angle
-    // See over the hangars behind the stands and keep taxi turns in view.
-    const taxi =
-      (sim.view === 'Chase' || sim.view === 'Orbit') &&
-      (f.scenario.kind === 'Taxiway' || f.scenario.kind === 'Parking')
-    const lift = taxi ? (1 - smooth(8, 28, f.ias)) * (1 - smooth(6, 16, f.agl)) : 0
-    const high = sim.elevation + spread * 0.21 + 0.17 * lift
-    const distance =
-      scale * 68 * sim.zoom * (1 + spread * 0.38 + 0.12 * lift) * Math.max(1, 1.64 / camera.aspect)
-    const offset = new T.Vector3(
-      Math.sin(yaw) * Math.cos(high),
-      Math.sin(high),
-      Math.cos(yaw) * Math.cos(high),
-    ).multiplyScalar(distance)
-    const target = f.p.clone()
-    target.y += scale * (1.05 + (f.crashed ? 1.25 : 0))
-    if (sim.view === 'Orbit') {
-      target.x -= Math.cos(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
-      target.z += Math.sin(yaw) * 4.6 * scale * Math.sin(sim.angle * 2)
-    }
+    const scale = f.spec.scale
+    const target = camTarget
+    let roll = tiltRoll * rad
+    let lookUp = 0
     if (sim.view === 'Wing') {
       const [eye, focus] = wingView[f.model]
       camera.position.copy(f.at(eye))
       target.copy(f.at(focus))
+      roll += f.bank * rad
     } else if (sim.view === 'Flyby') {
+      target.copy(f.p)
+      target.y += scale * (1.05 + (f.crashed ? 1.25 : 0))
       if (fly.lengthSq() === 0 || fly.distanceTo(f.p) > 750 * scale) {
         fly.copy(f.at(new T.Vector3(66, 5, -315).multiplyScalar(scale)))
         fly.y = Math.max(fly.y, height(fly.x, fly.z) + 6 * scale)
@@ -298,9 +283,9 @@ function build() {
       camera.position.copy(fly)
     } else {
       fly.set(0, 0, 0)
-      if (!f.crashed)
-        offset.y -= Math.max(0, Math.cos(sim.angle)) * clamp(f.pitch * rad, -0.23, 0.12) * distance * 0.72
-      camera.position.copy(target).add(offset)
+      sim.follow.place(camera, target, f, sim, delta, reducedMotion.matches, window.innerHeight)
+      roll += sim.follow.roll
+      lookUp = sim.follow.lookUp
     }
     camera.position.y = Math.max(
       height(camera.position.x, camera.position.z) + 1.7 * scale,
@@ -311,7 +296,7 @@ function build() {
       const fov =
         sim.view === 'Wing' ? 64 : clamp((2600 * scale) / camera.position.distanceTo(target), 12, 52)
       camera.fov = (2 * Math.atan(Math.tan((fov * rad) / 2) * sim.zoom)) / rad
-    } else camera.fov = 42
+    }
     camera.clearViewOffset()
     camera.updateProjectionMatrix()
     if (sim.shake && f.impact > 1)
@@ -319,10 +304,9 @@ function build() {
         new T.Vector3(Math.sin(f.elapsed * 56) * 0.25, Math.sin(f.elapsed * 79) * 0.46, 0),
         Math.min(0.55, f.impact * 0.045),
       )
-    camTarget.copy(target)
-    camera.lookAt(camTarget)
-    const roll = tiltRoll + (sim.view === 'Wing' ? f.bank : 0)
-    if (roll) camera.rotateZ(-roll * rad)
+    camera.lookAt(target)
+    if (roll) camera.rotateZ(-roll)
+    if (lookUp) camera.rotateX(lookUp)
   }
   function dispose() {
     for (const obj of [sky, stars.stars, lights.points, ...ground]) {
@@ -446,7 +430,7 @@ function Scene({ setLost }: ViewProps) {
       sim.normalFlight.transition = 'ready'
       sim.dirty()
     }
-    if (sim.flying || sim.replay?.playing || animatePreview) invalidate()
+    if (sim.flying || sim.replay?.playing || animatePreview || sim.follow.moving) invalidate()
   }, 1)
   return <primitive object={scene} />
 }

@@ -331,6 +331,7 @@ export function Throttle() {
       },
     }
   })
+  const percent = Math.round(f.throttle * 100)
   const belowIdle = f.reverse ? 1 : f.grounded && !f.throttle ? pull ?? 0 : 0
   return (
     <div
@@ -340,11 +341,11 @@ export function Throttle() {
       aria-label="Throttle"
       aria-description={
         'Drag up or down for power and sideways for rudder.' +
-        (f.spec.reverseThrust ? ' On the ground, drag THR to the bottom for reverse. Release to idle.' : '')
+        (f.spec.reverseThrust ? ' On the ground, drag to the bottom for reverse. Release to idle.' : '')
       }
       aria-orientation="vertical"
-      aria-valuenow={Math.round(f.throttle * 100)}
-      aria-valuetext={f.reverse ? 'Reverse thrust' : Math.round(f.throttle * 100) + '%'}
+      aria-valuenow={percent}
+      aria-valuetext={f.reverse ? 'Reverse thrust' : percent + '%'}
       onKeyDown={(e) => {
         const power = Math.round(f.throttle * 100)
         const targets: Record<string, number> = {
@@ -374,7 +375,7 @@ export function Throttle() {
               left: (1 + touch.yaw) * 50 + '%',
             }}
           >
-            {f.reverse ? 'REV' : 'THR'}
+            {f.reverse ? 'REV' : percent + '%'}
           </div>
         </div>
       </div>

@@ -32,7 +32,7 @@ def meshes(index, parent):
 
 
 def bake_747():
-    plane.load_model("models/pan_am_747-100_n657pa__texturing_fixed.glb")
+    plane.load_model("747")
     # The source points along +Z and has a small heading offset. The wing
     # trucks sit ahead of the body trucks. Use their midpoint for alignment.
     frame = np.eye(4)

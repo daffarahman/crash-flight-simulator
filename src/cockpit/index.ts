@@ -2,8 +2,8 @@ import * as T from 'three'
 import type { Flight } from '../flight'
 import type { makePlane } from '../plane'
 import { rad, clamp } from '../world'
-import { cessnaPanel } from './cessna'
-import { cessnaEye } from './section'
+import { zeznaPanel } from './zezna'
+import { zeznaEye } from './section'
 import { windshield } from './windshield'
 
 type Plane = ReturnType<typeof makePlane>
@@ -12,7 +12,7 @@ export const aircraftLayer = 1
 // Jets use the shared forward windshield pass. Only the light aircraft
 // needs a dynamic instrument texture on its original cabin mesh.
 export function cockpit(model: Flight['model'], plane: Plane) {
-  const panel = model === '172' ? cessnaPanel() : undefined
+  const panel = model === '172' ? zeznaPanel() : undefined
   if (panel) plane.panel.value = panel.map
   plane.group.traverse((o) => o.layers.set(aircraftLayer))
   return {
@@ -42,8 +42,9 @@ export function pilotView() {
     const jolt = shake && f.impact > 1 ? Math.min(0.009, f.impact * 0.0007) : 0
     if (f.model === '747') eye.set(-0.62, 3.16, -24.88)
     else if (f.model === '380') eye.set(-0.61, 1.23, -25.63)
+    else if (f.model === '757') eye.set(-0.54, 0.64, -20.33)
     else if (jet) eye.set(-0.61, 1.1, -23.65)
-    else eye.copy(cessnaEye)
+    else eye.copy(zeznaEye)
     camera.position.set(jolt * Math.sin(56 * f.elapsed), jolt * Math.sin(79 * f.elapsed), 0)
     world.position.copy(f.at(eye.add(camera.position)))
     camera.aspect = world.aspect
@@ -54,7 +55,7 @@ export function pilotView() {
       camera.rotation.set(-1.6 * rad, 0, -tiltRoll * rad, 'YXZ')
       camera.fov = (2 * Math.atan(0.5 * Math.max(1, 1.58 / world.aspect))) / rad
     } else {
-      // Leave room below the Cessna's yoke for the landscape touch controls.
+      // Leave room below the Zezna's yoke for the landscape touch controls.
       const extra = touch.matches && world.aspect > 1 ? 5 : 0
       const span = clamp(1.15 / world.aspect, 1, 1.45)
       camera.layers.set(aircraftLayer)

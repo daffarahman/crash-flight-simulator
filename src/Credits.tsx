@@ -1,31 +1,32 @@
 import type { ReactNode } from 'react'
 import { ExternalLink, MountainSnow, Plane } from 'lucide-react'
-import { aircraft, models } from './aircraft'
+import { aircraftFile, aircraft, models } from './aircraft'
 import { canaries, engadin, france } from './downloads'
 import './credits.css'
 
-// Original titles, authors and source URLs come from asset.extras in the supplied GLBs.
+// Keep attribution for the original models separate from simulator names.
 const originals = {
   '330': {
-    title: 'Vietnam Airlines Airbus A330-200',
     author: 'Dave Love SketchFab',
     url: 'https://sketchfab.com/3d-models/vietnam-airlines-airbus-a330-200-32412796194a4b879ed3a8abbf71e43d',
     changes: 'Repainted the model and animated the controls, fans and landing gear.',
   },
   '380': {
-    title: 'Airbus A380',
     author: 'Brout',
     url: 'https://sketchfab.com/3d-models/airbus-a380-98d21f9c8104445f814cef47ef992889',
     changes: 'Added windows on both decks, moving controls and detachable engines.',
   },
   '747': {
-    title: 'Pan Am 747-100 (N657PA)',
     author: 'LB&SCR E2',
     url: 'https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af5542c785a521155bb6f091',
     changes: 'Replaced the windows and split the airframe into deformable sections.',
   },
+  '757': {
+    author: '1883',
+    url: 'https://sketchfab.com/3d-models/boeing-757-77f0d3a4db5e4090a04f0daa2e09cdcc',
+    changes: 'Removed the livery and added moving controls, landing gear and breakable sections.',
+  },
   '172': {
-    title: 'Cessna 172 (WIP)',
     author: 'Meee',
     url: 'https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3',
     changes: 'Rescaled the model and animated the propeller, gear and control surfaces.',
@@ -115,14 +116,14 @@ export function Credits() {
           <Plane /> Aircraft
         </h3>
         {models.map((model) => {
-          const { title, author, url, changes } = originals[model]
+          const { author, url, changes } = originals[model]
           return (
-            <Credit key={model} name={aircraft[model].name} preview={model + '.png'}>
+            <Credit key={model} name={aircraft[model].name} preview={aircraftFile(model) + '.png'}>
               <p>
                 <strong>{author}</strong> · <Link href={ccBy}>CC BY 4.0</Link>
               </p>
               <p>
-                Adapted from <Link href={url}>{title}</Link>. {changes}
+                <Link href={url}>Original model</Link> · {changes}
               </p>
             </Credit>
           )

@@ -85,6 +85,10 @@ export class Flight {
   trim = 0
   brake = false
   spoiler = false
+  spoilerTravel = 0
+  private spoilerFrom = 0
+  private spoilerTarget = 0
+  private spoilerTime = 0
   private reverseHolds = new Set<ReverseInput>()
   rollInput = 0
   pitchInput = 0
@@ -189,7 +193,7 @@ export class Flight {
         this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad) / Math.cos(roll)))
         if (scenario.kind === 'Runway') this.flaps = this.flapTarget = this.spec.takeoffFlaps
         if (light) this.trim = 1.35
-        if (model === '747') this.trim = 2.5
+        if (model === '747' || model === '757') this.trim = 2.5
         this.throttle = 0
         this.brake = true
         this.grounded = true
@@ -214,6 +218,7 @@ export class Flight {
         if (steep) this.throttle = 0
         else if (light) this.throttle = low ? 0.255 : 0.32
         else if (model === '747') this.throttle = low ? 0.25 : 0.3
+        else if (model === '757') this.throttle = low ? 0.22 : 0.26
         else this.throttle = 0.22
       }
     }
@@ -262,9 +267,23 @@ export class Flight {
     const next = flapDetents.indexOf(this.flapTarget) + Math.sign(dir)
     this.flapTarget = flapDetents[clamp(next, 0, flapDetents.length - 1)]
   }
-  get spoilerTravel() {
-    // Partial speed brakes in flight, full lift dump on the runway.
-    return this.spoiler ? (this.isJet && !this.grounded ? 0.33 : 1) : 0
+  private moveSpoilers(dt: number) {
+    if (!this.spec.speedBrakes) return
+    const target = this.spoiler ? (this.grounded ? 1 : 0.33) : 0
+    if (target !== this.spoilerTarget) {
+      // Reversing the lever or touching down starts from the current angle.
+      this.spoilerFrom = this.spoilerTravel
+      this.spoilerTarget = target
+      this.spoilerTime = 0
+    }
+    if (this.spoilerTravel === target) return
+    const stroke = target - this.spoilerFrom
+    const duration = 0.42 + 0.78 * Math.abs(stroke)
+    this.spoilerTime += dt
+    this.spoilerTravel =
+      this.spoilerTime >= duration
+        ? target
+        : this.spoilerFrom + stroke * smooth(0, duration, this.spoilerTime)
   }
   get reverse() {
     return this.reverseHolds.size > 0
@@ -359,6 +378,7 @@ export class Flight {
     if (this.isJet && !this.parked)
       this.propAngle = (this.propAngle + (12 + this.power * 36) * dt) % (Math.PI * 2)
     this.flaps = approach(this.flaps, this.flapTarget, 5)
+    this.moveSpoilers(dt)
     this.gear = approach(this.gear, this.gearTarget, 0.18)
     const inv = this.q.clone().invert(),
       air = this.v.clone().applyQuaternion(inv)
@@ -522,7 +542,9 @@ export class Flight {
           ? clamp(depth * (i ? 4.68e6 : 2.41e6) + sink * (i ? 660000 : 450000), 0, i ? 5.6e6 : 4.3e6)
           : this.model === '747'
             ? clamp(depth * (i ? 2.92e6 : 1.5e6) + sink * (i ? 410000 : 280000), 0, i ? 3.5e6 : 2.7e6)
-            : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
+            : this.model === '757'
+              ? clamp(depth * (i ? 2.1e6 : 4.5e5) + sink * (i ? 290000 : 90000), 0, i ? 2.45e6 : 870000)
+              : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
       if (depth > (light ? 0.23 : 0.71) || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
         this.frame.engage(this)
         wheel.busted = true

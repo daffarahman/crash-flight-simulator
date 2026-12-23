@@ -7,20 +7,26 @@
   background-image: url('/preview-guest.jpg');
 }
 .menu-poster[data-model='380'] {
-  background-image: url('/preview-380-landscape.jpg');
+  background-image: url('/preview-ambus380-landscape.jpg');
+}
+.menu-poster[data-model='757'] {
+  background-image: url('/preview-ambaing757-landscape.jpg');
 }
 .menu-poster[data-model='747'] {
-  background-image: url('/preview-747-landscape.jpg');
+  background-image: url('/preview-ambaing747-landscape.jpg');
 }
 @media (max-aspect-ratio: 108/100) {
   .menu-poster {
     background-image: url('/preview-portrait.jpg');
   }
   .menu-poster[data-model='380'] {
-    background-image: url('/preview-380-portrait.jpg');
+    background-image: url('/preview-ambus380-portrait.jpg');
+  }
+  .menu-poster[data-model='757'] {
+    background-image: url('/preview-ambaing757-portrait.jpg');
   }
   .menu-poster[data-model='747'] {
-    background-image: url('/preview-747-portrait.jpg');
+    background-image: url('/preview-ambaing747-portrait.jpg');
   }
   .menu-poster[data-model='172'] {
     background-image: url('/preview-guest-portrait.jpg');

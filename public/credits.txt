@@ -2,6 +2,8 @@ Crash Flight Sim
 Asset credits
 
 Aircraft
+All five source models were renamed and given a single matte white material with no textures.
+
 Ambus 330 adapted from "Vietnam Airlines Airbus A330-200" by Dave Love SketchFab
 (https://sketchfab.com/Tyler_Dave), supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/vietnam-airlines-airbus-a330-200-32412796194a4b879ed3a8abbf71e43d
@@ -21,6 +23,12 @@ https://sketchfab.com/3d-models/pan-am-747-100-n657pa-texturing-fixed-f8ba48e2af
 https://creativecommons.org/licenses/by/4.0/
 Changes include a plain white finish, replacement windows and materials, moving fans, control
 surfaces and gear, and division into deformable sections and four detachable engines.
+
+Ambaing 757 adapted from "boeing 757" by 1883 (https://sketchfab.com/1883), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/boeing-757-77f0d3a4db5e4090a04f0daa2e09cdcc
+https://creativecommons.org/licenses/by/4.0/
+Changes include rescaling, removing the livery and duplicate faces, separating the windows,
+animating controls, landing gear and fans, and cutting the airframe into deformable sections.
 
 Zezna 172 adapted from "Cessna 172 (WIP)" by Meee (https://sketchfab.com/Meee), supplied GLB. CC BY 4.0.
 https://sketchfab.com/3d-models/cessna-172-wip-731b2971c64d42fd9205bb8324f37dc3

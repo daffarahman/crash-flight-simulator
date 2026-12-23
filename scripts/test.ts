@@ -7,6 +7,7 @@ import { testShell } from './shell-test.ts'
 import { testJet } from './ambus-test.ts'
 import { airborne, finalApproach, groundStarts, positions, startsAt } from '../src/starts.ts'
 import { MenuFlight } from '../src/menuFlight.ts'
+import { FollowCamera } from '../src/followCamera.ts'
 import { FrameBudget } from '../src/frameBudget.ts'
 import { flightPath, flightPathTarget } from '../src/exteriorHud.ts'
 import { smoothCameraRoll, TiltStick } from '../src/tilt.ts'
@@ -22,8 +23,8 @@ import { clouds } from '../src/clouds.ts'
 import { adjustClouds, altitudeStep, cloudCeiling, defaultClouds, readClouds } from '../src/weather.ts'
 import { aircraftLights } from '../src/lights.ts'
 import { makePlane, parseParts } from '../src/plane.ts'
-import { wells } from '../src/cockpit/cessna.ts'
-import { aircraft, models, type Model } from '../src/aircraft.ts'
+import { wells } from '../src/cockpit/zezna.ts'
+import { aircraft, aircraftFile, models, type Model } from '../src/aircraft.ts'
 import { airportTraffic } from '../src/airport.ts'
 import {
   loadLand,
@@ -65,6 +66,29 @@ import {
   Vector4,
 } from 'three'
 
+// The editor GLBs and the downloaded packs share the same aircraft names.
+for (const model of models) {
+  const file = aircraftFile(model)
+  const glb = readFileSync('models/' + file + '.glb')
+  const doc = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+  assert.equal(doc.asset.extras.title, aircraft[model].name)
+  assert.equal(doc.scenes[doc.scene].name, aircraft[model].name)
+  assert(!doc.images && !doc.textures)
+  assert.equal(doc.materials.length, 1)
+  const material = doc.materials[0].pbrMetallicRoughness
+  assert.deepEqual(material.baseColorFactor, [1, 1, 1, 1])
+  assert.equal(material.metallicFactor, 0)
+  assert.equal(material.roughnessFactor, 1)
+  for (const mesh of doc.meshes) {
+    for (const primitive of mesh.primitives) assert.equal(primitive.material, 0)
+  }
+}
+
+function aircraftMesh(model: Model) {
+  const file = 'public/' + aircraftFile(model)
+  return parseParts(JSON.parse(readFileSync(file + '.json', 'utf8')), readFileSync(file + '.bin').buffer)
+}
+
 loadDEM(readFileSync('public/alps.bin').buffer)
 loadLand(readFileSync('public/land.bin').buffer)
 loadEngadin(readFileSync('public/engadin.bin').buffer)
@@ -91,6 +115,7 @@ testFlightDamage()
 testJet('330')
 testJet('380')
 testJet('747')
+testJet('757')
 for (const hz of [60, 90, 120, 144]) {
   const budget = new FrameBudget()
   let elapsed = 0,
@@ -238,6 +263,86 @@ for (const model of models) {
   assert(f.p.equals(origin) && f.q.equals(attitude) && f.elapsed === 0)
 }
 console.log('Menu camera tracks all aircraft without advancing flight physics')
+
+{
+  const camera = new PerspectiveCamera(42, 16 / 9)
+  const target = new Vector3()
+  const chase = { angle: 0, elevation: 0.165, zoom: 1 }
+  const f = new Flight('172')
+  const rig = new FollowCamera()
+  const place = (aim = chase, dt = 1 / 60, reduced = false) => {
+    rig.place(camera, target, f, aim, dt, reduced, 768)
+    return camera.position.clone().sub(target)
+  }
+  f.hdg = 359
+  const initial = place()
+  f.hdg = 1
+  f.bank = 35
+  f.pitch = 8
+  f.elapsed += 0.05
+  f.p.set(1000, 200, -800)
+  const turn = place()
+  assert(turn.x > 0 && turn.x < initial.x, 'trail the turn across north on the short arc')
+  assert(turn.y < initial.y && Math.abs(turn.length() - initial.length()) < 1e-8)
+  assert(rig.roll > 0 && rig.roll < 5 * rad)
+  for (let i = 0; i < 30; i++) {
+    f.elapsed += 1 / 60
+    place()
+  }
+  assert(place().y < turn.y)
+  assert(rig.roll > 5 * rad && rig.roll < 10 * rad, 'follow only part of a sustained bank')
+  f.elapsed = 0
+  f.hdg = f.bank = f.pitch = 0
+  const home = place()
+  assert(Math.abs(home.x) < 1e-10 && rig.roll === 0, 'cut when rewinding a replay')
+
+  // A paused replay still responds to the pointer. Use wall time for the
+  // return and take the short arc even after several complete revolutions.
+  const orbit = { ...chase, angle: 4 * Math.PI + 0.9, elevation: 0.32 }
+  const halfway = (hz: number) => {
+    rig.reset()
+    place(orbit)
+    rig.recenter()
+    let arm = home
+    for (let i = 0; i < hz * 0.4; i++) arm = place(chase, 1 / hz)
+    assert(rig.moving && arm.x > 0 && arm.x < arm.z)
+    return arm
+  }
+  const mid = halfway(30)
+  assert(mid.distanceTo(halfway(120)) < 1e-8)
+  const caught = { ...chase }
+  rig.interrupt(caught)
+  assert(place(caught).distanceTo(mid) < 1e-8, 'drag can interrupt a return without jumping')
+  rig.recenter()
+  for (let i = 0; i < 60; i++) place()
+  assert(!rig.moving && place().distanceTo(home) < 1e-8)
+  const zoomed = { ...orbit, zoom: 2 }
+  const first = place(zoomed)
+  assert(rig.moving && first.length() > home.length())
+  assert(place(zoomed, 1 / 60, true).length() > first.length() && !rig.moving)
+
+  for (const model of models) {
+    f.reset(airborne[2], model)
+    for (const [angle, elevation] of [[0, chase.elevation], [0.93, 0.132], [0, 0.6], [Math.PI, 0.4]]) {
+      rig.reset()
+      place({ angle, elevation, zoom: 1 })
+      camera.updateProjectionMatrix()
+      camera.lookAt(target)
+      camera.rotateZ(-rig.roll)
+      camera.rotateX(rig.lookUp)
+      camera.updateMatrixWorld()
+      const centre = f.p.clone().project(camera)
+      assert(centre.y < 0, 'frame the aircraft below centre')
+      for (const part of f.frame.rig.parts) {
+        for (const probe of part.probes) {
+          const p = f.at(probe.offset.clone().add(part.center)).project(camera)
+          assert(Math.max(Math.abs(p.x), Math.abs(p.y)) < 1, model + ' ' + part.id + ' in frame')
+        }
+      }
+    }
+  }
+}
+console.log('Chase damping, orbit, zoom, replay and reduced motion passed')
 
 {
   const preview = new MenuFlight()
@@ -490,10 +595,7 @@ console.log('Rolling replay, scrubbing, interruption, input isolation and camera
   assert(live.p.equals(gate.entry!) && trip.next !== gate)
 }
 
-const ambus = parseParts(
-  JSON.parse(readFileSync('public/330.json', 'utf8')),
-  readFileSync('public/330.bin').buffer,
-)
+const ambus = aircraftMesh('330')
 const jetPlane = makePlane(ambus, '330')
 testShell(ambus)
 jetPlane.group.traverse((part) => {
@@ -1113,14 +1215,11 @@ console.log('Clean reset passed')
 
 // The lighter aircraft shares the flight and soft-body solvers. Check that
 // the section names, geometry, mass and moving parts agree across both.
-const cessna = parseParts(
-  JSON.parse(readFileSync('public/172.json', 'utf8')),
-  readFileSync('public/172.bin').buffer,
-)
+const zezna = aircraftMesh('172')
 // Probe just behind the yokes. Each painted dial centre must land on a
 // recessed dial bottom in the original mesh, 7.7 mm behind the fascia.
 {
-  const panel = new Mesh(cessna.hull0, new MeshBasicMaterial({ side: DoubleSide }))
+  const panel = new Mesh(zezna.hull0, new MeshBasicMaterial({ side: DoubleSide }))
   for (const x of wells.columns)
     for (const y of wells.rows) {
       const ray = new Raycaster(new Vector3(x / 1000, y / 1000, -0.6), new Vector3(0, 0, -1))
@@ -1135,7 +1234,7 @@ assert.equal(rig.seams.length, rig.parts.length - 1)
 assert(rig.seams.every((s) => s.links.length === 4))
 assert(Math.abs(rig.parts.reduce((sum, p) => sum + p.mass, 0) - f.spec.mass) < 1e-6)
 for (const p of rig.parts) {
-  assert(cessna[p.id]?.index?.count, 'missing Zezna mesh for ' + p.id)
+  assert(zezna[p.id]?.index?.count, 'missing Zezna mesh for ' + p.id)
   assert(p.probes.length > 0)
 }
 assert.equal(f.health.length, 1)
@@ -1181,7 +1280,7 @@ f.reset(4)
 run(14)
 assert(f.frame.ditchTime > 0 && f.frame.surfaces.has('water') && f.effects.some((e) => e.kind === 'spray'))
 assert(f.wheels.some((w) => w.busted) && f.health[0] < 1)
-function cessnaImpact() {
+function zeznaImpact() {
   f.reset(2)
   f.p.copy(B.at(310, 0, 6))
   f.q.setFromEuler(new Euler(-0.45, -B.course * rad, 0, 'YXZ'))
@@ -1198,7 +1297,7 @@ function cessnaImpact() {
     wear: seams.map((s) => s.links.map((l) => l.wear)),
   }
 }
-assert.deepEqual(cessnaImpact(), cessnaImpact())
+assert.deepEqual(zeznaImpact(), zeznaImpact())
 f.reset(0)
 assert.equal(f.model, '172')
 assert(!f.frame.active && !f.debris.length && f.integrity === 1)
@@ -1209,24 +1308,38 @@ assert.equal(f.frame.rig.parts.length, 26)
 assert.equal(f.gear, 0)
 console.log('Zezna uphill and water contact, repeatable soft-body breakup, reset and aircraft swap passed')
 
-const ambaing = parseParts(
-  JSON.parse(readFileSync('public/747.json', 'utf8')),
-  readFileSync('public/747.bin').buffer,
-)
-const doubleDeck = parseParts(
-  JSON.parse(readFileSync('public/380.json', 'utf8')),
-  readFileSync('public/380.bin').buffer,
-)
-const fleet = { '172': cessna, '330': ambus, '380': doubleDeck, '747': ambaing }
-for (const model of ['747', '380'] as const) {
+const ambaing = aircraftMesh('747')
+const doubleDeck = aircraftMesh('380')
+const narrowBody = aircraftMesh('757')
+for (const side of ['L', 'R']) {
+  // Each track protrudes farther aft than its flap. Its tip must be in
+  // the same moving group, even when the fairing is a separate mesh.
+  for (const [i, end] of [3.93, 4.82, 5.03, 5.47].entries()) {
+    const { position, surface } = narrowBody['wing' + side + i].attributes
+    let tips = 0
+    for (let v = 0; v < position.count; v++) {
+      if (position.getZ(v) < end - 0.1) continue
+      assert.equal(surface.getX(v), i < 2 ? 10 : 11)
+      tips++
+    }
+    assert(tips > 0)
+  }
+  const { position, surface } = narrowBody['engine' + side].attributes
+  assert(surface.array.includes(5) && surface.array.includes(16))
+  for (let v = 0; v < position.count; v++)
+    if (position.getZ(v) > -4.7) assert.equal(surface.getX(v), 3, 'white rear casing')
+}
+const fleet = { '172': zezna, '330': ambus, '380': doubleDeck, '747': ambaing, '757': narrowBody }
+for (const model of ['747', '380', '757'] as const) {
+  const twin = model === '757'
   const data = fleet[model]
   const jet = new Flight(model)
   const plane = makePlane(data, model)
-  assert.equal(jet.frame.rig.parts.length, 28)
+  assert.equal(jet.frame.rig.parts.length, twin ? 26 : 28)
   for (const section of jet.frame.rig.parts) assert(data[section.id], section.id)
-  assert.equal(jet.frame.rig.gear.length, 5)
-  assert.equal(jet.frame.rig.nacelles.length, 4)
-  for (const [i, key] of ['N', 'L', 'R', 'BL', 'BR'].entries()) {
+  assert.equal(jet.frame.rig.gear.length, twin ? 3 : 5)
+  assert.equal(jet.frame.rig.nacelles.length, twin ? 2 : 4)
+  for (const [i, key] of (twin ? ['N', 'L', 'R'] : ['N', 'L', 'R', 'BL', 'BR']).entries()) {
     const contact = jet.spec.wheels[i]
     for (const [j, offset] of jet.spec.axles[i].entries()) {
       const wheel = data['gear' + key + 'tyre' + 'ABC'[j]]
@@ -1237,7 +1350,7 @@ for (const model of ['747', '380'] as const) {
       assert(Math.abs(center.x - contact.x) < 0.02 && Math.abs(center.z - contact.z - offset) < 0.01)
     }
   }
-  for (const i of [0, 1, 2, 3]) {
+  for (const i of jet.spec.engines.keys()) {
     jet.reset(0)
     jet.frame.engage(jet)
     const engine = jet.frame.rig.nacelles[i]
@@ -1257,34 +1370,38 @@ for (const model of ['747', '380'] as const) {
   }
   jet.reset(2)
   assert(jet.wheels.slice(1).every((wheel) => (model === '380' ? wheel.bogie < 0 : wheel.bogie > 0)))
-  if (model === '380') {
-    assert.deepEqual(
-      jet.spec.axles.map((a) => a.length),
-      [1, 2, 2, 3, 3],
-    )
+  if (twin || model === '380') {
+    if (twin) assert(data.hull4.attributes.surface.array.includes(4))
     assert(data.hull0.attributes.surface.array.includes(2))
     assert(data.fin.attributes.surface.array.includes(13))
     for (const [i, side] of ['L', 'R'].entries()) {
       const surfaces = new Set(
         jet.frame.rig.wings[i].flatMap((s) => Array.from(data[s.id].attributes.surface.array)),
       )
-      for (const id of [10, 11, 12, 15, 17, 18]) assert(surfaces.has(id), side + ' surface ' + id)
+      for (const id of [10, 11, 12, 15, 17]) assert(surfaces.has(id), side + ' surface ' + id)
+      if (!twin) assert(surfaces.has(18))
       assert(data['stab' + side].attributes.surface.array.includes(14))
     }
+    assert.deepEqual(
+      jet.spec.axles.map((a) => a.length),
+      twin ? [1, 2, 2] : [1, 2, 2, 3, 3],
+    )
     // Exercise the actual mesh hierarchy. Tilting one truck must not
     // move another, and spinning a tyre must leave its axle centre fixed.
     const legs = plane.group.children.filter((o) => o instanceof Group)
-    assert.equal(legs.length, 5)
+    assert.equal(legs.length, jet.spec.wheels.length)
     plane.update(jet)
     for (const leg of legs.slice(1)) {
       const truck = leg.children.find((o) => o instanceof Group)!
       const axles = truck.children.filter((o) => o instanceof Group)
       const front = plane.group.worldToLocal(axles[0].getWorldPosition(new Vector3()))
       const rear = plane.group.worldToLocal(axles.at(-1)!.getWorldPosition(new Vector3()))
-      assert(front.z < rear.z && front.y < rear.y - 0.45, '380 main trucks hang front axle down')
+      assert(front.z < rear.z)
+      if (twin) assert(front.y > rear.y + 0.25, '757 main trucks hang rear axle down')
+      else assert(front.y < rear.y - 0.45, '380 main trucks hang front axle down')
     }
     jet.wheels[1].bogie = 0
-    jet.wheels[3].angle = 1.2
+    jet.wheels.at(-2)!.angle = 1.2
     plane.update(jet)
     for (const [i, leg] of legs.entries()) {
       const truck = leg.children.find((o) => o instanceof Group)!
@@ -1473,7 +1590,13 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 }
 
 {
-  const meshes = { '172': new Mesh(), '330': new Mesh(), '380': new Mesh(), '747': new Mesh() }
+  const meshes = {
+    '172': new Mesh(),
+    '330': new Mesh(),
+    '380': new Mesh(),
+    '747': new Mesh(),
+    '757': new Mesh(),
+  }
   const fields = airportTraffic(meshes, fleet)
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
@@ -1543,7 +1666,7 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0, rec
   const parked = Flight.parkedAt(target, pos, yaw + Math.PI)
   const bystander = Flight.parkedAt('172', B.at(800, -60, 1.32), yaw)
   const traffic = [parked, bystander]
-  const nose = { '172': 2.45, '330': 26.34, '380': 28.75, '747': 30.74 }
+  const nose = { '172': 2.45, '330': 26.34, '380': 28.75, '747': 30.74, '757': 23.05 }
   player.p.copy(B.at(800 - nose[model] - nose[target] - 1, offset, player.spec.clearance))
   player.q.setFromEuler(new Euler(0, yaw, 0))
   player.v.set(B.s, 0, -B.c).multiplyScalar(speed)
@@ -1651,6 +1774,6 @@ console.log('Parked aircraft near miss, gentle bump, repeatable two-way damage a
   assert.equal(stats.local.crashes, 2)
   assert.equal(stats.local.planesHit, 2)
   assert.equal(favoritePlane(stats.local), '172')
-  assert.deepEqual(stats.local.flights, { '172': 2, '330': 1, '380': 0, '747': 0 })
+  assert.deepEqual(stats.local.flights, { '172': 2, '330': 1, '380': 0, '747': 0, '757': 0 })
 }
 console.log('Player stats, airborne time, crash and aircraft deduplication, and favorite airplane passed')

@@ -21,6 +21,7 @@ try {
   const previews = await page.evaluate(async () => {
     const T = await import('/node_modules/three/build/three.module.js')
     const { makePlane, parseParts } = await import('/src/plane.ts')
+    const { aircraftFile } = await import('/src/aircraft.ts')
     const { Flight } = await import('/src/flight.ts')
     const { setDaylight, daylight } = await import('/src/daylight.ts')
     setDaylight(550)
@@ -32,13 +33,14 @@ try {
       172: [-5.2, 4.8, 2.9, -3.2],
       330: [-33, 18.5, 11, -11.5],
       380: [-46.7, 21.2, 12, -18.3],
+      757: [-22.8, 16, 8.95, -9.25],
       747: [-37.5, 21.5, 13, -14.5],
     }
     const images = {}
     for (const [model, [left, right, top, bottom]] of Object.entries(bounds)) {
       const data = parseParts(
-        await (await fetch('/' + model + '.json')).json(),
-        await (await fetch('/' + model + '.bin')).arrayBuffer(),
+        await (await fetch('/' + aircraftFile(model) + '.json')).json(),
+        await (await fetch('/' + aircraftFile(model) + '.bin')).arrayBuffer(),
       )
       const plane = makePlane(data, model)
       const scene = new T.Scene()
@@ -55,7 +57,7 @@ try {
       const ctx = canvas.getContext('2d')
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height)
-      images[model] = canvas.toDataURL()
+      images[aircraftFile(model)] = canvas.toDataURL()
     }
     return images
   })

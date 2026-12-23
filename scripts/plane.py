@@ -2,9 +2,16 @@ import json, struct, numpy as np
 from pathlib import Path
 
 
-def load_model(path):
+names = json.loads(Path("src/aircraftNames.json").read_text())
+
+
+def filename(model):
+    return names[model].lower().replace(" ", "")
+
+
+def load_model(model):
     global b, size, g
-    b = Path(path).read_bytes()
+    b = Path(f"models/{filename(model)}.glb").read_bytes()
     size = struct.unpack_from("<I", b, 12)[0]
     g = json.loads(b[20 : 20 + size])
 
@@ -60,10 +67,22 @@ def split(chunk, axis, boundary):
     return results
 
 
+def swept(chunk, intercept, slope, vertical=False):
+    v, f = chunk
+    station = v[:, 1] if vertical else np.abs(v[:, 0])
+    d = v[:, 2] - slope * station
+    return [(a[:, :6], b) for a, b in split((np.c_[v, d], f), 6, intercept)]
+
+
+def span_cut(chunk, side, station):
+    pair = split(chunk, 0, station * side)
+    return pair if side > 0 else pair[::-1]
+
+
 def partition(groups, model):
     """Split the continuous skin at load-bearing frames, preserving the exact
     position, material and normal on both sides of every shared edge."""
-    cuts = json.loads(Path(f"src/{model}-cuts.json").read_text())
+    cuts = json.loads(Path(f"src/{filename(model)}-cuts.json").read_text())
 
     def take(name):
         v, f = groups.pop(name)
@@ -125,7 +144,7 @@ def partition(groups, model):
     return groups
 
 
-def cessna_parts():
+def zezna_parts():
     # Both meshes in the WIP use one material. Centre on the cabin with
     # the main axle slightly behind the CG. The propeller faces -Z.
     for i, mesh in enumerate(g["meshes"]):
@@ -136,7 +155,7 @@ def cessna_parts():
         yield i, pos, norm, attr(p["indices"]).reshape(-1, 3), 0
 
 
-def cessna_surface(mesh, pts):
+def zezna_surface(mesh, pts):
     if mesh == 1:
         return "body", 0
     lo, hi = pts.min(0), pts.max(0)
@@ -184,39 +203,46 @@ def save(groups, name, vertices, faces, mat):
     v.append(np.c_[vertices[used], np.full(len(used), mat)])
 
 
-def bake_cessna():
-    load_model("models/cessna_172_wip.glb")
+def bake_zezna():
+    load_model("172")
     groups = {}
-    for i, pos, norm, idx, _ in cessna_parts():
+    for i, pos, norm, idx, _ in zezna_parts():
         vertices = np.c_[pos, norm]
         for faces in components(pos, idx):
-            name, surface = cessna_surface(i, pos[faces].reshape(-1, 3))
+            name, surface = zezna_surface(i, pos[faces].reshape(-1, 3))
             save(groups, name, vertices, faces, surface)
     write_model(groups, "172")
 
 
-def write_model(groups, model):
+def write_model(groups, model, compact=False):
     groups = partition(groups, model)
     data = bytearray()
     meta = {}
     for name, (v, f) in groups.items():
         arr = np.vstack(v).astype("<f4")
         indices = np.concatenate(f).astype("<u4")
+        if compact:
+            # Share duplicate vertices from the cut edges, keeping normal and
+            # surface discontinuities on opposite sides of a hinge.
+            arr, remap = np.unique(arr, axis=0, return_inverse=True)
+            indices = remap.ravel()[indices].astype("<u4")
         print(name, len(arr), arr[:, :3].min(0), arr[:, :3].max(0))
         meta[name] = [len(data), len(arr), len(indices)]
         data += arr.tobytes() + indices.tobytes()
-    Path(f"public/{model}.bin").write_bytes(data)
-    Path(f"public/{model}.json").write_text(json.dumps(meta))
+    Path(f"public/{filename(model)}.bin").write_bytes(data)
+    Path(f"public/{filename(model)}.json").write_text(json.dumps(meta))
 
 
 if __name__ == "__main__":
     from ambus import ambus_parts
     from ambus380 import bake_380
     from ambaing import bake_747
+    from ambaing757 import bake_757
 
-    bake_cessna()
-    load_model("models/ambus330.glb")
+    bake_zezna()
+    load_model("330")
     elevator_ranges = g["meshes"][3]["primitives"][0]["extras"]["elevatorVertexRanges"]
     write_model(ambus_parts(attr, components, save, split, elevator_ranges), "330")
     bake_380()
     bake_747()
+    bake_757()

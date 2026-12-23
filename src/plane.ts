@@ -9,7 +9,15 @@ import { skyShader, daylight } from './daylight'
 import { beaconPulse, fixtures } from './lights'
 import { ambusDeformation, ambusFinish } from './ambusMaterial'
 import { doubleDeckDeformation, doubleDeckFinish } from './ambus380Material'
+import { narrowBodyDeformation, narrowBodyFinish } from './ambaing757Material'
 import { ambaingDeformation, ambaingFinish } from './ambaingMaterial'
+
+const jetShaders = {
+  '330': { deformation: ambusDeformation, finish: ambusFinish },
+  '380': { deformation: doubleDeckDeformation, finish: doubleDeckFinish },
+  '747': { deformation: ambaingDeformation, finish: ambaingFinish },
+  '757': { deformation: narrowBodyDeformation, finish: narrowBodyFinish },
+}
 
 export type PlaneData = Record<string, T.BufferGeometry>
 export function parseParts(meta: Record<string, number[]>, bin: ArrayBuffer) {
@@ -181,7 +189,7 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
       if(surface==13.)deflect(a.yxz,norm.yxz,4.76,.39,rudder*.48*drive);
       if(a.y>.45 && a.z<1.2)a.y+=bend;
       #else
-      ${model === '747' ? ambaingDeformation : model === '380' ? doubleDeckDeformation : ambusDeformation}
+      ${model === '172' ? '' : jetShaders[model].deformation}
       #endif
       float crease=dot(a/unitScale,vec3(5.1,2.8,3.7))+1.6*sin((a.z*2.+a.x)/unitScale);
       float edge=1.-smoothstep(.02,.64,edgeDistance/unitScale);
@@ -335,7 +343,7 @@ function finish(count: number, deformation: string, model: Model) {
         if(x<.56&&z>1.4&&y<.33)c*=1.-.06*line(z,.55,.003);
         #else
         float windowCoverage=1.,windowId=floor(z*1.8);
-        ${model === '747' ? ambaingFinish : model === '380' ? doubleDeckFinish : ambusFinish}
+        ${model === '172' ? '' : jetShaders[model].finish}
         // The inner face exposed through a tear has no exterior paint.
         if(m==1 && dot(n,eye)<0.){
           c=mix(vec3(.24,.25,.26),vec3(.34,.35,.36),noiseAt(p*3.5));
@@ -434,9 +442,11 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
         ? new T.Vector3(x, i === 0 ? -2.94 : i > 2 ? -1.85 : -2.14, z)
         : model === '747'
           ? new T.Vector3(x, i === 0 ? -2.74 : i > 2 ? -2.98 : -1.45, z)
-          : light
-            ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
-            : new T.Vector3(x, i ? -0.9 : -2.32, z)
+          : model === '757'
+            ? new T.Vector3(x, i ? -0.91 : -1.76, z)
+            : light
+              ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
+              : new T.Vector3(x, i ? -0.9 : -2.32, z)
     group.add(pivot)
     const strut = parts['gear' + id]
     pivot.add(strut)

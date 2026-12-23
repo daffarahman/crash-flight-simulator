@@ -23,7 +23,7 @@
 }
 .menu-tools {
   grid-row: 3;
-  grid-template: var(--fleet-h) / 1fr min(6.6 * var(--fleet-h), 100% - 144px) 1fr;
+  grid-template: var(--fleet-h) / 1fr min(7.7 * var(--fleet-h), 100% - 144px) 1fr;
   overflow-x: clip;
   padding-bottom: var(--safe-bottom);
   border-top: 2px solid var(--frame);
@@ -569,7 +569,7 @@
   border: 1px solid #131315;
   background: #2c2c2e;
   color: #f2f2f3;
-  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 2.35cqw), 17px);
+  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 1.92cqw), 17px);
   font-weight: 500;
   letter-spacing: 0;
   white-space: nowrap;
@@ -581,17 +581,30 @@
   height: 1em;
   stroke-width: 2.25;
 }
-@container (width < 435px) {
-  .fleet strong:has(svg) {
-    padding-right: 1.15em;
-  }
+@container (width < 590px) {
   .hangar-row.fleet button {
     padding-inline: 2%;
   }
+  .fleet strong:has(svg) {
+    padding-right: 1.15em;
+  }
 }
-@container (width < 370px) {
+@container (width < 475px) {
   .fleet strong {
-    font-size: 9px;
+    height: 2.65em;
+    grid-template-columns: minmax(0, 4.55em);
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+    font-size: clamp(9px, 2.7cqw, 12px);
+  }
+  .fleet strong:has(svg) {
+    padding-right: 0;
+  }
+  .fleet strong svg {
+    bottom: 0.2em;
+    right: 0.2em;
   }
 }
 .fleet button[aria-pressed='true'] strong svg {

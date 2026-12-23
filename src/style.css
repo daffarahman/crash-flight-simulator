@@ -1306,6 +1306,7 @@ input {
   display: grid;
   place-items: center;
   font: 700 calc(var(--rail) * 0.21) var(--sans);
+  font-variant-numeric: tabular-nums;
   color: var(--frame);
 }
 @media (prefers-reduced-motion: no-preference) {

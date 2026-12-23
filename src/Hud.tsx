@@ -476,7 +476,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
   const volume = sim.muted ? 0 : round(sim.volume * 100)
   const allAircraft = sim.menu && sim.signedIn
   const rotationSpeed = allAircraft
-    ? '55 kt in the Zezna, 140 kt in the Ambus 330 or 150 kt in the Ambus 380 and Ambaing 747'
+    ? '55 kt in the Zezna, 140 kt in the Ambus 330 and Ambaing 757 or 150 kt in the Ambus 380 and Ambaing 747'
     : f.spec.rotate + ' kt'
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
@@ -532,9 +532,9 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </p>
             <h3>Throttle</h3>
             <p>
-              Slide THR up or down to set power. Drag sideways to steer.{' '}
+              The throttle shows the power setting as a percentage. Slide up or down to adjust it and sideways to steer.{' '}
               {(allAircraft || f.spec.reverseThrust) &&
-                'On the ground, drag the THR circle to the bottom for reverse thrust. Release to return to idle.'}
+                'On the ground, drag the throttle to the bottom for reverse thrust. Release to return to idle.'}
             </p>
             <h3>Bottom buttons</h3>
             <p>
@@ -581,13 +581,14 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
               ))}
             </div>
             <p>
-              Drag THR up or down for power and sideways to steer. Click Flaps to select an angle.
+              Drag the throttle up or down for power and sideways to steer. Click Flaps to select an angle.
               Hold W for takeoff and gently pull back with ↓ at {rotationSpeed}. Hold B to brake after touchdown.{' '}
               {(allAircraft || !f.spec.fixedGear) && 'Lower the gear with G before landing. '}
-              {(allAircraft || f.spec.reverseThrust) && 'On the ground, hold T or drag THR to the bottom for reverse thrust.'}
+              {(allAircraft || f.spec.reverseThrust) && 'On the ground, hold T or drag the throttle to the bottom for reverse thrust.'}
             </p>
             <p>
-              The jet cockpit faces forward. In the Zezna cockpit, drag to look around, scroll to zoom
+              In Chase, right-drag for a quick look and release to return. Left-drag to stay in Orbit
+              and double-click to return to Chase. The jet cockpit faces forward. In the Zezna cockpit, drag to look around, scroll to zoom
               and double-click to look forward again.
             </p>
             <p>

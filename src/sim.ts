@@ -1,4 +1,5 @@
 import { Flight } from './flight'
+import { FollowCamera } from './followCamera'
 import type { PerspectiveCamera, WebGLRenderer } from 'three'
 import { S, clamp, type Field } from './world'
 import type { Images } from './terrain'
@@ -130,6 +131,7 @@ export const sim = {
     return this.panels.at(-1)
   },
   view: 'Chase' as CameraView,
+  follow: new FollowCamera(),
   get fixedCockpit() {
     return this.view === 'Cockpit' && this.f.model !== '172'
   },
@@ -221,7 +223,7 @@ export const sim = {
     this.camera(this.view === 'Cockpit' ? 'Cockpit' : 'Chase')
     this.start()
   },
-  camera(view: CameraView) {
+  camera(view: CameraView, zoom = 1) {
     // The map shortcut restores the previous 3D view, including its aim and zoom.
     if (view === 'Map') {
       if (this.view !== 'Map') this.mapReturnView = this.view
@@ -229,11 +231,12 @@ export const sim = {
       this.dirty()
       return
     }
+    if (view === 'Chase' && this.view === 'Orbit') this.follow.recenter()
     this.view = view
     this.angle = view === 'Orbit' ? 0.93 : 0
     const chase = this.normalFlight ? 0.11 : 0.165
     this.elevation = view === 'Orbit' ? 0.132 : view === 'Cockpit' ? 0 : chase
-    this.zoom = 1
+    this.zoom = zoom
     this.dirty()
   },
   get flying() {
@@ -473,6 +476,7 @@ export function keyboard() {
 }
 export function mouse(canvas: HTMLElement) {
   const pointers: PointerEvent[] = []
+  let glance = false
   function zoomBy(factor: number) {
     const zoom = sim.zoom * factor
     sim.zoom = sim.view === 'Cockpit' ? clamp(zoom, 0.32, 1.35) : clamp(zoom, 0.55, 3)
@@ -489,6 +493,7 @@ export function mouse(canvas: HTMLElement) {
     }
     if (sim.menu || sim.view === 'Map' || sim.fixedCockpit || pointers.length === 2) return
     if (pointers.length && (pointers[0].pointerType !== 'touch' || e.pointerType !== 'touch')) return
+    glance = e.pointerType === 'mouse' && e.button === 2 && sim.view === 'Chase'
     canvas.setPointerCapture(e.pointerId)
     pointers.push(e)
   }
@@ -513,16 +518,26 @@ export function mouse(canvas: HTMLElement) {
       sim.redraw()
       return
     }
+    if (!dx && !dy) return
+    const entering = sim.view !== 'Orbit'
+    sim.follow.interrupt(sim)
     sim.view = 'Orbit'
     sim.angle -= dx * 0.006
     sim.elevation = clamp(sim.elevation + dy * 0.005, -1.2, 1.46)
-    sim.dirty()
+    if (entering) sim.dirty()
+    else sim.redraw()
   }
   function release(e: PointerEvent) {
     const index = pointers.findIndex((p) => p.pointerId === e.pointerId)
-    if (index >= 0) pointers.splice(index, 1)
+    if (index < 0) return
+    pointers.splice(index, 1)
+    if (glance && sim.view === 'Orbit' && !sim.menu) sim.camera('Chase', sim.zoom)
+    glance = false
   }
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
+  canvas.oncontextmenu = (e) => {
+    if (!sim.menu && (sim.view === 'Chase' || sim.view === 'Orbit')) e.preventDefault()
+  }
   canvas.ondblclick = () => {
     if (sim.panel || sim.menu) return
     if (sim.view === 'Orbit' || sim.view === 'Chase') sim.camera('Chase')

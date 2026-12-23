@@ -5,7 +5,7 @@ export const wells = { columns: [-302.9, -220.1, -139.3, -54.5], rows: [284.5, 1
 
 // Project onto the WIP mesh in aircraft coordinates. The dial wells are
 // 7.7 mm behind the fascia and the radio stack sits slightly forward of it.
-export function cessnaPanel() {
+export function zeznaPanel() {
   const p = new Panel(940, 450, 2, '#b8ac95')
   const c = p.c
   const d = flightInstruments()

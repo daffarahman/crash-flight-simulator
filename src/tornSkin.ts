@@ -73,7 +73,7 @@ function refine(source: BufferGeometry, shell: Shell) {
 
   // A simple floor and transverse frame webs inside the otherwise empty
   // transport shell. The floor stays with the beam when the roof is lost.
-  if (scale > 1) {
+  if (scale >= 1) {
     const quad = (a: V, b: V, c: V, d: V, material: number) => {
       const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize()
       const v = [a, b, c, d].map((p) => vertex(p, n, material))

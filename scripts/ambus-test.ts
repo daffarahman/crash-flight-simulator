@@ -1,9 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { Euler } from 'three'
 import { Flight, stepTime } from '../src/flight.ts'
+import { FlightRecorder, sampleTime } from '../src/replay.ts'
 import { B, rad } from '../src/world.ts'
 
-type Jet = '330' | '380' | '747'
+type Jet = '330' | '380' | '747' | '757'
 function setupJet(model: Jet) {
   const f = new Flight(model)
   function level() {
@@ -94,8 +95,6 @@ function testManualControls({ f, level, run }: ReturnType<typeof setupJet>) {
   f.keys.add('BracketLeft')
   run(0.5)
   assert(Math.abs(f.trim - initial) < 1e-6)
-  f.spoiler = true
-  assert.equal(f.spoilerTravel, 0.33)
 
   for (const sign of [-1, 1]) {
     level()
@@ -116,27 +115,73 @@ function testManualControls({ f, level, run }: ReturnType<typeof setupJet>) {
   assert(f.load > f.spec.loadLimits.positive && f.overstressed)
 }
 
+function testSpeedBrakes({ f, level, run }: ReturnType<typeof setupJet>) {
+  level()
+  f.spoiler = true
+  assert.equal(f.spoilerTravel, 0)
+  run(0.3)
+  const partial = f.spoilerTravel
+  assert(partial > 0 && partial < 0.33)
+  f.spoiler = false
+  run(stepTime)
+  assert(f.spoilerTravel < partial && f.spoilerTravel > partial - 0.002)
+  run(0.7)
+  assert.equal(f.spoilerTravel, 0)
+  f.spoiler = true
+  run(0.8)
+  assert.equal(f.spoilerTravel, 0.33)
+
+  f.reset(1)
+  assert.equal(f.spoilerTravel, 0)
+  f.spoiler = true
+  const recorder = new FlightRecorder()
+  run(0.5)
+  const mid = f.spoilerTravel
+  assert(mid > 0 && mid < 1)
+  recorder.record(f, [], 720)
+  run(sampleTime)
+  const replay = recorder.playback(f, 720)!
+  replay.seek(sampleTime / 2)
+  assert(Math.abs(replay.flight.spoilerTravel - (mid + f.spoilerTravel) / 2) < 1e-6)
+  run(0.8)
+  assert.equal(f.spoilerTravel, 1)
+  f.spoiler = false
+  run(0.6)
+  assert(Math.abs(f.spoilerTravel - 0.5) < 0.01)
+  run(0.7)
+  assert.equal(f.spoilerTravel, 0)
+}
+
 export function testJet(model: Jet) {
   const jet = setupJet(model)
-  const automatic = model !== '747'
+  testSpeedBrakes(jet)
+  const automatic = model === '330' || model === '380'
   if (automatic) testFlyByWire(jet)
   else testManualControls(jet)
   const { f, run } = jet
   f.reset(1)
   assert.equal(f.fbw?.phase, automatic ? 'GROUND' : undefined)
-  assert.equal(f.flaps, model === '747' ? 10 : 15)
-  for (const expected of model === '747' ? [20, 25, 30, 30] : [20, 35, 35]) {
+  assert.equal(f.flaps, automatic ? 15 : 10)
+  const detents = automatic
+    ? [0, 10, 15, 20, 35]
+    : model === '757'
+      ? [0, 1, 5, 10, 15, 20, 25, 30]
+      : [0, 1, 5, 10, 20, 25, 30]
+  const last = detents.at(-1)!
+  for (const expected of [...detents.slice(detents.indexOf(f.flaps) + 1), last]) {
     f.lever(1)
     assert.equal(f.flapTarget, expected)
   }
-  for (const expected of model === '747' ? [25, 20, 10, 5, 1, 0, 0] : [20, 15, 10, 0, 0]) {
+  for (const expected of [...detents.slice(0, -1).reverse(), 0]) {
     f.lever(-1)
     assert.equal(f.flapTarget, expected)
   }
   f.reset(1)
   f.keys.add('KeyW')
+  // The 757's long tail needs a shallower rotation until the gear clears.
+  const rotationPitch = model === '757' ? 9 : 14
   run(model === '330' ? 36 : 43, () => {
-    if (f.ias >= f.spec.rotate && f.pitch < 14 && f.agl < 8) f.keys.add('ArrowDown')
+    if (f.ias >= f.spec.rotate && f.pitch < rotationPitch && f.agl < 8) f.keys.add('ArrowDown')
     else f.keys.delete('ArrowDown')
     if (f.agl > 5 && !f.grounded && f.gearTarget) f.toggleGear()
   })
@@ -144,6 +189,7 @@ export function testJet(model: Jet) {
   assert.equal(f.fbw?.phase, automatic ? 'FLIGHT' : undefined)
 
   f.reset(2)
+  const flareHeight = model === '757' ? 11 : 13
   let flare = false
   const leveling = new Set<number>()
   let touchdown: number | undefined
@@ -155,7 +201,7 @@ export function testJet(model: Jet) {
       })
     }
     if (f.fbw?.phase === 'FLARE') flare = true
-    if (f.agl < 13) {
+    if (f.agl < flareHeight) {
       f.setThrottle(0)
       f.touch.pitch = f.grounded ? 0 : 0.46
     }
