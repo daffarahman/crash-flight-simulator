@@ -14,15 +14,15 @@ Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end o
 
 Choose **Normal flight**, **Free flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
-Choose **Menu** at the lower left to replace the aircraft preview with a grid. Open **Profile** for your account and flight stats, **Controls** for the flight guide or **Credits** for aircraft and scenery sources. The grid also includes downloads, installation and updates. **Back** or **Esc** returns to the grid. **Close** returns to your flight setup. **Sound** at the lower right toggles audio.
+Choose **Menu** at the lower left to replace the aircraft preview with a grid. Open **Profile** for your account and flight stats, **Help** for the flight guide or **Credits** for aircraft and scenery sources. The grid also includes downloads, installation and updates. **Back** or **Esc** returns to the grid. **Close** returns to your flight setup. **Sound** at the lower right toggles audio.
 
-**Menu → Settings** adjusts engine volume, render quality, battery saver and fullscreen where supported. These also work in **Pause → Settings** during a flight, alongside weather, impact camera shake, instrument visibility and touch control mode.
+**Menu → Settings** adjusts engine volume, render quality, battery saver and fullscreen where supported. These also work in **Pause → Settings** during a flight, alongside impact camera shake, instrument visibility and touch control mode.
 
 Open **Menu → Profile** to see your stats alongside your pilot details. **Total flight time** counts simulated time airborne in hours, minutes and seconds. Pauses, replays, taxiing and time after a crash are excluded. **Crashes** counts an airframe failure once per flight. **Planes crashed into** counts each aircraft struck directly once per flight, excluding gentle bumps and loose debris. **Favorite airplane** is the model with the most flight starts, including resets. Previews don't count. Ties follow the order of the aircraft strip.
 
 Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
 
-Choose **Weather** next to **Time** during flight setup, or open **Settings → Weather** while paused. Drag **Cloud density** from 0% for clear skies to 100% for overcast. Set the minimum and maximum altitudes between 0 and 12,000 m above sea level in 100 m steps. The panel also shows feet. Moving either limit past the other keeps the layer at least 100 m thick.
+Choose **Weather** next to **Time** during flight setup. Weather stays fixed for the flight. Drag **Cloud density** from 0% for clear skies to 100% for overcast. Set the minimum and maximum altitudes between 0 and 12,000 m above sea level in 100 m steps. The panel also shows feet. Moving either limit past the other keeps the layer at least 100 m thick.
 
 For mist on the runway at Samedan, try 95% density from 1,500 to 2,000 m. Changes appear immediately and stay on this device, including offline. **Restore defaults** brings back 50% density from 3,000 to 5,000 m.
 
@@ -54,7 +54,7 @@ Scenery derived from Sentinel-2 and PNOA imagery via IGN Spain, CC BY 4.0 scne.e
 
 Scenery ©swisstopo. Contains modified Copernicus Sentinel data 2025.
 
-Click the pause button in the upper left or press **P** to resume or reset the current flight, view controls, adjust settings or return to the main menu. To change aircraft, flight mode, start position or scenario, choose **Main menu**.
+Click the pause button in the upper left or press **P** to pause. Choose **Help** for the flight guide or **Settings** to adjust the display, sound and controls. Choose **Reset flight** or press **R** to restart with the same setup. Choose **End Flight** to return to the main menu and change aircraft, weather or flight mode. Both actions ask for confirmation. **OK** clears the current replay and continues. **Cancel** or **Esc** keeps the flight and replay.
 
 The upper-left buttons pause the flight and change the camera. Click the camera or press **C** to cycle through **Orbit → Chase → Cockpit → Wing → Flyby → Map → Orbit**. Audio starts muted on first use. The sound button at the upper right toggles engine, airflow, touchdown and impact sounds.
 
@@ -252,7 +252,7 @@ Select **Route map** to preview the route or **Start flight** to go straight to 
 | Courchevel 04 | Samedan 21 | Leave France to the east and enter the Engadin |
 | Samedan 21 | Courchevel 22 | Leave the Engadin to the west and return to France |
 
-All remaining gates on the current map appear together. Each set of brackets faces the incoming leg of the route and stays fixed as you move the camera. Fly through the brightest gate first. If you miss it, circle back. Press **M** for the moving map. After the last gate, touch down on the runway in the selected direction. **R** restarts the whole route at your original departure airport.
+All remaining gates on the current map appear together. Each set of brackets faces the incoming leg of the route and stays fixed as you move the camera. Fly through the brightest gate first. If you miss it, circle back. Press **M** for the moving map. After the last gate, touch down on the runway in the selected direction. Press **R** and choose **OK** to restart the whole route at your original departure airport.
 
 On flights between maps, fly through the dark green **END** gate near the edge of the first map. The flight pauses briefly while the next region loads. You resume in the air on the other map with the same speed, heading and aircraft settings. The distance counter excludes the jump between maps. Reaching an unmarked edge still pauses the flight.
 
@@ -266,7 +266,7 @@ Courchevel's short runway and surrounding ridges make some combinations experime
 
 Open **Free flight** and choose an airport. Select **Runway**, **Taxiway**, **Parking** or **Final approach**, then choose a position. Select the tile with the map icon to check your position or change it on the chart. Press **Start flight** when ready.
 
-**Runway obstacle** defaults to **Clear runway**. To practice an obstacle encounter, choose a plane to park across the runway midpoint. The chart marks it in red. The parked plane stays still until impact. **R** restores the same setup, including the parked plane. A new Free flight starts with a clear runway.
+**Runway obstacle** defaults to **Clear runway**. To practice an obstacle encounter, choose a plane to park across the runway midpoint. The chart marks it in red. The parked plane stays still until impact. Resetting the flight restores the same setup, including the parked plane. A new Free flight starts with a clear runway.
 
 **Final approach** starts you in the air with full flaps and the gear down. The ridge behind Courchevel 04 requires a short, steep descent. Try Chambéry first for a gentler approach.
 
@@ -304,7 +304,7 @@ Open **Scenarios** to see the airborne starts. Swipe or use the arrows to browse
 | Engadin valley | Above the Inn valley, heading southwest toward Samedan |
 | Canary Islands | Over the Atlantic off Las Palmas at 1,150 m, heading south |
 
-Press **R** to restart the same flight with the same aircraft. The Zezna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on all nine jets.
+Press **R** and choose **OK** to restart the same flight with the same aircraft. The Zezna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on all nine jets.
 
 **Try a takeoff** in any aircraft from **Free flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At the rotation speed shown for your aircraft (55 kt for the Zezna or 136–150 kt for the jets), gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In any jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
@@ -362,8 +362,8 @@ Motion readings stay on your device. Use HTTPS or localhost for motion access. I
 | I | Switch between cockpit and chase |
 | Right-drag in Chase | Look around until you release the button |
 | Drag / scroll / double-click | Look around / zoom / recenter in Orbit or the Zezna cockpit |
-| M / K | Toggle Map and the previous view / show controls |
-| P / R | Pause or resume / reset the current start |
+| M / K | Toggle Map and the previous view / open Help |
+| P / R | Pause or resume / ask to reset the current flight |
 | J | Open or exit instant replay |
 
 The compass shows aircraft heading, including in Orbit and Map. The left scale shows indicated airspeed (SPD) and ground speed (GS) in knots. The right scale shows height above the surface (ALT) in feet and vertical speed (VS) in feet per minute. The right slider follows the throttle setting in every flight view, including when you use W and S. The Flaps button shows the selected angle. Opening a dialog suspends simulation.

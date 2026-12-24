@@ -87,7 +87,7 @@ export function AccountButton() {
   const label = api && online && !sim.signedIn ? 'Profile · Sign in' : 'Profile'
   return (
     <button
-      className="profile-tile"
+      className="poster-tile"
       data-page="account"
       title="Profile"
       aria-label={label}

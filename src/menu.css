@@ -1,14 +1,17 @@
-.menu button {
+:is(.menu, .flight-overlay, .rotate-bar) button {
   border-radius: 0;
   min-height: 44px;
 }
-.menu button:focus-visible {
+:is(.menu, .flight-overlay, .rotate-bar) button:focus-visible {
   outline: 2px solid white;
   outline-offset: -3px;
 }
-.menu button:active {
-  transform: none;
+:is(.menu, .flight-overlay, .rotate-bar) button:active {
   filter: brightness(0.88);
+}
+.menu button:active,
+.flight-overlay .panel button:active {
+  transform: none;
 }
 .menu button:disabled {
   cursor: wait;
@@ -294,6 +297,9 @@
   }
 }
 .menu .time-done,
+.rotate-bar .menu-action,
+.confirm-actions .menu-action,
+.options-grid button.menu-action,
 .menu-page .hangar-row button.menu-action {
   background: var(--accent);
   color: var(--on-accent);
@@ -302,13 +308,16 @@
   font-weight: 650;
 }
 .menu .time-done:hover,
+.rotate-bar .menu-action:hover,
+.confirm-actions .menu-action:hover,
+.options-grid button.menu-action:enabled:is(:hover, :focus-visible),
 .menu-page .hangar-row .menu-action:enabled:hover {
   background: var(--accent-hover);
 }
 .menu-page .hangar-row button:enabled:not(.menu-action):is(:hover, :focus-visible)::after {
   border-bottom: 4px solid var(--accent);
 }
-.menu .menu-action:focus-visible,
+:is(.menu, .flight-overlay, .rotate-bar) .menu-action:focus-visible,
 .menu .time-done:focus-visible {
   outline-color: var(--on-accent);
 }

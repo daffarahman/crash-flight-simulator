@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Controls } from './Controls'
+import { MenuHeader } from './GameMenu'
 import { Slider } from './Slider'
 import { FlightSettings } from './Settings'
 import {
   ArrowLeft,
   Camera,
-  Keyboard,
+  Check,
+  CircleHelp,
   Pause,
   Play,
   History,
@@ -14,9 +16,9 @@ import {
   VolumeX,
   X,
   Plane,
-  SlidersHorizontal,
+  Settings,
   Eye,
-  House,
+  LogOut,
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
@@ -159,7 +161,6 @@ function setClouds(layer: CloudLayer) {
 function CloudControls() {
   const controls = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (!sim.menu) return
     const panel = controls.current!.closest<HTMLElement>('.panel')!
     const hud = panel.closest<HTMLElement>('.hud')!
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -383,14 +384,62 @@ function Systems({ touch }: { touch: boolean }) {
   )
 }
 const titles = {
-  controls: 'Flight controls',
+  controls: 'Help',
   settings: 'Flight settings',
   weather: 'Weather',
   pause: 'Flight paused',
+  reset: 'Reset flight?',
+  end: 'End flight?',
 }
+
+function PauseMenu({ title }: { title: string }) {
+  const f = sim.f
+  return (
+    <div className="options-grid">
+      <header className="poster-tile">
+        <span className="menu-poster" data-model={f.model} />
+        <Pause fill="currentColor" />
+        <h2>
+          {title}
+          <small className="pausedAircraft">{f.spec.name}</small>
+        </h2>
+      </header>
+      {!f.limit && (
+        <button className="option menu-action" onClick={() => sim.start()}>
+          <Play /> Resume flight
+        </button>
+      )}
+      <button className="option" disabled={!f.elapsed} onClick={() => sim.openReplay()}>
+        <History /> Instant replay
+      </button>
+      <button
+        className={f.limit ? 'option menu-action' : 'option'}
+        data-page="reset"
+        onClick={() => sim.open('reset')}
+      >
+        <RotateCcw /> Reset flight
+      </button>
+      <button className="option" data-page="controls" onClick={() => sim.open('controls')}>
+        <CircleHelp /> Help
+      </button>
+      <button className="option" data-page="settings" onClick={() => sim.open('settings')}>
+        <Settings /> Settings
+      </button>
+      <button className="option" data-page="end" onClick={() => sim.open('end')}>
+        <LogOut /> End Flight
+      </button>
+    </div>
+  )
+}
+
 function Modal({ panel, tilt }: { panel: keyof typeof titles; tilt: ReturnType<typeof useTiltControls> }) {
   const dialog = useRef<HTMLDivElement>(null)
-  // Keep the original opener as panels change, including Settings → Weather → Back.
+  const previousPanel = useRef<Panel | undefined>(undefined)
+  const [opening, setOpening] = useState(
+    () => panel === 'pause' && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  const confirming = panel === 'reset' || panel === 'end'
+  // Keep the original opener as the player navigates the pause menu.
   useLayoutEffect(() => {
     const previous = document.activeElement
     return () => {
@@ -399,15 +448,53 @@ function Modal({ panel, tilt }: { panel: keyof typeof titles; tilt: ReturnType<t
     }
   }, [])
   useLayoutEffect(() => {
-    dialog.current?.focus({ preventScroll: true })
-  }, [panel])
-  const f = sim.f
-  const nested = sim.panels.length > 1
-  const atLimit = panel === 'pause' && f.limit
-  const title = atLimit ? 'Edge of scenery reached' : titles[panel]
-  return (
-    <div key={panel} className="overlay" onPointerDown={() => sim.close()}>
+    // Freeze and blur immediately. Only the first visit to Pause waits for the reveal.
+    if (opening && panel === 'pause') {
+      const timer = window.setTimeout(() => setOpening(false), 300)
+      return () => window.clearTimeout(timer)
+    }
+    if (opening) setOpening(false)
+    const root = dialog.current!
+    const tile = root.querySelector<HTMLButtonElement>(
+      confirming ? 'button' : `[data-page="${previousPanel.current}"]`,
+    )
+    const target = tile ?? root
+    target.focus({ preventScroll: true })
+    previousPanel.current = panel
+  }, [panel, opening, confirming])
+  if (opening && panel === 'pause') return <div className="overlay flight-overlay" />
+  const title = panel === 'pause' && sim.f.limit ? 'Edge of scenery reached' : titles[panel]
+  if (confirming)
+    return (
       <div
+        ref={dialog}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-description"
+        className="overlay flight-overlay flight-confirm"
+      >
+        {panel === 'reset' ? <RotateCcw /> : <LogOut />}
+        <h2 id="confirm-title">{title}</h2>
+        <p id="confirm-description">
+          {panel === 'reset'
+            ? 'You’ll restart from your original position and clear the replay.'
+            : 'You’ll return to the main menu and clear the replay.'}
+        </p>
+        <div className="confirm-actions">
+          <button onClick={() => sim.close()}>
+            <X /> <span>Cancel</span>
+          </button>
+          <button className="menu-action" onClick={() => (panel === 'reset' ? sim.restart() : sim.mainMenu())}>
+            <Check /> <span>OK</span>
+          </button>
+        </div>
+      </div>
+    )
+  return (
+    <div className={panel === 'weather' ? 'overlay' : 'overlay flight-overlay'} onPointerDown={() => sim.close()}>
+      <div
+        key={panel}
         ref={dialog}
         tabIndex={-1}
         aria-modal="true"
@@ -416,50 +503,32 @@ function Modal({ panel, tilt }: { panel: keyof typeof titles; tilt: ReturnType<t
         className={'panel ' + panel}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <header>
-          <div>
-            <h2>{title}</h2>
-            {panel === 'weather' && <span className="pausedAircraft">Altitudes above sea level</span>}
-            {panel === 'pause' && <span className="pausedAircraft">{f.spec.name}</span>}
-          </div>
-          {panel === 'weather' && (
-            <button className="cloud-reset" aria-label="Restore defaults" onClick={() => setClouds(defaultClouds)}>
-              <RotateCcw /> <span>Restore defaults</span>
-            </button>
-          )}
-          {!atLimit && (
-            <button aria-label={nested ? 'Back' : 'Close'} onClick={() => sim.close()}>
-              {nested ? <ArrowLeft /> : <X />}
-            </button>
-          )}
-        </header>
-        {panel === 'weather' && <CloudControls />}
-        {panel === 'controls' && <Controls />}
-        {panel === 'pause' && (
+        {panel === 'weather' ? (
           <>
-            {!atLimit && (
-              <button className="option active" onClick={() => sim.start()}>
-                <Play /> Resume flight
+            <header>
+              <div>
+                <h2>{title}</h2>
+                <span>Altitudes above sea level</span>
+              </div>
+              <button className="cloud-reset" aria-label="Restore defaults" onClick={() => setClouds(defaultClouds)}>
+                <RotateCcw /> <span>Restore defaults</span>
               </button>
-            )}
-            <button className="option" disabled={!f.elapsed} onClick={() => sim.openReplay()}>
-              <History /> Instant replay
-            </button>
-            <button className={atLimit ? 'option active' : 'option'} onClick={() => sim.restart()}>
-              <RotateCcw /> Reset flight
-            </button>
-            <button className="option" onClick={() => sim.open('controls')}>
-              <Keyboard /> Controls
-            </button>
-            <button className="option" onClick={() => sim.open('settings')}>
-              <SlidersHorizontal /> Settings
-            </button>
-            <button className="option" onClick={() => sim.mainMenu()}>
-              <House /> Main menu
-            </button>
+              <button aria-label="Close" onClick={() => sim.close()}>
+                <X />
+              </button>
+            </header>
+            <CloudControls />
           </>
+        ) : panel === 'pause' ? (
+          <PauseMenu title={title} />
+        ) : (
+          <div className="menu-screen">
+            <MenuHeader title={title} onClose={sim.panels.length === 1 ? () => sim.close() : undefined} />
+            <div className="menu-content">
+              {panel === 'controls' ? <Controls /> : <FlightSettings tilt={tilt} />}
+            </div>
+          </div>
         )}
-        {panel === 'settings' && <FlightSettings tilt={tilt} />}
       </div>
     </div>
   )
@@ -669,7 +738,8 @@ export function HUD() {
   const status = useFlightStatus(f)
   const panel = sim.panel
   const dialog =
-    panel === 'weather' || panel === 'pause' || (!sim.menu && (panel === 'controls' || panel === 'settings'))
+    panel === 'weather' || panel === 'pause' || panel === 'reset' || panel === 'end' ||
+    (!sim.menu && (panel === 'controls' || panel === 'settings'))
       ? panel
       : undefined
   const open = (p: Panel) => () => sim.open(p)
@@ -757,7 +827,7 @@ export function HUD() {
           )}
         </div>
       ) : (
-        <button className="show glass" title="Show instruments" onClick={() => sim.action('KeyH')}>
+        <button className="show glass" inert={!!panel} title="Show instruments" onClick={() => sim.action('KeyH')}>
           <Eye />
         </button>
       )}

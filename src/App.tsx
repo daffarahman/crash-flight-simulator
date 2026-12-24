@@ -10,15 +10,17 @@ const View = lazy(async () => ({ default: (await import('./View')).View }))
 
 function RotateNotice() {
   return (
-    <div className="loading rotate-notice">
-      <Smartphone aria-hidden="true" />
-      <strong role="status">Rotate to landscape</strong>
-      <span>If the screen stays upright, unlock screen rotation.</span>
-      {document.fullscreenEnabled && typeof screen.orientation?.lock === 'function' && (
-        <button className="option active" onClick={toggleFullscreen}>
-          <Maximize aria-hidden="true" /> Enter fullscreen
-        </button>
-      )}
+    <div className="rotate-notice menu-poster" data-model={sim.f.model}>
+      <div className="rotate-bar">
+        <Smartphone aria-hidden="true" />
+        <strong role="status">Rotate to landscape</strong>
+        <p>If the screen stays upright, unlock screen rotation.</p>
+        {document.fullscreenEnabled && typeof screen.orientation?.lock === 'function' && (
+          <button className="menu-action" onClick={toggleFullscreen}>
+            <Maximize aria-hidden="true" /> <span>Enter fullscreen</span>
+          </button>
+        )}
+      </div>
     </div>
   )
 }

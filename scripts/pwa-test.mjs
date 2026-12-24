@@ -337,7 +337,8 @@ try {
   await click('.option:has-text("Resume flight")')
   await wait('.joystick')
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await click('.option:has-text("Main menu")')
+  await click('.option:has-text("End Flight")')
+  await page.getByRole('alertdialog', { name: 'End flight?' }).getByRole('button', { name: 'OK' }).tap()
   await wait('.pack-status:has-text("Update game")')
   // A file can have the expected length and still contain invalid bytes.
   await page.evaluate(async () => {

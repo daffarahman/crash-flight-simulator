@@ -41,40 +41,50 @@ export function Controls() {
     <>
       {touch && (
         <div className="touchGuide">
-          <div className="tiltGuide">
+          <div>
             <h3>Tilt</h3>
             <p>
               Tilt left or right to roll. The 3D cameras follow your device, even on the ground. Tip the top
               edge toward you to raise the nose or away to lower it. Pause and resume to recenter.
             </p>
           </div>
-          <h3>Left joystick</h3>
-          <p>
-            Move sideways to roll. Push up to lower the nose. To take off, pull down gently at {rotationSpeed}
-            .
-          </p>
-          <h3>Throttle</h3>
-          <p>
-            The throttle shows the power setting as a percentage. Slide up or down to adjust it and sideways
-            to steer.{' '}
-            {(allAircraft || f.spec.reverseThrust) &&
-              'On the ground, drag the throttle to the bottom for reverse thrust. Release to return to idle.'}
-          </p>
-          <h3>Bottom buttons</h3>
-          <p>
-            Hold Brake on the ground. Tap Flaps and slide right to extend or left to retract.{' '}
-            {(allAircraft || f.spec.speedBrakes) && 'Tap SPD BRK to toggle speed brakes. '}
-            {(allAircraft || !f.spec.fixedGear) && 'Tap the wheel icon in flight to raise or lower the gear.'}
-          </p>
-          <h3>Camera</h3>
-          <p>
-            Tap the view to bring back the controls after three seconds of inactivity. You start in Chase
-            behind the aircraft. Drag to look around and pinch to zoom. Tap the camera to cycle through Orbit,
-            Chase, Cockpit, Wing, Flyby and Map. The jet cockpit faces forward. In the Zezna cockpit,
-            double-tap the view to look forward again.
-          </p>
-          <h3>Instant replay</h3>
-          <p>Pause and tap Instant replay. Drag the timeline to review the last 30 seconds of flight.</p>
+          <div>
+            <h3>Left joystick</h3>
+            <p>
+              Move sideways to roll. Push up to lower the nose. To take off, pull down gently at {rotationSpeed}
+              .
+            </p>
+          </div>
+          <div>
+            <h3>Throttle</h3>
+            <p>
+              The throttle shows the power setting as a percentage. Slide up or down to adjust it and sideways
+              to steer.{' '}
+              {(allAircraft || f.spec.reverseThrust) &&
+                'On the ground, drag the throttle to the bottom for reverse thrust. Release to return to idle.'}
+            </p>
+          </div>
+          <div>
+            <h3>Bottom buttons</h3>
+            <p>
+              Hold Brake on the ground. Tap Flaps and slide right to extend or left to retract.{' '}
+              {(allAircraft || f.spec.speedBrakes) && 'Tap SPD BRK to toggle speed brakes. '}
+              {(allAircraft || !f.spec.fixedGear) && 'Tap the wheel icon in flight to raise or lower the gear.'}
+            </p>
+          </div>
+          <div>
+            <h3>Camera</h3>
+            <p>
+              Tap the view to bring back the controls after three seconds of inactivity. You start in Chase
+              behind the aircraft. Drag to look around and pinch to zoom. Tap the camera to cycle through Orbit,
+              Chase, Cockpit, Wing, Flyby and Map. The jet cockpit faces forward. In the Zezna cockpit,
+              double-tap the view to look forward again.
+            </p>
+          </div>
+          <div>
+            <h3>Instant replay</h3>
+            <p>Pause and tap Instant replay. Drag the timeline to review the last 30 seconds of flight.</p>
+          </div>
         </div>
       )}
       {!touch && (

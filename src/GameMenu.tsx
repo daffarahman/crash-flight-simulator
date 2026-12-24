@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { ArrowLeft, FileText, HardDriveDownload, Keyboard, Settings, X } from 'lucide-react'
+import { ArrowLeft, CircleHelp, FileText, HardDriveDownload, Settings, X } from 'lucide-react'
 import { Account, AccountButton } from './Account'
 import { Controls } from './Controls'
 import { Credits } from './Credits'
@@ -11,10 +11,28 @@ import './gameMenu.css'
 const pages = {
   account: { title: 'Player profile', Content: Account },
   settings: { title: 'Settings', Content: MenuSettings },
-  controls: { title: 'Flight controls', Content: Controls },
+  controls: { title: 'Help', Content: Controls },
   downloads: { title: 'Downloads', Content: Downloads },
   credits: { title: 'Credits', Content: Credits },
   install: { title: 'Install game', Content: InstallHelp },
+}
+
+export function MenuHeader({ title, onClose }: { title: string; onClose?: () => void }) {
+  return (
+    <header>
+      {sim.panels.length > 1 && (
+        <button aria-label="Back" onClick={() => sim.close()}>
+          <ArrowLeft /> <span>Back</span>
+        </button>
+      )}
+      <h2>{title}</h2>
+      {onClose && (
+        <button aria-label="Close" onClick={onClose}>
+          <X />
+        </button>
+      )}
+    </header>
+  )
 }
 
 export function GameMenu({ toggle }: { toggle: RefObject<HTMLButtonElement | null> }) {
@@ -65,8 +83,8 @@ export function GameMenu({ toggle }: { toggle: RefObject<HTMLButtonElement | nul
         <button data-page="settings" title="Settings" onClick={() => sim.open('settings')}>
           <Settings /> Settings
         </button>
-        <button data-page="controls" title="Controls" onClick={() => sim.open('controls')}>
-          <Keyboard /> Controls
+        <button data-page="controls" title="Help" onClick={() => sim.open('controls')}>
+          <CircleHelp /> Help
         </button>
         <button data-page="downloads" title="Downloads" onClick={() => sim.open('downloads')}>
           <HardDriveDownload /> Downloads
@@ -82,17 +100,7 @@ export function GameMenu({ toggle }: { toggle: RefObject<HTMLButtonElement | nul
   const { title, Content } = pages[visible]
   return (
     <section {...frame} aria-label={title} className={'menu-screen ' + visible}>
-      <header>
-        {sim.panels.length > 1 && (
-          <button aria-label="Back" onClick={() => sim.close()}>
-            <ArrowLeft /> <span>Back</span>
-          </button>
-        )}
-        <h2>{title}</h2>
-        <button aria-label="Close" onClick={() => sim.closeOptions()}>
-          <X />
-        </button>
-      </header>
+      <MenuHeader title={title} onClose={() => sim.closeOptions()} />
       <div className="menu-content">
         <Content />
       </div>

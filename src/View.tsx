@@ -194,7 +194,7 @@ function build() {
     }
     if (fresh || sim.menu || (sim.view !== 'Chase' && sim.view !== 'Orbit')) sim.follow.reset()
     // The map covers the scene, but audio and impact effects still follow the flight.
-    if (sim.view === 'Map' && sim.panel !== 'weather') {
+    if (sim.view === 'Map') {
       fx.update(camera)
       return
     }
@@ -411,13 +411,12 @@ function Scene({ setLost }: ViewProps) {
     const quality = sim.adaptive ? budget.quality : sim.quality
     if (viewport.dpr !== quality) setDpr(quality)
     const cabin = tick(world, camera as T.PerspectiveCamera, Math.min(delta, 0.16), quality, f)
-    if (sim.view !== 'Map' || sim.panel === 'weather') {
+    if (sim.view !== 'Map') {
       if (preview.opacity < 1) fade.render(gl, world, camera, preview.opacity)
       else gl.render(world, camera)
       cabin?.render(gl, world)
       // The exterior HUD uses the player silhouette left in the stencil buffer.
-      if (sim.panel !== 'weather')
-        sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height, gl)
+      sim.drawHud?.(cabin?.camera ?? (camera as T.PerspectiveCamera), size.width, size.height, gl)
     }
     if (!sim.ready) {
       covered.current = false

@@ -4,11 +4,89 @@
   inset: 0;
   z-index: 2;
   outline: none;
+  backdrop-filter: var(--menu-blur);
+}
+#game-options,
+.flight-overlay .panel {
   padding-inline: var(--safe-x);
   background: var(--menu-glass);
-  backdrop-filter: var(--menu-blur);
   touch-action: pan-y;
   overscroll-behavior: contain;
+}
+/* Keep the frozen view visible above and below the same glass menu as the hangar. */
+.flight-overlay {
+  background: #10111354;
+  backdrop-filter: var(--menu-blur);
+}
+.flight-overlay .panel {
+  width: 100%;
+  height: min(100%, max(540px, 74dvh));
+  container-type: size;
+  border-block: 2px solid var(--frame);
+}
+.flight-overlay .controls {
+  height: min(100%, max(680px, 80dvh));
+}
+.flight-overlay .pause {
+  height: min(100%, 64dvh, 40vw);
+}
+.flight-overlay :is(.options-grid, .menu-screen) {
+  height: 100%;
+}
+.overlay.flight-confirm {
+  z-index: 16;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: safe center;
+  gap: clamp(8px, 2dvh, 18px);
+  padding: max(var(--safe-top), 16px) max(var(--safe-x), 22px) max(var(--safe-bottom), 16px);
+  background: var(--menu-glass);
+  text-align: center;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.flight-confirm > svg {
+  width: clamp(32px, 8dvh, 72px);
+  height: auto;
+  stroke-width: 1.6;
+  color: var(--accent);
+}
+.flight-confirm h2 {
+  margin: 0;
+  font: 620 clamp(25px, 4vw, 48px)/1.1 var(--sans);
+  letter-spacing: -0.025em;
+}
+.flight-confirm p {
+  margin: 0;
+  color: var(--muted);
+  text-wrap: balance;
+  font-size: clamp(14px, 1.5vw, 20px);
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: min(100%, 500px);
+  margin-top: clamp(12px, 3dvh, 32px);
+}
+.confirm-actions button:first-child {
+  background: var(--glass-tile);
+  border: 1px solid var(--line);
+}
+.confirm-actions button:first-child:hover {
+  background: var(--hover);
+}
+@media (orientation: portrait) {
+  .flight-overlay .pause {
+    height: min(100%, max(460px, 78dvh));
+  }
+}
+.poster-tile h2 {
+  margin: 0;
+  font: inherit;
+}
+.options-grid .menu-action > svg {
+  color: inherit;
 }
 .options-grid {
   display: grid;
@@ -17,9 +95,10 @@
   overflow: auto;
   scrollbar-width: none;
 }
-.options-grid button {
+.options-grid > * {
   --icon-size: clamp(24px, min(3.4cqw, 12cqh), 56px);
   position: relative;
+  display: flex;
   isolation: isolate;
   min-width: 0;
   flex-direction: column;
@@ -50,7 +129,7 @@
 .options-grid button:enabled:is(:hover, :focus-visible)::after {
   opacity: 1;
 }
-.options-grid .profile-tile {
+.options-grid .poster-tile {
   grid-row: 1 / -1;
   overflow: hidden;
   justify-content: space-between;
@@ -59,20 +138,22 @@
   padding: clamp(16px, 2.6cqw, 52px);
   font-size: clamp(18px, 2.1cqw, 36px);
 }
-.profile-tile .menu-poster::after {
+.poster-tile .menu-poster::after {
   content: '';
   position: absolute;
   inset: 0;
   background:
     linear-gradient(155deg, #10111399, transparent 40%), linear-gradient(transparent 50%, #101113ea);
 }
-.profile-tile .menu-poster {
+.poster-tile .menu-poster {
   z-index: -1;
 }
-.options-grid .profile-tile > svg {
+.options-grid .poster-tile > svg {
   color: white;
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
-.options-grid button > span {
+.options-grid > * > :is(span, h2) {
   max-width: 100%;
 }
 .options-grid small:not(:empty) {
@@ -83,12 +164,12 @@
   letter-spacing: normal;
   margin-top: 0.35em;
 }
-.profile-tile small {
+.poster-tile small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.options-grid .profile-tile small {
+.options-grid .poster-tile small {
   font-size: 0.72em;
   color: white;
 }
@@ -111,23 +192,23 @@
   color: inherit;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .profile-tile .menu-poster {
+  button.poster-tile .menu-poster {
     transition: scale 200ms ease-out;
   }
-  .profile-tile:hover .menu-poster {
+  button.poster-tile:hover .menu-poster {
     scale: 1.03;
   }
 }
 /* Carry the angle of the hangar rows through both rows of tiles.
    Only the edges lean, so text and controls stay upright. */
 @container (aspect-ratio > 3/2) and (width >= 700px) {
-  .options-grid button {
+  .options-grid > * {
     --lean: 6cqh;
     --end: var(--lean);
     border: none;
     clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--end)) 100%, 0 100%);
   }
-  .options-grid button:nth-child(-n + 4) {
+  .options-grid > :nth-child(-n + 4) {
     margin-right: calc(-1 * var(--end));
   }
   .options-grid button:nth-child(n + 5) {
@@ -137,7 +218,7 @@
   .options-grid button:last-child {
     --end: 0px;
   }
-  .options-grid .profile-tile {
+  .options-grid .poster-tile {
     clip-path: polygon(0 0, 100% 0, calc(100% - 2 * var(--lean)) 100%, 0 100%);
     padding-right: calc(2 * var(--lean) + 12px);
   }
@@ -152,12 +233,12 @@
   .options-grid {
     grid-template: minmax(90px, 1.7fr) repeat(3, minmax(64px, 1fr)) / repeat(2, minmax(0, 1fr));
   }
-  .options-grid .profile-tile {
+  .options-grid .poster-tile {
     grid-area: 1 / 1 / 2 / -1;
   }
 }
 @container (height < 310px) {
-  .options-grid button {
+  .options-grid > * {
     --icon-size: clamp(18px, 10cqh, 26px);
     font-size: clamp(12px, 1.8cqw, 16px);
     gap: 6px;
@@ -167,7 +248,7 @@
   }
 }
 @container (height < 210px) or ((width < 700px) and (height < 490px)) {
-  .options-grid button:last-child > svg {
+  #game-options.options-grid button:last-child > svg {
     display: none;
   }
 }
@@ -259,9 +340,6 @@
 .setting > span svg {
   color: var(--accent);
 }
-.panel .setting > span svg {
-  display: none;
-}
 .device-settings select {
   min-height: 44px;
   border-radius: 4px;
@@ -313,20 +391,32 @@
     padding: 10px;
   }
 }
+@container (height <= 490px) {
+  .flight-overlay .device-settings .setting {
+    padding-block: 4px;
+    min-height: clamp(50px, 17cqh, 80px);
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .menu,
   .overlay {
     --menu-ease: cubic-bezier(0.18, 0.74, 0.24, 1);
   }
+  /* The backdrop stays mounted as the pause tiles enter at 300 ms. */
+  .flight-overlay {
+    animation: flight-blur 480ms cubic-bezier(0.32, 0.06, 0.2, 1);
+  }
+  .flight-confirm > * {
+    animation: menu-rise 220ms var(--menu-ease);
+  }
   .menu-tools,
   .map-view,
   #game-options,
-  .overlay .panel:not(.weather),
-  .instruments ~ .overlay .panel.weather {
+  .flight-overlay .panel {
     animation: menu-rise 220ms var(--menu-ease);
   }
-  .options-grid button {
+  .options-grid > * {
     animation: menu-rise 200ms var(--menu-ease) backwards;
   }
   .options-grid button:nth-child(2),
@@ -346,8 +436,7 @@
   }
   .menu-screen h2,
   .device-settings .setting,
-  .profile-layout > *,
-  .panel.pause .option {
+  .profile-layout > * {
     animation: menu-rise 210ms var(--menu-ease) backwards;
   }
   .device-settings .setting:nth-child(even),
@@ -374,9 +463,16 @@
     scale: 0.95;
   }
 }
+@keyframes flight-blur {
+  from {
+    backdrop-filter: blur(0);
+    background-color: transparent;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .menu button,
-  .overlay button {
+  .overlay button,
+  .rotate-bar button {
     transition: none;
   }
 }

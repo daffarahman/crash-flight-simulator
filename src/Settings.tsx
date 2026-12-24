@@ -1,4 +1,4 @@
-import { BatteryMedium, Cloud, Maximize, Minimize, Monitor, Volume2, VolumeX } from 'lucide-react'
+import { BatteryMedium, Eye, EyeOff, Maximize, Minimize, Monitor, Vibrate, Volume2, VolumeX } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { toggleFullscreen } from './pwa'
 import { sim } from './sim'
@@ -95,29 +95,28 @@ export function FlightSettings({ tilt }: { tilt: ReturnType<typeof useTiltContro
   return (
     <>
       {touch && <TiltSetting tilt={tilt} />}
-      <button className="setting" aria-haspopup="dialog" onClick={() => sim.open('weather')}>
-        Weather <Cloud />
-      </button>
-      <button
-        className="setting"
-        aria-pressed={sim.shake}
-        onClick={() => {
-          sim.shake = !sim.shake
-          sim.remember()
-        }}
-      >
-        Impact camera shake <b>{sim.shake ? 'On' : 'Off'}</b>
-      </button>
-      <button
-        className="setting"
-        onClick={() => {
-          sim.hidden = true
-          sim.close()
-        }}
-      >
-        Hide instruments {!touch && <kbd>H</kbd>}
-      </button>
-      <DeviceSettings />
+      <div className="device-settings">
+        <button
+          className="setting"
+          aria-pressed={sim.shake}
+          onClick={() => {
+            sim.shake = !sim.shake
+            sim.remember()
+          }}
+        >
+          <span>
+            <Vibrate /> Impact camera shake
+          </span>
+          <b>{sim.shake ? 'On' : 'Off'}</b>
+        </button>
+        <button className="setting" onClick={() => sim.action('KeyH')}>
+          <span>
+            {sim.hidden ? <Eye /> : <EyeOff />} {sim.hidden ? 'Show' : 'Hide'} instruments
+          </span>
+          {!touch && <kbd>H</kbd>}
+        </button>
+        <DeviceSettings />
+      </div>
     </>
   )
 }

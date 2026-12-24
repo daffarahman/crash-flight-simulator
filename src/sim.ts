@@ -16,7 +16,7 @@ import { statsFor } from './stats'
 const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
 export type MenuPanel = 'options' | 'settings' | 'controls' | 'downloads' | 'install' | 'account' | 'credits'
-export type Panel = MenuPanel | 'weather' | 'pause'
+export type Panel = MenuPanel | 'weather' | 'pause' | 'reset' | 'end'
 export type MenuStep =
   | 'mode'
   | 'normal'
@@ -133,7 +133,9 @@ export const sim = {
   },
   get menuPanel() {
     const panel = this.panel
-    return this.menu && panel !== 'weather' && panel !== 'pause' ? panel : undefined
+    return this.menu && panel !== 'weather' && panel !== 'pause' && panel !== 'reset' && panel !== 'end'
+      ? panel
+      : undefined
   },
   closeOptions() {
     if (!this.menuPanel) return
@@ -287,6 +289,8 @@ export const sim = {
     this.dirty()
   },
   open(p: Panel) {
+    if (p === 'weather' && !this.menu) return
+    if (this.panel === 'reset' || this.panel === 'end') return
     this.stats.save()
     this.f.clearInputs()
     this.panels.push(p)
@@ -355,8 +359,7 @@ export const sim = {
         if (!f.crashed) this.camera(this.view === 'Cockpit' ? 'Chase' : 'Cockpit')
         return
       case 'KeyR':
-        this.restart()
-        break
+        return this.open('reset')
       case 'KeyP':
         this.pause()
         break
@@ -428,7 +431,7 @@ export function keyboard() {
   window.onkeydown = (e) => {
     if (sim.waitingForControls) return
     if ((!sim.ready && !sim.menu) || e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return
-    if (sim.normalFlight?.transition && e.code !== 'KeyR') return
+    if (sim.normalFlight?.transition && e.code !== 'KeyR' && sim.panel !== 'reset') return
     if (e.code === 'Escape' && sim.panel) {
       if (!e.repeat) sim.close()
       return
@@ -452,7 +455,7 @@ export function keyboard() {
       if (sim.panel === 'pause' && (e.code === 'KeyP' || e.code === 'Space')) sim.start()
       else if (sim.panel === 'pause' && e.code === 'KeyJ') sim.openReplay()
       else if (e.code === 'KeyK' && sim.panel === 'controls') sim.close()
-      else if (e.code === 'KeyR') sim.restart()
+      else if (e.code === 'KeyR') sim.action(e.code)
       return
     }
     if (flightKeys.includes(e.code)) {
