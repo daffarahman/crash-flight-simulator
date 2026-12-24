@@ -335,6 +335,11 @@ try {
   await page.locator('.graphics-error').waitFor({ state: 'hidden' })
   await wait('.panel.pause')
   await click('.option:has-text("Resume flight")')
+  // Rebuilding the WebGL scene can outlast the three-second touch idle timer.
+  // Wait for the recovered flight, then wake its controls the same way a player does.
+  await page.locator('.joystick').waitFor({ state: 'attached' })
+  const viewport = page.viewportSize()
+  await page.touchscreen.tap(viewport.width / 2, viewport.height / 2)
   await wait('.joystick')
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await click('.option:has-text("End Flight")')
