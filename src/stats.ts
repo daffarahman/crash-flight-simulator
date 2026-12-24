@@ -14,7 +14,7 @@ function empty(): FlightTotals {
     flightMs: 0,
     crashes: 0,
     planesHit: 0,
-    flights: { '172': 0, '330': 0, '380': 0, '747': 0, '757': 0 },
+    flights: Object.fromEntries(models.map((m) => [m, 0])) as Record<Model, number>,
   }
 }
 
@@ -69,8 +69,8 @@ export class PlayerStats {
     if (!this.persistent || typeof window === 'undefined') return
     try {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? 'null')
-      // Saves from before the Ambaing 757 retain their counters and device ID.
-      if (saved?.stats?.flights && saved.stats.flights['757'] === undefined) saved.stats.flights['757'] = 0
+      // Preserve counters and the device ID when the fleet grows.
+      if (saved?.stats?.flights) saved.stats.flights = { ...empty().flights, ...saved.stats.flights }
       if (saved && typeof saved.deviceId === 'string' && valid(saved.stats)) {
         this.deviceId = saved.deviceId
         this.local = saved.stats

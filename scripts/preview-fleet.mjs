@@ -18,7 +18,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text())
   })
-  const previews = await page.evaluate(async () => {
+  const previews = await page.evaluate(async (selection) => {
     const T = await import('/node_modules/three/build/three.module.js')
     const { makePlane, parseParts } = await import('/src/plane.ts')
     const { aircraftFile } = await import('/src/aircraft.ts')
@@ -30,6 +30,11 @@ try {
     const canvas = document.createElement('canvas')
     // Orthographic bounds in metres, leaving a little clearance at each wingtip.
     const bounds = {
+      175: [-16.7, 12.1, 6.7, -7.2],
+      320: [-20, 14.1, 8.2, -8.6],
+      777: [-33, 23, 13, -14.4],
+      787: [-34, 22.4, 12.6, -14.8],
+      10: [-29, 21, 12.2, -12.7],
       172: [-5.2, 4.8, 2.9, -3.2],
       330: [-33, 18.5, 11, -11.5],
       380: [-46.7, 21.2, 12, -18.3],
@@ -38,6 +43,7 @@ try {
     }
     const images = {}
     for (const [model, [left, right, top, bottom]] of Object.entries(bounds)) {
+      if (selection.length && !selection.includes(model)) continue
       const data = parseParts(
         await (await fetch('/' + aircraftFile(model) + '.json')).json(),
         await (await fetch('/' + aircraftFile(model) + '.bin')).arrayBuffer(),
@@ -60,7 +66,7 @@ try {
       images[aircraftFile(model)] = canvas.toDataURL()
     }
     return images
-  })
+  }, process.argv.slice(2))
   for (const [model, png] of Object.entries(previews))
     writeFileSync('public/preview-' + model + '.png', Buffer.from(png.split(',')[1], 'base64'))
 } finally {

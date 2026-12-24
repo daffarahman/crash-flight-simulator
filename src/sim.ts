@@ -15,7 +15,8 @@ import { statsFor } from './stats'
 
 const views = ['Orbit', 'Chase', 'Cockpit', 'Wing', 'Flyby', 'Map'] as const
 type CameraView = (typeof views)[number]
-export type Panel = 'controls' | 'settings' | 'weather' | 'pause' | 'downloads' | 'install' | 'account' | 'credits'
+export type MenuPanel = 'options' | 'settings' | 'controls' | 'downloads' | 'install' | 'account' | 'credits'
+export type Panel = MenuPanel | 'weather' | 'pause'
 export type MenuStep =
   | 'mode'
   | 'normal'
@@ -129,6 +130,15 @@ export const sim = {
   panels: [] as Panel[],
   get panel() {
     return this.panels.at(-1)
+  },
+  get menuPanel() {
+    const panel = this.panel
+    return this.menu && panel !== 'weather' && panel !== 'pause' ? panel : undefined
+  },
+  closeOptions() {
+    if (!this.menuPanel) return
+    this.panels.length = 0
+    this.dirty()
   },
   view: 'Chase' as CameraView,
   follow: new FollowCamera(),

@@ -34,7 +34,11 @@ export function InstallButton() {
   const { installed, prompt } = usePwa()
   if (installed) return null
   return (
-    <button title="Install game" onClick={() => (prompt ? void installGame() : sim.open('install'))}>
+    <button
+      data-page="install"
+      title="Install game"
+      onClick={() => (prompt ? void installGame() : sim.open('install'))}
+    >
       <MonitorDown />
       <span>Install game</span>
     </button>
@@ -281,8 +285,8 @@ export function Downloads() {
             {!online ? 'Offline. Reconnect to download missing files. ' : ''}
             Save the Swiss Alps and {starter.label} to fly offline at Samedan.{' '}
             {localPilot
-              ? 'Use the local pilot profile for French and Canary Islands airports and all four jets.'
-              : 'French and Canary Islands airports and all four jets require an online sign-in.'}{' '}
+              ? 'Use the local pilot profile for French and Canary Islands airports and all nine jets.'
+              : 'French and Canary Islands airports and all nine jets require an online sign-in.'}{' '}
             Sizes are shown before compression.
           </p>
         </>

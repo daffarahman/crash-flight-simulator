@@ -84,6 +84,7 @@ function snapshot(f: Flight, previous?: ReturnType<typeof structure>) {
     throttle: f.throttle,
     power: f.power,
     propAngle: f.propAngle,
+    fanAngles: f.fanAngles.slice(),
     gear: f.gear,
     flaps: f.flaps,
     steer: f.steer,
@@ -161,6 +162,7 @@ class DisplayPlane extends Flight {
     const diff = b.propAngle - a.propAngle
     const turns = Math.round(((b.elapsed - a.elapsed) * rate - diff) / turn)
     this.propAngle = a.propAngle + t * (diff + turns * turn)
+    this.fanAngles.forEach((_, i) => (this.fanAngles[i] = lerp(a.fanAngles[i], b.fanAngles[i], t)))
     this.health.forEach((_, i) => (this.health[i] = a.health[i]))
     this.wingFlex.forEach((_, i) => (this.wingFlex[i] = lerp(a.wingFlex[i], b.wingFlex[i], t)))
     this.wheels.forEach((wheel, i) => {
@@ -337,10 +339,7 @@ export class Replay {
     const b = frames[this.index + 1] ?? a
     // Cut at the transfer gate so we never interpolate across the gap between maps.
     const transfer = a.captured !== b.captured && this.route?.route.gates[a.captured!]?.entry
-    const t =
-      a === b || transfer
-        ? 0
-        : (time - a.player.elapsed) / (b.player.elapsed - a.player.elapsed)
+    const t = a === b || transfer ? 0 : (time - a.player.elapsed) / (b.player.elapsed - a.player.elapsed)
     this.flight.show(a.player, b.player, t)
     this.minutes = a.minutes
     if (this.route) {

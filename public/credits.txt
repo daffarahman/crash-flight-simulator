@@ -2,7 +2,33 @@ Crash Flight Sim
 Asset credits
 
 Aircraft
-All five source models were renamed and given a single matte white material with no textures.
+The source models use the simulator names and plain white paint.
+
+Ambaing 777 adapted from "boeing 777" by 1883 (https://sketchfab.com/1883), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/boeing-777-df830e5199634ae2955bf5b618ba6ab3
+https://creativecommons.org/licenses/by/4.0/
+Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.
+
+Ambaing 787 adapted from "Boeing 787" by brun.donizet (https://sketchfab.com/brun.donizet), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/boeing-787-af459757048a46c7a7b654c00e56f6d3
+https://creativecommons.org/licenses/by/4.0/
+Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.
+
+Ambarer 175 adapted from "KLM Cityhopper Embraer ERJ-175" by car66254 (https://sketchfab.com/car66254), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/klm-cityhopper-embraer-erj-175-b9775b02756b4eadab7c01f680eab3e7
+https://creativecommons.org/licenses/by/4.0/
+Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.
+
+Ambus 320 adapted from "airbus a320" by 1883 (https://sketchfab.com/1883), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/airbus-a320-a2c04f6f5d4f45dba699b8ffd4a62c47
+https://creativecommons.org/licenses/by/4.0/
+Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.
+
+Ambadough 10 adapted from "Dc10" by manilov.ap (https://sketchfab.com/manilov.ap), supplied GLB. CC BY 4.0.
+https://sketchfab.com/3d-models/dc10-fcda28a98361469f8a90f40a1b68e325
+https://creativecommons.org/licenses/by/4.0/
+Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.
+
 
 Ambus 330 adapted from "Vietnam Airlines Airbus A330-200" by Dave Love SketchFab
 (https://sketchfab.com/Tyler_Dave), supplied GLB. CC BY 4.0.

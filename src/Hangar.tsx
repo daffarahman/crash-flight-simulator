@@ -1,24 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Download,
-  FileText,
-  HardDriveDownload,
-  Keyboard,
   LoaderCircle,
   LockKeyhole,
   Menu,
-  Settings,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react'
 import { aircraftFile, models } from './aircraft'
 import { aircraftPacks, download, mb, starter, type Pack } from './downloads'
-import { InstallButton, MenuStatus, UpdateButton } from './Offline'
-import { AccountButton, accountsEnabled, localPilot } from './Account'
+import { MenuStatus } from './Offline'
+import { GameMenu } from './GameMenu'
+import { accountsEnabled, localPilot, useAccountSession } from './Account'
 import { sim } from './sim'
 import { canaryFields, fields, granCanaria, losRodeos, S, type Field } from './world'
 import './hangar.css'
@@ -34,7 +31,6 @@ function lockedOption(name: string) {
     'aria-label': name + ' · ' + hint,
     title: hint,
     disabled: !accountsEnabled,
-    'aria-haspopup': accountsEnabled ? ('dialog' as const) : undefined,
     onClick: () => sim.open('account'),
   }
 }
@@ -119,9 +115,71 @@ export function Airports({
   )
 }
 
+export function AircraftRow({ obstacles = false, children }: { obstacles?: boolean; children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null)
+  const selected = sim.f.model
+  useLayoutEffect(() => {
+    if (obstacles) return
+    const row = strip.current!
+    const tile = row.querySelector<HTMLElement>('[aria-pressed=true]')
+    function reveal() {
+      if (
+        tile &&
+        (tile.offsetLeft < row.scrollLeft ||
+          tile.offsetLeft + tile.offsetWidth > row.scrollLeft + row.clientWidth)
+      ) {
+        row.scrollLeft = tile.offsetLeft - (row.clientWidth - tile.offsetWidth) / 2
+      }
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [selected, obstacles])
+  function page(dir: number) {
+    const row = strip.current!
+    const end = row.scrollWidth - row.clientWidth
+    const left =
+      dir === 1 && row.scrollLeft >= end - 2
+        ? 0
+        : dir === -1 && row.scrollLeft < 2
+          ? end
+          : row.scrollLeft + dir * row.clientWidth
+    row.scrollTo({
+      left,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  const short = obstacles && !sim.signedIn
+  const label = obstacles ? 'runway obstacles' : 'aircraft'
+  return (
+    <div className={obstacles ? 'aircraft-row obstacle-row' : 'aircraft-row fleet-row'}>
+      {!short && (
+        <button className="fleet-arrow" aria-label={'Previous ' + label} onClick={() => page(-1)}>
+          <ChevronLeft />
+        </button>
+      )}
+      <div
+        ref={strip}
+        onClickCapture={() => sim.closeOptions()}
+        className={'hangar-row ' + (obstacles ? 'flight-options' : 'fleet')}
+        role="group"
+        aria-label={obstacles ? 'Runway obstacle' : 'Aircraft'}
+      >
+        {children}
+      </div>
+      {!short && (
+        <button className="fleet-arrow" aria-label={'Next ' + label} onClick={() => page(1)}>
+          <ChevronRight />
+        </button>
+      )}
+    </div>
+  )
+}
+
 function AircraftStrip() {
   return (
-    <div className="hangar-row fleet" role="group" aria-label="Aircraft">
+    <AircraftRow>
       {models.map((model) => {
         const pack = aircraftPacks[model]
         const selected = sim.f.model === model
@@ -155,86 +213,17 @@ function AircraftStrip() {
           </button>
         )
       })}
-    </div>
-  )
-}
-
-function GameMenu() {
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  const toggle = useRef<HTMLButtonElement>(null)
-
-  function dismiss() {
-    setOpen(false)
-    toggle.current?.focus({ preventScroll: true })
-  }
-
-  useEffect(() => {
-    if (!open) return
-    function outside(event: Event) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      // Don't also back out of the current flight setup step.
-      event.stopPropagation()
-      dismiss()
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [open])
-
-  return (
-    <div className="game-menu" ref={root}>
-      <button
-        ref={toggle}
-        className="menu-shortcut"
-        aria-expanded={open}
-        aria-controls="game-options"
-        onClick={() => setOpen(!open)}
-      >
-        {open ? <X /> : <Menu />}
-        Menu
-      </button>
-      {/* AccountButton also monitors the session while the menu is closed. */}
-      <div id="game-options" role="group" aria-label="Game options" hidden={!open}>
-        <div
-          onClick={(event) => {
-            if ((event.target as Element).closest('button')) dismiss()
-          }}
-        >
-          <AccountButton />
-          <button title="Settings" aria-haspopup="dialog" onClick={() => sim.open('settings')}>
-            <Settings /> Settings
-          </button>
-          <button title="Controls" aria-haspopup="dialog" onClick={() => sim.open('controls')}>
-            <Keyboard /> Controls
-          </button>
-          <button title="Credits" aria-haspopup="dialog" onClick={() => sim.open('credits')}>
-            <FileText /> Credits
-          </button>
-          <hr />
-          <button title="Downloads" aria-haspopup="dialog" onClick={() => sim.open('downloads')}>
-            <HardDriveDownload /> Downloads
-          </button>
-          <InstallButton />
-        </div>
-        {open && <UpdateButton />}
-      </div>
-    </div>
+    </AircraftRow>
   )
 }
 
 type HangarProps = { children: ReactNode; missing?: Pack }
 
 export function Hangar({ children, missing }: HangarProps) {
+  useAccountSession()
   const preview = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const page = sim.menuPanel
   useLayoutEffect(() => {
     const space = preview.current!
     const measure = () => {
@@ -253,10 +242,20 @@ export function Hangar({ children, missing }: HangarProps) {
     <>
       {children}
       <div className="preview-space" ref={preview}>
-        <MenuStatus missing={missing} />
+        {!page && <MenuStatus missing={missing} />}
+        <GameMenu toggle={toggle} />
       </div>
       <footer className="menu-tools">
-        <GameMenu />
+        <button
+          ref={toggle}
+          className="menu-shortcut"
+          aria-expanded={!!page}
+          aria-controls={page ? 'game-options' : undefined}
+          onClick={() => (page ? sim.closeOptions() : sim.open('options'))}
+        >
+          {page ? <X /> : <Menu />}
+          <span>Menu</span>
+        </button>
         <AircraftStrip />
         <button
           className="menu-shortcut"
@@ -265,7 +264,7 @@ export function Hangar({ children, missing }: HangarProps) {
           onClick={() => sim.toggleSound()}
         >
           {sim.muted ? <VolumeX /> : <Volume2 />}
-          Sound
+          <span>Sound</span>
         </button>
       </footer>
     </>

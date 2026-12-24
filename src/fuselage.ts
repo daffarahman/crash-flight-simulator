@@ -1,3 +1,4 @@
+import geometry from './jetGeometry.json'
 import type { Model } from './aircraft.ts'
 import { clamp } from './world.ts'
 
@@ -61,8 +62,20 @@ const light = [
   [3.84, -0.04, 0.22, 0.35],
   [5.78, 0.06, 0.12, 0.15],
 ]
+const profiles: Record<Model, number[][]> = {
+  '757': narrowBody,
+  '747': ambaing,
+  '380': doubleDeck,
+  '330': jet,
+  '172': light,
+  '10': geometry['10'].profile,
+  '175': geometry['175'].profile,
+  '320': geometry['320'].profile,
+  '777': geometry['777'].profile,
+  '787': geometry['787'].profile,
+}
 export function profile(z: number, model: Model) {
-  const table = { '757': narrowBody, '747': ambaing, '380': doubleDeck, '330': jet, '172': light }[model]
+  const table = profiles[model]
   let i = 1
   while (i < table.length - 1 && z > table[i][0]) i++
   const a = table[i - 1],

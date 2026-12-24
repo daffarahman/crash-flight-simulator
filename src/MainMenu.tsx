@@ -36,7 +36,7 @@ import {
 } from './downloads'
 import { touchPortrait, usePwa } from './pwa'
 import './menu.css'
-import { Airports, Hangar } from './Hangar'
+import { Airports, Hangar, AircraftRow } from './Hangar'
 import { clockText } from './time'
 
 const presets = [
@@ -99,7 +99,7 @@ function TimePicker() {
           </button>
         ))}
       </div>
-      <button className="time-done" aria-label="Done" onClick={() => sim.menuBack()}>
+      <button className="menu-nav time-done" aria-label="Done" onClick={() => sim.menuBack()}>
         <Check />
         <span>Done</span>
       </button>
@@ -337,7 +337,7 @@ function RouteSummary() {
 
 function Obstacles({ choose }: { choose: (model?: Model) => void }) {
   return (
-    <div className="hangar-row flight-options" role="group" aria-label="Runway obstacle">
+    <AircraftRow obstacles>
       <button onClick={() => choose()}>
         <span className="mode-symbol">
           <CircleParkingOff />
@@ -357,7 +357,7 @@ function Obstacles({ choose }: { choose: (model?: Model) => void }) {
             <strong>{aircraft[model].name}</strong>
           </button>
         ))}
-    </div>
+    </AircraftRow>
   )
 }
 
@@ -564,9 +564,9 @@ export function MainMenu({ step }: { step: MenuStep }) {
   }
 
   return (
-    <main className={'menu menu-' + page} inert={!!sim.panel}>
+    <main className={'menu menu-' + page} inert={sim.panel === 'weather'}>
       <Hangar missing={missing}>
-        <header className="departure-bar" inert={leaving}>
+        <header className="departure-bar" inert={leaving} onClickCapture={() => sim.closeOptions()}>
           <nav
             key={page}
             className={'menu-page' + (leaving ? ' leaving' : '')}
@@ -577,7 +577,7 @@ export function MainMenu({ step }: { step: MenuStep }) {
             }}
           >
             {page !== 'mode' && page !== 'time' && (
-              <button className="menu-back" aria-label="Back" onClick={() => sim.menuBack()}>
+              <button className="menu-nav menu-back" aria-label="Back" onClick={() => sim.menuBack()}>
                 <ArrowLeft />
                 <span>Back</span>
               </button>
@@ -585,12 +585,12 @@ export function MainMenu({ step }: { step: MenuStep }) {
             {choices()}
           </nav>
         </header>
-        {page === 'route-map' && (
+        {!sim.menuPanel && page === 'route-map' && (
           <section className="map-view" aria-label="Route preview">
             <RouteChart route={sim.route} />
           </section>
         )}
-        {page === 'free-map' && (
+        {!sim.menuPanel && page === 'free-map' && (
           <section className="map-view" aria-label="Airport preview" inert={leaving}>
             <AirportChart
               start={spot}

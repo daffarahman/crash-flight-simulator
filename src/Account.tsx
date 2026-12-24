@@ -49,7 +49,7 @@ function LocalAccount() {
       else sessionStorage.removeItem(guestKey)
     } catch {}
     sim.setPlayer(player ? null : localPilot)
-    sim.close()
+    sim.closeOptions()
   }
   return (
     <>
@@ -61,7 +61,7 @@ function LocalAccount() {
   )
 }
 
-export function AccountButton() {
+export function useAccountSession() {
   const { online } = usePwa()
   useEffect(() => {
     if (api && /^#account=(connected|cancelled|failed)$/.test(location.hash)) sim.open('account')
@@ -80,11 +80,25 @@ export function AccountButton() {
       checking = undefined
     }
   }, [online])
+}
+
+export function AccountButton() {
+  const { online } = usePwa()
   const label = api && online && !sim.signedIn ? 'Profile · Sign in' : 'Profile'
   return (
-    <button title="Profile" aria-haspopup="dialog" onClick={() => sim.open('account')}>
-      <UserRound />
-      <span>{label}</span>
+    <button
+      className="profile-tile"
+      data-page="account"
+      title="Profile"
+      aria-label={label}
+      onClick={() => sim.open('account')}
+    >
+      <span className="menu-poster" data-model={sim.f.model} />
+      <UserRound aria-hidden="true" />
+      <span>
+        {label}
+        <small>{sim.player?.displayName ?? 'Guest pilot'}</small>
+      </span>
     </button>
   )
 }
@@ -130,7 +144,7 @@ export function Account() {
   }, [])
   const ready = opened && !checking
   return (
-    <div className={accountsEnabled ? 'profile-layout' : 'profile-guest'}>
+    <div className="profile-layout">
       <div className="profile-details">
         {ready && <Profile />}
         {localPilot ? <LocalAccount /> : api && <OnlineAccount />}

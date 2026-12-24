@@ -46,12 +46,17 @@ function wheelState() {
 export class Flight {
   frame: Airframe
   health: number[]
+  fanAngles: number[]
   fbw: JetControls | undefined
   constructor(public model: Model = '330') {
-    this.fbw = model === '330' || model === '380' ? new JetControls() : undefined
+    this.fbw =
+      model === '330' || model === '380' || model === '320' || model === '777' || model === '787'
+        ? new JetControls()
+        : undefined
     this.wheels = this.spec.wheels.map(wheelState)
     this.frame = new Airframe(model)
     this.health = this.spec.engines.map(() => 1)
+    this.fanAngles = this.spec.engines.map(() => 0)
     if (this.spec.fixedGear) this.gear = this.gearTarget = 1
   }
   get spec() {
@@ -193,7 +198,7 @@ export class Flight {
         this.p.copy(field.at(d, r, this.spec.clearance / Math.cos(pitch * rad) / Math.cos(roll)))
         if (scenario.kind === 'Runway') this.flaps = this.flapTarget = this.spec.takeoffFlaps
         if (light) this.trim = 1.35
-        if (model === '747' || model === '757') this.trim = 2.5
+        if (this.isJet && !this.fbw) this.trim = 2.5
         this.throttle = 0
         this.brake = true
         this.grounded = true
@@ -375,8 +380,11 @@ export class Flight {
     this.power = approach(this.power, this.reverse ? 0.8 : this.throttle, light ? 0.85 : 0.23)
     if (light && !this.parked)
       this.propAngle = (this.propAngle + (58 + this.power * 194) * this.health[0] * dt) % (Math.PI * 2)
-    if (this.isJet && !this.parked)
-      this.propAngle = (this.propAngle + (12 + this.power * 36) * dt) % (Math.PI * 2)
+    if (this.isJet && !this.parked) {
+      const advance = (12 + this.power * 36) * dt
+      this.propAngle = (this.propAngle + advance) % (Math.PI * 2)
+      for (let i = 0; i < this.fanAngles.length; i++) this.fanAngles[i] += advance * this.health[i]
+    }
     this.flaps = approach(this.flaps, this.flapTarget, 5)
     this.moveSpoilers(dt)
     this.gear = approach(this.gear, this.gearTarget, 0.18)
@@ -536,6 +544,10 @@ export class Flight {
         surface = surfaceAt(pos.x, pos.z, normal.y),
         vel = this.frame.active ? mount.velocity(pos.clone().sub(mount.p), new V()) : velocityAt(wp),
         sink = -normal.dot(vel)
+      // Scale the twin-main suspension by supported mass. Each new jet
+      // starts with 20 cm of static deflection on a level runway.
+      const noseShare = wheels[1].z / (wheels[1].z - wheels[0].z)
+      const support = mass * gravity * (i ? (1 - noseShare) / mains : noseShare)
       const load = light
         ? clamp(depth * (i ? 86000 : 24000) + sink * (i ? 6200 : 2400), 0, i ? 29000 : 12000)
         : this.model === '380'
@@ -544,7 +556,9 @@ export class Flight {
             ? clamp(depth * (i ? 2.92e6 : 1.5e6) + sink * (i ? 410000 : 280000), 0, i ? 3.5e6 : 2.7e6)
             : this.model === '757'
               ? clamp(depth * (i ? 2.1e6 : 4.5e5) + sink * (i ? 290000 : 90000), 0, i ? 2.45e6 : 870000)
-              : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
+              : this.model !== '330'
+                ? clamp(support * (depth * 5 + sink * 0.7), 0, support * 6)
+                : clamp(depth * (i ? 4.1e6 : 9e5) + sink * (i ? 570000 : 175000), 0, i ? 4.8e6 : 1.7e6)
       if (depth > (light ? 0.23 : 0.71) || sink > (i ? 6.6 : 5.2) || (speed > 30 && surface === 'woodland')) {
         this.frame.engage(this)
         wheel.busted = true

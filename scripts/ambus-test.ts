@@ -4,7 +4,7 @@ import { Flight, stepTime } from '../src/flight.ts'
 import { FlightRecorder, sampleTime } from '../src/replay.ts'
 import { B, rad } from '../src/world.ts'
 
-type Jet = '330' | '380' | '747' | '757'
+type Jet = Exclude<Flight['model'], '172'>
 function setupJet(model: Jet) {
   const f = new Flight(model)
   function level() {
@@ -155,18 +155,24 @@ function testSpeedBrakes({ f, level, run }: ReturnType<typeof setupJet>) {
 export function testJet(model: Jet) {
   const jet = setupJet(model)
   testSpeedBrakes(jet)
-  const automatic = model === '330' || model === '380'
+  const automatic = ['330', '380', '320', '777', '787'].includes(model)
   if (automatic) testFlyByWire(jet)
   else testManualControls(jet)
   const { f, run } = jet
   f.reset(1)
   assert.equal(f.fbw?.phase, automatic ? 'GROUND' : undefined)
-  assert.equal(f.flaps, automatic ? 15 : 10)
-  const detents = automatic
-    ? [0, 10, 15, 20, 35]
-    : model === '757'
-      ? [0, 1, 5, 10, 15, 20, 25, 30]
-      : [0, 1, 5, 10, 20, 25, 30]
+  assert.equal(f.flaps, ['330', '380', '320', '175', '10'].includes(model) ? 15 : 10)
+  const detents = {
+    '330': [0, 10, 15, 20, 35],
+    '380': [0, 10, 15, 20, 35],
+    '320': [0, 10, 15, 20, 35],
+    '757': [0, 1, 5, 10, 15, 20, 25, 30],
+    '747': [0, 1, 5, 10, 20, 25, 30],
+    '175': [0, 7, 15, 20, 25, 35, 45],
+    '10': [0, 5, 15, 22, 35, 50],
+    '777': [0, 1, 5, 10, 15, 20, 25, 30],
+    '787': [0, 1, 5, 10, 15, 17, 18, 20, 25, 30],
+  }[model]
   const last = detents.at(-1)!
   for (const expected of [...detents.slice(detents.indexOf(f.flaps) + 1), last]) {
     f.lever(1)
@@ -178,8 +184,8 @@ export function testJet(model: Jet) {
   }
   f.reset(1)
   f.keys.add('KeyW')
-  // The 757's long tail needs a shallower rotation until the gear clears.
-  const rotationPitch = model === '757' ? 9 : 14
+  // Keep long tails clear of the ground until the mains lift off.
+  const rotationPitch = model === '787' ? 8 : ['330', '380', '747'].includes(model) ? 14 : 9
   run(model === '330' ? 36 : 43, () => {
     if (f.ias >= f.spec.rotate && f.pitch < rotationPitch && f.agl < 8) f.keys.add('ArrowDown')
     else f.keys.delete('ArrowDown')

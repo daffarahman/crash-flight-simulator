@@ -23,7 +23,7 @@ try {
     const path = new URL(request.url()).pathname
     const file = path.split('/').pop()
     if (['alps.bin', 'land.bin', 'engadin.bin', 'samedan.bin', 'canaries.bin', 'sky.jpg'].includes(file)) maps.push(file)
-    const match = path.match(/\/(zezna172|ambus330|ambus380|ambaing747|ambaing757)\.(bin|json)$/)
+    const match = path.match(/\/(zezna172|ambus330|ambus380|ambaing747|ambaing757|ambaing777|ambaing787|ambarer175|ambus320|ambadough10)\.(bin|json)$/)
     if (match) assets.push(match[0])
   })
   page.on('console', (m) => {
@@ -273,7 +273,9 @@ try {
   assert.equal(await page.locator('.flight-modes button').count(), 3)
   await fly('Normal flight')
   assert.equal(await page.locator('.scenery button').count(), 4)
-  assert.equal(await page.locator('.fleet button').count(), 5)
+  const fleetNames = await page.locator('.fleet button strong').allTextContents()
+  assert.equal(fleetNames.length, 10)
+  assert.deepEqual(fleetNames, [...fleetNames].sort((a, b) => b.localeCompare(a, 'en', { numeric: true })))
   // Only the aircraft itself should cover the flat tile.
   for (const image of await page.locator('.fleet img').all()) {
     const cutout = await image.evaluate(async (img) => {
@@ -292,6 +294,22 @@ try {
   const checkDock = async () => {
     const fleet = await page.locator('.fleet').boundingBox()
     assert(Math.abs(fleet.y + fleet.height - page.viewportSize().height) < 1)
+    // The bounds include the two projecting corners of the skewed strip.
+    const [previous, next] = await page.locator('.fleet-row .fleet-arrow').all()
+    const left = await previous.boundingBox()
+    const right = await next.boundingBox()
+    assert(fleet.x >= left.x + left.width - 1 && fleet.x + fleet.width <= right.x + 1)
+    assert(await page.locator('.fleet').evaluate((row) => {
+      const skew = new DOMMatrix(getComputedStyle(row).transform).c
+      const visible = [...row.children].filter((tile) => {
+        const x = tile.offsetLeft - row.scrollLeft
+        return x < row.clientWidth - 1 && x + tile.offsetWidth > 1
+      })
+      return skew > 0 && visible.length > 0 && visible.every((tile) => {
+        const x = tile.offsetLeft - row.scrollLeft
+        return x >= -1 && x + tile.offsetWidth <= row.clientWidth + 1
+      })
+    }), 'Each visible parallelogram should fit fully between the arrows')
     assert(
       await page.locator('.menu, .menu *').evaluateAll((nodes) =>
         nodes.every((el) => {
@@ -318,12 +336,22 @@ try {
   }
   const before = await checkDock()
   const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await page.evaluate(() => {
+    window.gridAnimations = []
+    document.addEventListener('animationstart', (event) => {
+      if (event.target.matches('.options-grid > button')) window.gridAnimations.push(event.animationName)
+    })
+  })
   await menu.click()
+  await page.waitForFunction(() => window.gridAnimations.includes('menu-rise'))
   await press('Escape')
   await wait('.menu-normal .airports')
   assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   await menu.click()
-  await page.locator('.preview-space').click()
+  await page.locator('.preview-space .options-grid').waitFor()
+  await wait('.options-grid:focus')
+  assert.equal(await page.locator('.overlay').count(), 0)
+  await menu.click()
   assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   assert.equal(await page.locator('.menu-action').count(), 0)
   assert(
@@ -436,6 +464,10 @@ try {
   await openMap('Courchevel taxi map')
   await openPause()
   await click('.pause .option:has-text("Settings")')
+  await page.getByRole('dialog', { name: 'Flight settings' }).waitFor()
+  await wait('.settings .setting:has-text("Hide instruments")')
+  await wait('.settings .setting:has-text("Impact camera shake")')
+  assert.doesNotMatch(await page.locator('.settings').innerText(), /Credits|Downloads|Privacy policy/i)
   await click('.settings .setting:has-text("Weather")')
   await checkClouds(0, 0, 4000)
   await density.press('End')
@@ -463,6 +495,11 @@ try {
   await wait('.free-summary button:has-text("Runway 36")')
   const obstacle = async (name) => {
     await pick('free-ready', 'Runway obstacle')
+    await wait('.menu-obstacle .obstacle-row')
+    assert.deepEqual(await page.locator('.obstacle-row button strong').allTextContents(), [
+      'Clear runway',
+      ...fleetNames,
+    ])
     await pick('obstacle', name)
     await wait('.free-summary button:has-text("' + name + '")')
   }
@@ -781,15 +818,18 @@ try {
   assert.equal(await page.locator('.scenery [aria-pressed=true]').count(), 0)
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
   await menu.click()
-  await click('.menu-tools [title="Controls"]')
-  await wait('.panel.controls')
+  await click('#game-options [title="Controls"]')
+  await wait('.menu-screen.controls')
   await press('Escape')
-  await menu.click()
-  await click('.menu-tools [title="Settings"]')
-  await wait('.panel.settings')
+  await wait('#game-options [title="Controls"]:focus')
+  await click('#game-options [title="Settings"]')
+  await wait('.menu-screen.settings')
+  assert.equal(await page.locator('.overlay').count(), 0)
+  assert.doesNotMatch(await page.locator('.settings').innerText(), /Weather|Impact camera shake|Hide instruments/)
   assert.equal(await page.locator('.controlMode').count(), 0)
   await press('Escape')
   await freeFlight('Chambéry')
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   await freeSpot('Runway', 'Runway 36')
   await startClear()
   await openMap('Chambéry taxi map')
@@ -1520,8 +1560,9 @@ try {
   player = null
   await click('.route-summary .menu-action')
   await wait('.fleet [aria-pressed=true]:has-text("Zezna 172")')
-  await wait('.panel.account:has-text("Guest pilot")')
-  await click('.panel.account [aria-label="Close"]')
+  const guestProfile = page.getByRole('region', { name: 'Player profile' })
+  await guestProfile.getByText('Guest pilot', { exact: true }).waitFor()
+  await guestProfile.getByRole('button', { name: 'Close' }).click()
   await wait('.flight-modes')
   assert.equal(await page.locator('.menu-action, .flightTools').count(), 0)
   await fly('Normal flight')

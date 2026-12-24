@@ -1,4 +1,6 @@
 :root {
+  --accent: #3A84EA;
+  --accent-hover: color-mix(in srgb, var(--accent) 78%, white);
   color-scheme: dark;
   font:
     100%/1.65 system-ui,
@@ -32,7 +34,7 @@ a:hover {
   color: white;
 }
 a:focus-visible {
-  outline: 3px solid #ff893e;
+  outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
 .brand,
@@ -73,7 +75,7 @@ h2 {
 .label {
   font-size: 0.95rem;
   font-weight: 600;
-  color: #ffab76;
+  color: var(--accent-hover);
   margin: 0 0 0.6rem;
 }
 h1,
@@ -97,13 +99,13 @@ h2 {
   padding: 0.75rem 1.15rem;
   font-weight: 750;
   text-decoration: none;
-  background: #ff893e;
-  color: #242527;
+  background: var(--accent);
+  color: #101113;
   border-radius: 3rem;
 }
 .play:hover {
-  background: #ffac74;
-  color: #242527;
+  background: var(--accent-hover);
+  color: #101113;
 }
 article {
   width: min(92%, 43rem);

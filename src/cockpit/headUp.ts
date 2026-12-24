@@ -141,15 +141,18 @@ function attitude(c: Context, f: Flight, compact: boolean) {
   trace(c, compact ? 4.5 : 3)
 }
 
-// The 380's engine order on the glass runs from left tip to right tip.
-// The damage rig stores each wing's inboard engine first.
-function doubleDeckSystems(c: Context, f: Flight, compact: boolean) {
+// Show the engines from left to right. The trijet stores its tail engine last.
+function jetSystems(c: Context, f: Flight, compact: boolean) {
   const amber = '#ffc35c'
   const label = compact ? 27 : 20
   c.save()
-  c.translate(0, 309)
-  for (const [i, engine] of [1, 0, 2, 3].entries()) {
-    const x = [-307, -197, 197, 307][i]
+  // Leave room for the touch controls under the windshield on short screens.
+  c.translate(0, compact ? 265 : 309)
+  const order = f.health.length === 4 ? [1, 0, 2, 3] : f.health.length === 3 ? [0, 2, 1] : [0, 1]
+  for (const [i, engine] of order.entries()) {
+    const x = (
+      order.length === 4 ? [-307, -197, 197, 307] : order.length === 3 ? [-250, -137, -24] : [-197, 197]
+    )[i]
     const power = f.power * f.health[engine]
     c.strokeStyle = c.fillStyle = f.health[engine] > 0 ? green : amber
     c.beginPath()
@@ -161,14 +164,17 @@ function doubleDeckSystems(c: Context, f: Flight, compact: boolean) {
     text(c, Math.round(power * 100) + '%', x, -10, compact ? 25 : 21)
     text(c, 'ENG ' + (i + 1), x, 24, label)
   }
-  // The five locks report individual failures, including a lost wing.
+  if (order.length === 3) c.translate(147, 0)
+  // The gear locks report individual failures, including a lost wing.
   for (const [i, [x, y]] of [
     [0, -42],
     [-37, -22],
     [37, -22],
     [-15, -5],
     [15, -5],
-  ].entries()) {
+  ]
+    .slice(0, f.wheels.length)
+    .entries()) {
     const failed = f.wheels[i].busted || !f.frame.rig.gear[i].attached
     c.strokeStyle = c.fillStyle = failed || (f.gear > 0 && f.gear < 1) ? amber : green
     c.beginPath()
@@ -189,6 +195,13 @@ function doubleDeckSystems(c: Context, f: Flight, compact: boolean) {
   c.lineTo(65 + 43 * Math.cos(f.flaps * rad), -39 + 43 * Math.sin(f.flaps * rad))
   trace(c, 6)
   text(c, 'FLP ' + Math.round(f.flaps) + '°', 67, 24, label)
+  if (f.spoilerTravel > 0) {
+    c.strokeStyle = amber
+    c.beginPath()
+    c.moveTo(33, -40)
+    c.lineTo(33 + 27 * Math.cos(f.spoilerTravel), -40 - 27 * Math.sin(f.spoilerTravel))
+    trace(c, 5)
+  }
   c.restore()
 }
 
@@ -211,7 +224,7 @@ export function drawHeadUp(c: Context, f: Flight, camera: PerspectiveCamera, wid
   const scale = (height * camera.projectionMatrix.elements[5]) / 2000
   const density = Math.max(1, Math.ceil(scale * window.devicePixelRatio * 4) / 4)
   const w = light ? 1320 : 1100
-  const h = f.model === '380' ? 720 : 560
+  const h = f.isJet ? 720 : 560
   if (c.canvas.width !== w * density || c.canvas.height !== h * density) {
     c.canvas.width = w * density
     c.canvas.height = h * density
@@ -229,5 +242,5 @@ export function drawHeadUp(c: Context, f: Flight, camera: PerspectiveCamera, wid
   tape(c, f, true, compact)
   heading(c, f.hdg, compact, scale < 0.32)
   attitude(c, f, compact)
-  if (f.model === '380') doubleDeckSystems(c, f, compact)
+  if (f.isJet) jetSystems(c, f, compact)
 }

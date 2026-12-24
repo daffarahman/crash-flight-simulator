@@ -6,6 +6,31 @@ import './credits.css'
 
 // Keep attribution for the original models separate from simulator names.
 const originals = {
+  '777': {
+    author: '1883',
+    url: 'https://sketchfab.com/3d-models/boeing-777-df830e5199634ae2955bf5b618ba6ab3',
+    changes: 'Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.',
+  },
+  '787': {
+    author: 'brun.donizet',
+    url: 'https://sketchfab.com/3d-models/boeing-787-af459757048a46c7a7b654c00e56f6d3',
+    changes: 'Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.',
+  },
+  '175': {
+    author: 'car66254',
+    url: 'https://sketchfab.com/3d-models/klm-cityhopper-embraer-erj-175-b9775b02756b4eadab7c01f680eab3e7',
+    changes: 'Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.',
+  },
+  '320': {
+    author: '1883',
+    url: 'https://sketchfab.com/3d-models/airbus-a320-a2c04f6f5d4f45dba699b8ffd4a62c47',
+    changes: 'Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.',
+  },
+  '10': {
+    author: 'manilov.ap',
+    url: 'https://sketchfab.com/3d-models/dc10-fcda28a98361469f8a90f40a1b68e325',
+    changes: 'Applied white paint, fitted glazing and separated the controls, gear, fans and breakable sections.',
+  },
   '330': {
     author: 'Dave Love SketchFab',
     url: 'https://sketchfab.com/3d-models/vietnam-airlines-airbus-a330-200-32412796194a4b879ed3a8abbf71e43d',

@@ -24,6 +24,11 @@ import { regionKey, height, rad, clamp, smooth } from './world'
 
 // Eye and target in the local frame of each aircraft.
 const wingView = {
+  '10': [new T.Vector3(3.32, 1.31, -11.4), new T.Vector3(15, 0.09, 2.7)],
+  '175': [new T.Vector3(1.55, 0.74, -5.3), new T.Vector3(7, -0.25, 0.65)],
+  '320': [new T.Vector3(2.15, 0.74, -7.4), new T.Vector3(8.7, -0.36, 1.15)],
+  '777': [new T.Vector3(3.22, 0.63, -12.47), new T.Vector3(16, 0.27, 2.67)],
+  '787': [new T.Vector3(3.02, 0.45, -11.95), new T.Vector3(16, 0.02, 1.9)],
   '172': [new T.Vector3(0.61, 0.32, -0.32), new T.Vector3(4.2, 0.65, 0.43)],
   '330': [new T.Vector3(2.97, 0.79, -10.7), new T.Vector3(16.2, -0.3, 1.8)],
   '380': [new T.Vector3(3.66, 0.32, -13.4), new T.Vector3(20, -0.82, 2.4)],

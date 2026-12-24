@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { Account } from './Account'
-import { Credits } from './Credits'
+import { Controls } from './Controls'
+import { Slider } from './Slider'
+import { FlightSettings } from './Settings'
 import {
   ArrowLeft,
-  ArrowRight,
   Camera,
-  Cloud,
   Keyboard,
-  Maximize,
   Pause,
   Play,
   History,
@@ -22,11 +20,9 @@ import {
 } from 'lucide-react'
 import type { NormalFlight } from './normalFlight'
 import { MainMenu } from './MainMenu'
-import { Downloads, InstallHelp } from './Offline'
-import { toggleFullscreen, useFlightWakeLock } from './pwa'
+import { useFlightWakeLock } from './pwa'
 import {
   ControlPrompt,
-  TiltSetting,
   Joystick,
   Throttle,
   WheelBrake,
@@ -151,37 +147,6 @@ function ExteriorDisplay() {
       <svg className="flight-path" viewBox="-28 -16 56 32" role="img" aria-label="Flight path">
         <path d="M8 0a8 8 0 1 1-16 0a8 8 0 1 1 16 0M-25 0h17M8 0h17M0-8v-6" />
       </svg>
-    </div>
-  )
-}
-
-type SliderProps = {
-  label: string
-  value: number
-  min?: number
-  max: number
-  step?: number
-  valueText: string
-  onChange: (value: number) => void
-}
-
-function Slider({ label, value, min = 0, max, step = 1, valueText, onChange }: SliderProps) {
-  const fill = (value - min) / (max - min)
-  return (
-    <div className="slider">
-      {fill > 0 && <div className="slider-fill" style={{ inlineSize: fill * 100 + '%' }} />}
-      <input
-        type="range"
-        aria-label={label}
-        aria-orientation="horizontal"
-        aria-valuetext={valueText}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
-        onPointerUp={(e) => e.currentTarget.blur()}
-      />
     </div>
   )
 }
@@ -417,49 +382,15 @@ function Systems({ touch }: { touch: boolean }) {
     </div>
   )
 }
-const bindings = [
-  [
-    'Aircraft',
-    ['Pitch down / up', '↑', '↓'],
-    ['Roll left / right', '←', '→'],
-    ['Rudder & steering', 'Q', 'E'],
-    ['Throttle up / down', 'W', 'S'],
-    ['Trim down / up', '[', ']'],
-  ],
-  [
-    'Takeoff & landing',
-    ['Landing gear', 'G'],
-    ['Flaps out / in', 'F', 'V'],
-    ['Toggle speed brakes', 'X'],
-    ['Wheel brakes', 'B'],
-    ['Hold reverse thrust', 'T'],
-    ['Parking brake', 'L'],
-  ],
-  [
-    'View & simulation',
-    ['Cycle camera', 'C'],
-    ['Cockpit / chase', 'I'],
-    ['Look / zoom', 'Drag', 'Scroll'],
-    ['Map / previous view', 'M'],
-    ['Hide instruments', 'H'],
-    ['Pause / resume', 'P'],
-    ['Instant replay', 'J'],
-    ['Reset flight', 'R'],
-  ],
-] as const
 const titles = {
-  account: 'Player profile',
-  downloads: 'Downloads',
-  install: 'Install game',
   controls: 'Flight controls',
-  credits: 'Credits',
-  settings: 'Settings',
+  settings: 'Flight settings',
   weather: 'Weather',
   pause: 'Flight paused',
 }
-function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltControls> }) {
+function Modal({ panel, tilt }: { panel: keyof typeof titles; tilt: ReturnType<typeof useTiltControls> }) {
   const dialog = useRef<HTMLDivElement>(null)
-  // Keep the original opener as panels change, including Settings → Credits → Back.
+  // Keep the original opener as panels change, including Settings → Weather → Back.
   useLayoutEffect(() => {
     const previous = document.activeElement
     return () => {
@@ -471,13 +402,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
     dialog.current?.focus({ preventScroll: true })
   }, [panel])
   const f = sim.f
-  const touch = useTouchMode()
   const nested = sim.panels.length > 1
-  const volume = sim.muted ? 0 : round(sim.volume * 100)
-  const allAircraft = sim.menu && sim.signedIn
-  const rotationSpeed = allAircraft
-    ? '55 kt in the Zezna, 140 kt in the Ambus 330 and Ambaing 757 or 150 kt in the Ambus 380 and Ambaing 747'
-    : f.spec.rotate + ' kt'
   const atLimit = panel === 'pause' && f.limit
   const title = atLimit ? 'Edge of scenery reached' : titles[panel]
   return (
@@ -503,106 +428,13 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </button>
           )}
           {!atLimit && (
-            <button
-              aria-label={nested ? 'Back' : 'Close'}
-              onClick={() => sim.close()}
-            >
+            <button aria-label={nested ? 'Back' : 'Close'} onClick={() => sim.close()}>
               {nested ? <ArrowLeft /> : <X />}
             </button>
           )}
         </header>
-        {panel === 'account' && <Account />}
-        {panel === 'credits' && <Credits />}
         {panel === 'weather' && <CloudControls />}
-        {panel === 'downloads' && <Downloads />}
-        {panel === 'install' && <InstallHelp />}
-        {panel === 'controls' && touch && (
-          <div className="touchGuide">
-            <div className="tiltGuide">
-              <h3>Tilt</h3>
-              <p>
-                Tilt left or right to roll. The 3D cameras follow your device, even on the ground.
-                Tip the top edge toward you to raise the nose or away to lower it. Pause and resume to recenter.
-              </p>
-            </div>
-            <h3>Left joystick</h3>
-            <p>
-              Move sideways to roll. Push up to lower the nose. To take off, pull down gently at{' '}
-              {rotationSpeed}.
-            </p>
-            <h3>Throttle</h3>
-            <p>
-              The throttle shows the power setting as a percentage. Slide up or down to adjust it and sideways to steer.{' '}
-              {(allAircraft || f.spec.reverseThrust) &&
-                'On the ground, drag the throttle to the bottom for reverse thrust. Release to return to idle.'}
-            </p>
-            <h3>Bottom buttons</h3>
-            <p>
-              Hold Brake on the ground. Tap Flaps and slide right to extend or left to retract.{' '}
-              {(allAircraft || f.spec.speedBrakes) && 'Tap SPD BRK to toggle speed brakes. '}
-              {(allAircraft || !f.spec.fixedGear) && 'Tap the wheel icon in flight to raise or lower the gear.'}
-            </p>
-            <h3>Camera</h3>
-            <p>
-              Tap the view to bring back the controls after three seconds of inactivity.{' '}
-              You start in Chase behind the aircraft. Drag to look around and pinch to zoom. Tap the camera
-              to cycle through Orbit, Chase, Cockpit, Wing, Flyby and Map. The jet cockpit faces forward.
-              In the Zezna cockpit, double-tap the view to look forward again.
-            </p>
-            <h3>Instant replay</h3>
-            <p>Pause and tap Instant replay. Drag the timeline to review the last 30 seconds of flight.</p>
-          </div>
-        )}
-        {panel === 'controls' && !touch && (
-          <>
-            <div className="bindings">
-              {bindings.map(([title, ...items]) => (
-                <div key={title}>
-                  <h3>{title}</h3>
-                  {items
-                    .filter(
-                      ([, key]) =>
-                        (!f.fbw || key !== '[') &&
-                        (allAircraft || key !== 'G' || !f.spec.fixedGear) &&
-                        (allAircraft || key !== 'X' || f.spec.speedBrakes) &&
-                        (allAircraft || key !== 'T' || f.spec.reverseThrust),
-                    )
-                    .map(([text, ...keys]) => (
-                      <div key={text}>
-                        {text}
-                        <span>
-                          {keys.map((k) => (
-                            <kbd key={k}>{k}</kbd>
-                          ))}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              ))}
-            </div>
-            <p>
-              Drag the throttle up or down for power and sideways to steer. Click Flaps to select an angle.
-              Hold W for takeoff and gently pull back with ↓ at {rotationSpeed}. Hold B to brake after touchdown.{' '}
-              {(allAircraft || !f.spec.fixedGear) && 'Lower the gear with G before landing. '}
-              {(allAircraft || f.spec.reverseThrust) && 'On the ground, hold T or drag the throttle to the bottom for reverse thrust.'}
-            </p>
-            <p>
-              In Chase, right-drag for a quick look and release to return. Left-drag to stay in Orbit
-              and double-click to return to Chase. The jet cockpit faces forward. In the Zezna cockpit, drag to look around, scroll to zoom
-              and double-click to look forward again.
-            </p>
-            <p>
-              Press J to replay up to 30 seconds. Drag the timeline or use the arrow keys to seek.
-              Space plays or pauses, and comma and period step through frames. Esc returns to the pause menu.
-            </p>
-          </>
-        )}
-        {panel === 'controls' && f.fbw && (
-          <p>
-            In flight the {f.spec.name} trims automatically. Center the sidestick to hold a bank up to 33°. Above 33°,
-            releasing the stick brings the bank back toward 33°.
-          </p>
-        )}
+        {panel === 'controls' && <Controls />}
         {panel === 'pause' && (
           <>
             {!atLimit && (
@@ -627,92 +459,7 @@ function Modal({ panel, tilt }: { panel: Panel; tilt: ReturnType<typeof useTiltC
             </button>
           </>
         )}
-        {panel === 'settings' && (
-          <>
-            {touch && <TiltSetting tilt={tilt} />}
-            <button className="setting" aria-haspopup="dialog" onClick={() => sim.open('weather')}>
-              Weather <Cloud />
-            </button>
-            <div className="setting">
-              Engine volume
-              <Slider
-                label="Engine volume"
-                value={volume}
-                max={100}
-                valueText={volume + '%'}
-                onChange={(percent) => {
-                  sim.volume = percent / 100
-                  sim.muted = !sim.volume
-                  sim.sound()
-                  sim.remember()
-                }}
-              />
-            </div>
-            <div className="setting">
-              Render quality
-              <select
-                aria-label="Render quality"
-                value={sim.adaptive ? 'auto' : sim.quality}
-                onChange={(e) => {
-                  sim.adaptive = e.target.value === 'auto'
-                  sim.quality = sim.adaptive ? 1 : +e.target.value
-                  sim.remember()
-                }}
-              >
-                <option value="auto">Adaptive</option>
-                <option value="0.7">Performance</option>
-                <option value="1">Standard</option>
-                <option value="1.5">High</option>
-              </select>
-            </div>
-            <button
-              className="setting"
-              aria-pressed={sim.battery}
-              onClick={() => {
-                sim.battery = !sim.battery
-                sim.remember()
-              }}
-            >
-              Battery saver · 30 FPS <b>{sim.battery ? 'On' : 'Off'}</b>
-            </button>
-            <button
-              className="setting"
-              onClick={() => {
-                sim.shake = !sim.shake
-                sim.remember()
-              }}
-            >
-              Impact camera shake <b>{sim.shake ? 'On' : 'Off'}</b>
-            </button>
-            <button className="setting" onClick={() => sim.open('downloads')}>
-              Manage downloads <ArrowRight />
-            </button>
-            {document.fullscreenEnabled && (
-              <button className="setting" onClick={toggleFullscreen}>
-                Fullscreen <Maximize />
-              </button>
-            )}
-            {!sim.menu && (
-              <button
-                className="setting"
-                onClick={() => {
-                  sim.hidden = true
-                  sim.close()
-                }}
-              >
-                Hide instruments {!touch && <kbd>H</kbd>}
-              </button>
-            )}
-            <button className="setting" aria-haspopup="dialog" onClick={() => sim.open('credits')}>
-              Credits <ArrowRight />
-            </button>
-            <p>
-              <a href="/about/" target="_blank" rel="noopener">About</a>
-              {' · '}
-              <a href="/privacy/" target="_blank" rel="noopener">Privacy policy</a>
-            </p>
-          </>
-        )}
+        {panel === 'settings' && <FlightSettings tilt={tilt} />}
       </div>
     </div>
   )
@@ -920,6 +667,11 @@ export function HUD() {
   const f = sim.f
   const jetWindow = sim.fixedCockpit
   const status = useFlightStatus(f)
+  const panel = sim.panel
+  const dialog =
+    panel === 'weather' || panel === 'pause' || (!sim.menu && (panel === 'controls' || panel === 'settings'))
+      ? panel
+      : undefined
   const open = (p: Panel) => () => sim.open(p)
   if (!sim.menu && !sim.ready) return <LoadingScreen />
   if (sim.waitingForControls) {
@@ -1009,7 +761,7 @@ export function HUD() {
           <Eye />
         </button>
       )}
-      {sim.panel && <Modal panel={sim.panel} tilt={tilt} />}
+      {dialog && <Modal panel={dialog} tilt={tilt} />}
       {sim.normalFlight?.transition && <MapTransfer flight={sim.normalFlight} />}
     </div>
   )

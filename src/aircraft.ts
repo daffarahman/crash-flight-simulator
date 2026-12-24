@@ -1,4 +1,5 @@
 import { Vector3 as V } from 'three'
+import geometry from './jetGeometry.json'
 import names from './aircraftNames.json'
 
 function flapSettings(takeoffFlaps: number, flapDetents: number[]) {
@@ -19,9 +20,90 @@ function axleLayout(wing: number[], body?: number[], lowAxle: 'front' | 'rear' =
   return { axles, hangingAngles }
 }
 
+export type FleetJet = keyof typeof geometry
+
+// The first nacelle is mirrored, the optional second one is mounted in the fin.
+// The wheel stations and fan axes are measured in the baked mesh frame.
+function airliner(model: FleetJet, scale: number, gear: number[], axles: number[]) {
+  const [height, nose, track, main, noseRadius, mainRadius] = gear
+  const {
+    engines: [[x, y, z], tail],
+    wing,
+  } = geometry[model]
+  const engines = [new V(-x, y, z), new V(x, y, z)]
+  if (tail) engines.push(new V(tail[0], tail[1], tail[2]))
+  return {
+    name: names[model],
+    category: tail ? 'Three-engine jet' : 'Twin-engine jet',
+    engines,
+    wheels: [new V(0, -height, nose), new V(-track, -height, main), new V(track, -height, main)],
+    ...axleLayout(axles),
+    radii: [noseRadius, mainRadius, mainRadius],
+    clearance: height - 0.2,
+    fixedGear: false,
+    speedBrakes: true,
+    reverseThrust: true,
+    scale,
+    controlPressure: 3100,
+    spanWeights: [0.3, 0.25, 0.19, 0.13, 0.085, 0.045],
+    aileronStart: wing[2],
+    loadLimits: { positive: 2.5, negative: 1 },
+  }
+}
+
 // Simulation estimates. All dimensions are in the baked meshes' local frame
 // (metres, Y up, -Z forward). Wheel positions mark uncompressed contact.
 export const aircraft = {
+  '175': {
+    ...airliner('175', 0.69, [3.048, -10.05, 2.594, 1.304, 0.325, 0.541], [0]),
+    mass: 40500,
+    thrust: 74000,
+    area: 72.7,
+    inertia: new V(2.1e6, 3.15e6, 1.04e6),
+    rotate: 136,
+    tipFlex: 0.32,
+    ...flapSettings(15, [0, 7, 15, 20, 25, 35, 45]),
+  },
+  '320': {
+    ...airliner('320', 0.86, [3.999, -11.545, 3.75, 1.398, 0.4, 0.65], [0]),
+    mass: 66500,
+    thrust: 121000,
+    area: 122.6,
+    inertia: new V(5.25e6, 7.15e6, 2.28e6),
+    rotate: 138,
+    tipFlex: 0.41,
+    ...flapSettings(15, [0, 10, 15, 20, 35]),
+  },
+  '777': {
+    ...airliner('777', 1.51, [5.588, -23.692, 5.22, 2.162, 0.574, 0.612], [-1.552, 0, 1.552]),
+    mass: 240000,
+    thrust: 405000,
+    area: 428,
+    inertia: new V(44.5e6, 66.4e6, 21.8e6),
+    rotate: 148,
+    tipFlex: 0.97,
+    ...flapSettings(10, [0, 1, 5, 10, 15, 20, 25, 30]),
+  },
+  '787': {
+    ...airliner('787', 1.47, [5.588, -23.756, 4.862, 1.957, 0.508, 0.68], [-0.822, 0.822]),
+    mass: 195000,
+    thrust: 328000,
+    area: 360,
+    inertia: new V(33.2e6, 50.1e6, 16.9e6),
+    rotate: 144,
+    tipFlex: 1.52,
+    ...flapSettings(10, [0, 1, 5, 10, 15, 17, 18, 20, 25, 30]),
+  },
+  '10': {
+    ...airliner('10', 1.34, [5.001, -20.645, 5.605, 2.083, 0.625, 0.727], [-0.9, 0.9]),
+    mass: 184000,
+    thrust: 229000,
+    area: 358,
+    inertia: new V(29.8e6, 41.3e6, 11.5e6),
+    rotate: 143,
+    tipFlex: 0.59,
+    ...flapSettings(15, [0, 5, 15, 22, 35, 50]),
+  },
   '330': {
     name: names['330'],
     category: 'Twin-engine jet',
@@ -170,7 +252,8 @@ export const aircraft = {
 }
 export type Model = keyof typeof aircraft
 export const starterModel: Model = '172'
-export const models: Model[] = ['330', '380', '747', '757', '172']
+const byName = new Intl.Collator('en', { numeric: true })
+export const models = (Object.keys(aircraft) as Model[]).sort((a, b) => byName.compare(names[b], names[a]))
 
 // Keep existing save and account IDs independent of the display name.
 export function aircraftFile(model: Model) {

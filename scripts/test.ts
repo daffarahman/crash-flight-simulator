@@ -112,10 +112,7 @@ for (const [x, z] of [
 }
 assert.equal(boundary(atlantic.x, 300000), 0)
 testFlightDamage()
-testJet('330')
-testJet('380')
-testJet('747')
-testJet('757')
+for (const model of models) if (model !== '172') testJet(model)
 for (const hz of [60, 90, 120, 144]) {
   const budget = new FrameBudget()
   let elapsed = 0,
@@ -164,7 +161,14 @@ for (let minute = 0; minute < 1440; minute++) {
   const custom = { density: 72, base: 800, top: 2100 }
   assert.deepEqual(readClouds(custom), custom)
   assert.deepEqual(readClouds(), defaultClouds)
-  for (const [base, top] of [[0, 0], [5000, 3000], [-100, 500], [100, 13000], [100, 150], [NaN, 700]])
+  for (const [base, top] of [
+    [0, 0],
+    [5000, 3000],
+    [-100, 500],
+    [100, 13000],
+    [100, 150],
+    [NaN, 700],
+  ])
     assert.deepEqual(readClouds({ density: 101, base, top }), defaultClouds)
   assert.deepEqual(adjustClouds(custom, 'base', cloudCeiling - altitudeStep), {
     density: 72,
@@ -323,7 +327,12 @@ console.log('Menu camera tracks all aircraft without advancing flight physics')
 
   for (const model of models) {
     f.reset(airborne[2], model)
-    for (const [angle, elevation] of [[0, chase.elevation], [0.93, 0.132], [0, 0.6], [Math.PI, 0.4]]) {
+    for (const [angle, elevation] of [
+      [0, chase.elevation],
+      [0.93, 0.132],
+      [0, 0.6],
+      [Math.PI, 0.4],
+    ]) {
       rig.reset()
       place({ angle, elevation, zoom: 1 })
       camera.updateProjectionMatrix()
@@ -1329,7 +1338,79 @@ for (const side of ['L', 'R']) {
   for (let v = 0; v < position.count; v++)
     if (position.getZ(v) > -4.7) assert.equal(surface.getX(v), 3, 'white rear casing')
 }
-const fleet = { '172': zezna, '330': ambus, '380': doubleDeck, '747': ambaing, '757': narrowBody }
+const fleet = {
+  '10': aircraftMesh('10'),
+  '175': aircraftMesh('175'),
+  '320': aircraftMesh('320'),
+  '777': aircraftMesh('777'),
+  '787': aircraftMesh('787'),
+  '172': zezna,
+  '330': ambus,
+  '380': doubleDeck,
+  '747': ambaing,
+  '757': narrowBody,
+}
+for (const model of ['10', '175', '320', '777', '787'] as const) {
+  const jet = new Flight(model)
+  const data = fleet[model]
+  const plane = makePlane(data, model)
+  const { parts, hull, nacelles, wings, fin, stabilizers } = jet.frame.rig
+  assert.equal(parts.length, model === '10' ? 27 : 26)
+  assert(Math.abs(parts.reduce((n, p) => n + p.mass, 0) - jet.spec.mass) < 0.01)
+  for (const part of parts) {
+    assert(data[part.id] && part.probes.length, model + ' missing shape ' + part.id)
+    assert(part.probes.every((p) => p.r > 0))
+  }
+  for (const surface of [2, 4])
+    assert(hull.some((s) => data[s.id].attributes.surface.array.includes(surface)))
+  assert(data[fin.id].attributes.surface.array.includes(13))
+  for (const [i, panels] of wings.entries()) {
+    assert(data[stabilizers[i].id].attributes.surface.array.includes(14))
+    for (const surface of [10, 11, 12, 15, 17])
+      assert(panels.some((s) => data[s.id].attributes.surface.array.includes(surface)))
+  }
+  // A hinge cut must create disconnected indexed triangles, never
+  // interpolate control IDs across a shared face.
+  for (const g of Object.values(data)) {
+    const idx = g.index!.array,
+      surface = g.attributes.surface.array
+    for (let i = 0; i < idx.length; i += 3)
+      assert(surface[idx[i]] === surface[idx[i + 1]] && surface[idx[i]] === surface[idx[i + 2]])
+  }
+  for (const [i, key] of ['N', 'L', 'R'].entries()) {
+    for (const [j, dz] of jet.spec.axles[i].entries()) {
+      const wheel = data['gear' + key + 'tyre' + 'ABC'[j]]
+      wheel.computeBoundingBox()
+      const box = wheel.boundingBox!,
+        center = box.getCenter(new Vector3())
+      const contact = jet.spec.wheels[i]
+      assert(
+        Math.abs(box.min.y - contact.y) < 0.002 &&
+          Math.abs(center.z - contact.z - dz) < 0.01 &&
+          Math.abs(center.x - contact.x) < 0.03,
+        model + ' wheel ' + key + j,
+      )
+    }
+  }
+  for (const [i, part] of nacelles.entries()) {
+    assert(part.center.equals(jet.spec.engines[i]))
+    assert(data[part.id].attributes.surface.array.includes(16))
+    jet.reset(0)
+    jet.frame.engage(jet)
+    for (const link of jet.frame.rig.nacelles[i].parent!.links) link.wear = 1
+    jet.step()
+    assert.deepEqual(
+      jet.health,
+      jet.spec.engines.map((_, j) => +(i !== j)),
+    )
+    assert.equal(jet.frame.rig.fin.attached, part.id !== 'engineT')
+    const angle = jet.fanAngles[i]
+    jet.step()
+    assert.equal(jet.fanAngles[i], angle)
+    plane.update(jet)
+  }
+  console.log(jet.spec.name, 'surface cuts, tyre contact, fan drives and engine separation passed')
+}
 for (const model of ['747', '380', '757'] as const) {
   const twin = model === '757'
   const data = fleet[model]
@@ -1590,13 +1671,7 @@ console.log('Unstruck parked models remain clean when the player aircraft is dam
 }
 
 {
-  const meshes = {
-    '172': new Mesh(),
-    '330': new Mesh(),
-    '380': new Mesh(),
-    '747': new Mesh(),
-    '757': new Mesh(),
-  }
+  const meshes = Object.fromEntries(models.map((m) => [m, new Mesh()])) as Record<Model, Mesh>
   const fields = airportTraffic(meshes, fleet)
   fields.park('172', B, 480, -258, 0)
   const [bystander] = fields.traffic
@@ -1666,8 +1741,8 @@ function apronImpact(model: Model, target: Model, speed: number, offset = 0, rec
   const parked = Flight.parkedAt(target, pos, yaw + Math.PI)
   const bystander = Flight.parkedAt('172', B.at(800, -60, 1.32), yaw)
   const traffic = [parked, bystander]
-  const nose = { '172': 2.45, '330': 26.34, '380': 28.75, '747': 30.74, '757': 23.05 }
-  player.p.copy(B.at(800 - nose[model] - nose[target] - 1, offset, player.spec.clearance))
+  const nose = (f: Flight) => (f.model === '172' ? 2.45 : -f.frame.rig.fuselage[0])
+  player.p.copy(B.at(800 - nose(player) - nose(parked) - 1, offset, player.spec.clearance))
   player.q.setFromEuler(new Euler(0, yaw, 0))
   player.v.set(B.s, 0, -B.c).multiplyScalar(speed)
   player.flaps = player.flapTarget = 0
@@ -1774,6 +1849,10 @@ console.log('Parked aircraft near miss, gentle bump, repeatable two-way damage a
   assert.equal(stats.local.crashes, 2)
   assert.equal(stats.local.planesHit, 2)
   assert.equal(favoritePlane(stats.local), '172')
-  assert.deepEqual(stats.local.flights, { '172': 2, '330': 1, '380': 0, '747': 0, '757': 0 })
+  assert.deepEqual(stats.local.flights, {
+    ...Object.fromEntries(models.map((m) => [m, 0])),
+    '172': 2,
+    '330': 1,
+  })
 }
 console.log('Player stats, airborne time, crash and aircraft deduplication, and favorite airplane passed')

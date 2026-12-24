@@ -1,11 +1,12 @@
 import { Vector3 as V, Quaternion } from 'three'
+import geometry from './jetGeometry.json'
 import lightCuts from './zezna172-cuts.json'
 import ambusCuts from './ambus330-cuts.json'
 import doubleDeckCuts from './ambus380-cuts.json'
 import narrowBodyCuts from './ambaing757-cuts.json'
 import ambaingCuts from './ambaing747-cuts.json'
 import { profile } from './fuselage.ts'
-import { aircraft, type Model } from './aircraft.ts'
+import { aircraft, type FleetJet, type Model } from './aircraft.ts'
 import { clamp } from './world.ts'
 import type { Shell } from './shell.ts'
 
@@ -204,6 +205,7 @@ function builder(model: Model) {
       '380': doubleDeckCuts,
       '747': ambaingCuts,
       '757': narrowBodyCuts,
+      ...geometry,
     }[model]
     const strips = wings[0].map((s, i) => {
       const x = Math.abs(s.center.x)
@@ -248,7 +250,8 @@ export function buildStructure(model: Model = '330') {
   if (model === '172') return buildZezna()
   if (model === '330') return buildAmbus()
   if (model === '757') return build757()
-  return buildFourEngine(model)
+  if (model === '380' || model === '747') return buildFourEngine(model)
+  return buildAirliner(model)
 }
 
 function buildAmbus() {
@@ -354,9 +357,10 @@ function buildAmbus() {
   return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
 }
 
-function profiledHull(model: '747' | '380' | '757', fuselage: number[]) {
+function profiledHull(model: '747' | '380' | '757' | FleetJet, fuselage: number[]) {
   const { part, connect, finish } = builder(model)
-  const narrow = model === '757'
+  const radius =
+    model === '757' ? 1.13 : model === '747' || model === '380' ? 1.92 : profile(0, model).rx * 0.6
   // The builder normalizes section masses. Scale the joint loads likewise.
   const strength = aircraft[model].mass / aircraft['747'].mass
   const hull = [9500, 16600, 19000, 18200, 50000, 15500, 12600, 7200, 4900].map((mass, i) => {
@@ -364,7 +368,7 @@ function profiledHull(model: '747' | '380' | '757', fuselage: number[]) {
       length = fuselage[i + 1] - start
     const z = start + length / 2
     const center = i === 4 ? new V() : new V(0, profile(z, model).y, z)
-    const s = part('hull' + i, 'hull', center, mass, Math.hypot(length / Math.sqrt(12), narrow ? 1.13 : 1.92))
+    const s = part('hull' + i, 'hull', center, mass, Math.hypot(length / Math.sqrt(12), radius))
     for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
       const station = start + length * t
       const { y, rx, ry } = profile(station, model)
@@ -387,7 +391,7 @@ function profiledHull(model: '747' | '380' | '757', fuselage: number[]) {
         new V(rx * 0.69, 0, 0),
         new V(0, ry * 0.69, 0),
         [0, 16, 26, 34, 44, 41, 31, 22, 14][j] * 1e6 * strength,
-        1.2,
+        model in geometry ? 0.81 * aircraft[model].scale : 1.2,
       )
     }
   }
@@ -642,4 +646,144 @@ function buildZezna() {
     return wing
   })
   return finish(hull, core, wings, fin, [engine], [engine, core, core])
+}
+
+// Interpolate the surveyed leading edge, trailing edge and thickness at
+// each contact station. Wing cuts in the baked mesh use these same metres.
+function sectionAt(rows: number[][], distance: number) {
+  let index = 1
+  while (index < rows.length - 1 && rows[index][0] < distance) index++
+  const a = rows[index - 1],
+    b = rows[index]
+  const t = clamp((distance - a[0]) / (b[0] - a[0]))
+  return a.map((v, i) => v + (b[i] - v) * t)
+}
+
+function buildAirliner(model: FleetJet) {
+  const { fuselage, wing, planform, vertical, tailplane, engines } = geometry[model]
+  const { part, connect, finish, strength, hull, core, tail } = profiledHull(model, fuselage)
+  const { scale, engines: centers } = aircraft[model]
+  function nacelle(index: number, parent: Section, mount: V) {
+    const e = centers[index]
+    const [, , , radius, front, back] = engines[index === 2 ? 1 : 0]
+    const engine = part(
+      'engine' + 'LRT'[index],
+      'engine',
+      e.clone(),
+      7200,
+      Math.hypot(radius * 0.69, (front + back) / Math.sqrt(12)),
+    )
+    const count = Math.ceil((front + back) / radius)
+    for (let i = 0; i <= count; i++) {
+      const z = e.z - front + radius + ((front + back - 2 * radius) * i) / count
+      engine.probe(e.x, e.y, z, radius)
+    }
+    connect(
+      parent,
+      engine,
+      mount,
+      new V(0, 0, front * 0.52),
+      new V(radius * 0.26, 0, 0),
+      4.5e6 * strength,
+      0.41 * scale,
+    )
+    return engine
+  }
+  // The trijet carries its fin on top of the centre nacelle. Impacts can
+  // tear off just the fin, or separate the engine with the fin still on it.
+  const centerEngine = centers[2] && nacelle(2, tail, new V(0, 4.05, centers[2].z))
+  const [base, front, rear] = vertical[0]
+  const height = vertical[1][0] - base
+  const [y, le, te] = sectionAt(vertical, base + height * 0.45)
+  const fin = part(
+    'fin',
+    'tail',
+    new V(0, y, (le + te) / 2),
+    1950,
+    Math.hypot(height, te - le) / Math.sqrt(12),
+  )
+  for (let i = 0; i < 6; i++) {
+    const [y, min, max] = sectionAt(vertical, base + (height * (i + 0.2)) / 5.4)
+    for (const t of [0.08, 0.5, 0.92]) fin.probe(0, y, min + t * (max - min), scale * (0.24 - 0.02 * i))
+  }
+  connect(
+    centerEngine || tail,
+    fin,
+    new V(0, base, (front + rear) / 2),
+    new V(0, 0, (rear - front) * 0.34),
+    new V(0.26 * scale, 0, 0),
+    4.3e6 * strength,
+    0.52 * scale,
+  )
+
+  const nacelles: Section[] = []
+  const wings = [-1, 1].map((sign, index) => {
+    const side = sign < 0 ? 'L' : 'R'
+    function surface(rows: number[][], x: number) {
+      const [, y, leading, trailing, r] = sectionAt(rows, x)
+      return { center: new V(sign * x, y, (leading + trailing) / 2), chord: trailing - leading, r }
+    }
+    function sample(s: Section, rows: number[][], a: number, b: number, count: number) {
+      for (let i = 0; i < count; i++) {
+        const {
+          center: { x, y, z },
+          chord,
+          r,
+        } = surface(rows, a + ((b - a) * (i + 0.12)) / (count - 0.76))
+        for (const t of [-0.44, 0, 0.44]) s.probe(x, y, z + t * chord, r)
+      }
+    }
+    const root = tailplane[0][0],
+      tip = tailplane[1][0]
+    const mount = surface(tailplane, root)
+    const stab = part(
+      'stab' + side,
+      'tail',
+      surface(tailplane, (root + tip) / 2).center,
+      1380,
+      (tip - root) * 0.34,
+    )
+    sample(stab, tailplane, root, tip, 6)
+    connect(
+      tail,
+      stab,
+      mount.center,
+      new V(0, 0, mount.chord * 0.31),
+      new V(0, mount.r * 0.83, 0),
+      2.8e6 * strength,
+      0.4 * scale,
+    )
+    const panels: Section[] = []
+    for (let i = 0; i < wing.length - 1; i++) {
+      const a = wing[i],
+        b = wing[i + 1]
+      const mid = surface(planform, (a + b) / 2),
+        joint = surface(planform, a)
+      const s = part(
+        'wing' + side + i,
+        'wing',
+        mid.center,
+        [11800, 9040, 6400, 4130, 2200, 1210][i],
+        Math.hypot(mid.chord, b - a) / Math.sqrt(12),
+      )
+      sample(s, planform, a, b, 3)
+      connect(
+        panels.at(-1) ?? core,
+        s,
+        joint.center,
+        new V(0, 0, joint.chord * 0.34),
+        new V(0, joint.r * 0.85, 0),
+        [41, 28, 17, 11, 5, 2.2][i] * 1e6 * strength,
+        (0.85 - 0.103 * i) * scale,
+      )
+      panels.push(s)
+    }
+    const x = Math.abs(centers[index].x)
+    const pylon = surface(planform, x)
+    pylon.center.z -= 0.31 * pylon.chord
+    nacelles.push(nacelle(index, panels[wing.findIndex((end) => end > x) - 1], pylon.center))
+    return panels
+  })
+  if (centerEngine) nacelles.push(centerEngine)
+  return finish(hull, core, wings, fin, nacelles, [hull[1], wings[0][0], wings[1][0]])
 }

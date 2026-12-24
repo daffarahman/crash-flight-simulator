@@ -12,7 +12,8 @@
 .menu-tools {
   display: grid;
   padding-inline: var(--safe-x);
-  background: var(--bar);
+  background: var(--menu-glass);
+  backdrop-filter: var(--menu-blur);
 }
 .departure-bar {
   overflow: clip;
@@ -29,9 +30,11 @@
   border-top: 2px solid var(--frame);
 }
 .preview-space {
+  position: relative;
   grid-row: 2;
   grid-column: 1;
   container-type: size;
+  overflow: clip;
 }
 @container (max-height: 60px) {
   .menu .pack-status {
@@ -43,116 +46,42 @@
   margin: 10px 0 0 max(var(--safe-x), 12px);
   z-index: 1;
 }
-.menu:has(.menu-shortcut[aria-expanded='true']) .pack-status.update-ready {
-  display: none;
-}
-.game-menu {
-  position: relative;
-  display: grid;
-  z-index: 2;
-}
-.menu-shortcut {
-  justify-self: center;
-  width: min(100%, 108px);
+.menu-tools button.menu-shortcut {
+  --lean: 9deg;
+  place-self: center;
+  width: min(100% - 20px, 108px);
+  height: min(100% - 16px, 92px);
+  transform: skewX(var(--lean));
   flex-direction: column;
   gap: 6px;
+  border: 1px solid #ffffff59;
+  background: var(--glass-tile);
   color: #ededef;
   font-size: clamp(12px, 1vw, 15px);
   font-weight: 600;
+}
+.menu-shortcut > * {
+  transform: skewX(calc(-1 * var(--lean)));
 }
 .menu-tools .menu-shortcut > svg {
   width: clamp(21px, 1.7vw, 28px);
   height: auto;
 }
-.menu-shortcut[aria-expanded='true'],
-.menu-shortcut[aria-pressed='true'] > svg {
-  color: var(--accent);
-}
-.menu-shortcut:hover,
-#game-options button:enabled:hover {
+.menu-tools .menu-shortcut:hover {
   color: white;
   background: var(--tile);
+  border-color: var(--muted);
 }
-#game-options {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: max(10px, 50% - 120px);
-  width: min(240px, 100vw - 20px - 2 * var(--safe-x));
-  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--fleet-h) - 20px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  background: var(--bar);
-  border: 1px solid var(--line);
-  padding: 6px;
-  border-radius: 14px;
-}
-#game-options button {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 14px;
-  padding: 5px 12px;
-  min-height: clamp(44px, 6vh, 50px);
-  border-radius: 8px;
-}
-#game-options hr {
-  border: none;
-  border-top: 1px solid var(--line);
-  margin: 5px 12px;
-}
-#game-options svg {
-  color: var(--muted);
-}
-#game-options .update-ready,
-#game-options .update-ready svg {
+.menu-tools .menu-shortcut:is([aria-expanded='true'], [aria-pressed='true']) {
+  border-color: var(--accent);
   color: var(--accent);
 }
-#game-options small:not(:empty) {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 3px;
-}
-#game-options button:disabled {
-  cursor: default;
-  opacity: 0.8;
-}
-@media (max-height: 460px) {
-  #game-options {
-    width: min(372px, 100vw - 20px - 2 * var(--safe-x));
-  }
-  #game-options > div {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  #game-options hr {
-    display: none;
-  }
-  #game-options > div > button:last-child:nth-child(odd of button) {
-    grid-column: 1 / -1;
-  }
-  #game-options > button {
-    border-top: 1px solid var(--line);
-    border-radius: 0 0 8px 8px;
-  }
-}
-.profile-layout,
-.profile-guest {
+.profile-layout {
   display: grid;
   gap: 20px;
 }
-.profile-layout > *,
-.profile-guest > * {
+.profile-layout > * {
   min-width: 0;
-}
-.panel.account header {
-  display: grid;
-  grid-template-columns: 44px 1fr 44px;
-  text-align: center;
-}
-.account header > div {
-  grid-column: 2;
 }
 .profile-details {
   align-self: center;
@@ -200,6 +129,7 @@
 }
 .account .google-login {
   margin: 22px auto 4px;
+  border-radius: var(--pill);
 }
 .account .account-links {
   margin-top: 8px;
@@ -241,8 +171,7 @@
   min-height: 100px;
   margin-bottom: 6px;
   border: 0;
-  border-radius: 8px;
-  background: var(--surface);
+  background: var(--glass-tile);
   gap: 5px;
 }
 .favorite-plane dt {
@@ -278,32 +207,19 @@
   color: white;
 }
 @media (min-width: 700px), (min-width: 540px) and (max-height: 500px) {
-  .panel.account:has(.profile-layout) {
-    width: 770px;
-  }
   .profile-layout {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     gap: clamp(18px, 3vw, 32px);
   }
 }
 @media (max-height: 500px) and (min-width: 540px) {
-  .panel.account:has(.profile-guest) {
-    width: 680px;
-  }
-  .profile-guest,
   .profile-layout {
     grid-template-columns: 1fr 1fr;
     gap: 16px;
   }
 }
 @media (max-height: 660px) {
-  .panel.account {
-    padding: 10px 16px;
-  }
-  .panel.account header {
-    margin-bottom: 6px;
-  }
-  .panel.account p,
+  .menu-screen.account p,
   .account .google-login,
   .stats-status {
     margin-top: 8px;
@@ -324,6 +240,30 @@
   .profile-layout > section {
     border-top: 1px solid var(--line);
     padding-top: 18px;
+  }
+}
+@container (height <= 320px) or ((width < 540px) and (height < 590px)) {
+  .account-profile {
+    flex-direction: row;
+    justify-content: center;
+  }
+  .account-profile svg {
+    width: 32px;
+    height: 32px;
+    padding: 6px;
+  }
+  .account-profile strong {
+    font-size: 15px;
+  }
+  .account .option {
+    padding-block: 8px;
+  }
+  .pilot-stats .favorite-plane {
+    min-height: 56px;
+    padding: 6px 12px;
+  }
+  .pilot-stats > div {
+    min-height: 29px;
   }
 }
 
@@ -521,14 +461,13 @@
     --fleet-h: clamp(76px, 11vh, 108px);
     grid-template: 44px var(--fleet-h) / 1fr 1fr;
   }
-  .menu-shortcut {
+  .menu-tools button.menu-shortcut {
+    --lean: 0deg;
     flex-direction: row;
-    width: 100%;
+    width: calc(100% - 8px);
+    height: 44px;
   }
-  #game-options {
-    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--fleet-h) - 64px);
-  }
-  .fleet {
+  .fleet-row {
     grid-area: 2 / 1 / 3 / -1;
   }
   .hangar-row {
@@ -547,14 +486,17 @@
 }
 
 /* The aircraft strip leans the opposite way from the flight setup row. */
-.fleet {
+.fleet-row {
   --slant: 13deg;
+  --overhang: calc(var(--fleet-h) * tan(var(--slant)) / 2);
+}
+.fleet {
   --line: #ffffff30;
-  container-type: inline-size;
   margin-inline: 0;
   border-bottom: 3px solid var(--frame);
 }
 .hangar-row.fleet button {
+  container-type: inline-size;
   padding: calc(var(--fleet-h) * 0.06) 5%;
   gap: calc(var(--fleet-h) * 0.04);
   align-items: center;
@@ -569,7 +511,7 @@
   border: 1px solid #131315;
   background: #2c2c2e;
   color: #f2f2f3;
-  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 1.92cqw), 17px);
+  font-size: clamp(10px, min(var(--fleet-h) * 0.13, 10.75cqw), 17px);
   font-weight: 500;
   letter-spacing: 0;
   white-space: nowrap;
@@ -581,30 +523,16 @@
   height: 1em;
   stroke-width: 2.25;
 }
-@container (width < 590px) {
-  .hangar-row.fleet button {
-    padding-inline: 2%;
-  }
-  .fleet strong:has(svg) {
-    padding-right: 1.15em;
-  }
+.fleet strong:has(svg) {
+  padding-right: 1.35em;
 }
-@container (width < 475px) {
+@container (width < 92px) {
   .fleet strong {
     height: 2.65em;
-    grid-template-columns: minmax(0, 4.55em);
-    justify-content: center;
     white-space: normal;
     text-align: center;
     text-wrap: balance;
-    font-size: clamp(9px, 2.7cqw, 12px);
-  }
-  .fleet strong:has(svg) {
-    padding-right: 0;
-  }
-  .fleet strong svg {
-    bottom: 0.2em;
-    right: 0.2em;
+    font-size: clamp(9px, 11.5cqw, 10px);
   }
 }
 .fleet button[aria-pressed='true'] strong svg {
@@ -628,7 +556,7 @@
   }
 }
 @media (max-width: 510px) {
-  .fleet {
+  .fleet-row {
     --slant: 9deg;
   }
 }
@@ -659,29 +587,38 @@
     transform: translateY(-100%);
   }
 }
+.menu-page > .obstacle-row,
 .menu-page > .hangar-row,
 .scenario-strip,
 .menu-choices {
   flex: 1;
   min-width: 0;
 }
-.menu-page .menu-back,
+.menu-page .menu-nav,
 .step-arrow {
-  color: #ededef;
-  padding: 0 clamp(14px, 2vw, 34px);
   font-size: clamp(14px, 1.25vw, 18px);
   font-weight: 550;
 }
-.menu-page .menu-back {
+.step-arrow {
+  color: #ededef;
+  padding: 0 clamp(14px, 2vw, 34px);
+}
+.menu-page .menu-nav {
   align-self: center;
-  margin-right: clamp(15px, 2.5vw, 40px);
   padding-inline: 14px;
-  background: var(--tile);
   border: 1px solid var(--line);
+}
+.menu-page .menu-nav,
+.menu-page .menu-nav:active {
   transform: skewX(-10deg);
 }
-.menu-back > * {
+.menu-nav > * {
   transform: skewX(10deg);
+}
+.menu-page .menu-back {
+  margin-right: clamp(15px, 2.5vw, 40px);
+  color: #ededef;
+  background: var(--tile);
 }
 .menu .menu-back:hover {
   background: var(--hover);
@@ -725,10 +662,10 @@
   .menu-page {
     padding-inline: 9px;
   }
-  .menu-back span {
+  .menu-nav span {
     display: none;
   }
-  .menu-page .menu-back,
+  .menu-page .menu-nav,
   .menu-page .step-arrow {
     min-width: 44px;
     padding-inline: 0;
@@ -789,4 +726,71 @@
   .menu-choices {
     scroll-behavior: auto;
   }
+}
+
+/* Reserve the horizontal reach of the skew on both ends, just outside
+   the scrollport. The arrows never cover the first or last corner. */
+.obstacle-row {
+  --slant: -10deg;
+  --overhang: calc(var(--top-row) * tan(var(--slant)) / -2);
+}
+.aircraft-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  column-gap: var(--overhang);
+  container: aircraft-row / inline-size;
+}
+.aircraft-row > .hangar-row {
+  --slant: inherit;
+  --visible: 5;
+  --seam: 3px;
+  margin: 0;
+  padding-inline: 0;
+  border-inline: var(--seam) solid var(--frame);
+  gap: var(--seam);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  touch-action: pan-x;
+  /* Keep the outer seams fixed while scrolling whole tiles. */
+  grid-auto-columns: calc((100% + var(--seam)) / var(--visible) - var(--seam));
+}
+.aircraft-row .hangar-row button {
+  scroll-snap-align: start;
+}
+.aircraft-row .hangar-row:only-child {
+  grid-column: 1 / -1;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.aircraft-row .fleet-arrow:hover {
+  color: var(--accent);
+}
+@container aircraft-row (width < 752px) {
+  .aircraft-row > .hangar-row {
+    --visible: 4;
+  }
+}
+@container aircraft-row (width < 584px) {
+  .aircraft-row > .hangar-row {
+    --visible: 3;
+  }
+}
+@container aircraft-row (width < 418px) {
+  .aircraft-row > .hangar-row {
+    --visible: 2;
+  }
+}
+@container aircraft-row (width < 294px) {
+  .aircraft-row > .hangar-row {
+    --visible: 1;
+  }
+}
+.menu-page .obstacle-row .flight-options button {
+  container-type: inline-size;
+  padding: 9px 8px;
+}
+.menu-page .obstacle-row .flight-options strong {
+  font-size: clamp(10px, min(var(--top-row) * 0.17, 10.75cqw), 18px);
 }

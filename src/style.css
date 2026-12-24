@@ -16,10 +16,13 @@
   --line: #ffffff26;
   --muted: #c8c9cb;
   --ink: rgb(23 24 25 / 80%);
-  --accent: #ff893e;
-  --accent-hover: #ffa869;
+  --menu-glass: rgb(17 20 26 / 72%);
+  --menu-blur: blur(16px);
+  --glass-tile: rgb(255 255 255 / 8%);
+  --accent: #3A84EA;
+  --accent-hover: color-mix(in srgb, var(--accent) 78%, white);
   --on-accent: var(--frame);
-  --warning: #ffb27d;
+  --warning: color-mix(in srgb, var(--accent) 42%, white);
   --pill: 999px;
   --edge: clamp(16px, 2.15vw, 38px);
   --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
@@ -631,6 +634,15 @@ kbd {
   line-height: 20px;
   letter-spacing: -0.2px;
 }
+/* Keep the animated jet gauges visible when a control reports its new setting. */
+@container (min-width: 620px) {
+  .instruments.jet .status {
+    position: absolute;
+    bottom: 0;
+    left: var(--edge);
+    max-width: calc(50% - var(--edge) - 1.5 * var(--system-size) - 24px);
+  }
+}
 .status-avatar {
   display: grid;
   place-items: center;
@@ -736,6 +748,13 @@ kbd {
 .overlay {
   z-index: 3;
   padding: var(--safe-top) var(--safe-x) var(--safe-bottom);
+  backdrop-filter: var(--menu-blur);
+}
+.overlay .panel {
+  background: var(--menu-glass);
+}
+.panel :is(.setting, .option:not(.active)):not(:hover) {
+  background: var(--glass-tile);
 }
 .panel header,
 .setting,
@@ -767,7 +786,7 @@ kbd {
 .panel header {
   margin-bottom: 18px;
 }
-.panel h3 {
+:is(.panel, .menu-screen) h3 {
   font-size: 15px;
   margin: 0 0 14px;
   color: var(--accent);
@@ -789,13 +808,13 @@ kbd {
 .bindings kbd {
   margin-left: 4px;
 }
-.panel p {
+:is(.panel, .menu-screen) p {
   font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
   margin: 17px 0 0;
 }
-.panel a {
+:is(.panel, .menu-screen) a {
   color: white;
   user-select: auto;
 }
@@ -853,6 +872,7 @@ kbd {
   background: linear-gradient(transparent 55%, #10111366);
 }
 .panel.weather {
+  backdrop-filter: var(--menu-blur);
   width: 1040px;
   margin-bottom: min(3dvh, 28px);
 }

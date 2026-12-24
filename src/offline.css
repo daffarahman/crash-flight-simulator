@@ -12,6 +12,21 @@
 .menu-poster[data-model='757'] {
   background-image: url('/preview-ambaing757-landscape.jpg');
 }
+.menu-poster[data-model='10'] {
+  background-image: url('/preview-ambadough10-landscape.jpg');
+}
+.menu-poster[data-model='175'] {
+  background-image: url('/preview-ambarer175-landscape.jpg');
+}
+.menu-poster[data-model='320'] {
+  background-image: url('/preview-ambus320-landscape.jpg');
+}
+.menu-poster[data-model='777'] {
+  background-image: url('/preview-ambaing777-landscape.jpg');
+}
+.menu-poster[data-model='787'] {
+  background-image: url('/preview-ambaing787-landscape.jpg');
+}
 .menu-poster[data-model='747'] {
   background-image: url('/preview-ambaing747-landscape.jpg');
 }
@@ -24,6 +39,21 @@
   }
   .menu-poster[data-model='757'] {
     background-image: url('/preview-ambaing757-portrait.jpg');
+  }
+  .menu-poster[data-model='10'] {
+    background-image: url('/preview-ambadough10-portrait.jpg');
+  }
+  .menu-poster[data-model='175'] {
+    background-image: url('/preview-ambarer175-portrait.jpg');
+  }
+  .menu-poster[data-model='320'] {
+    background-image: url('/preview-ambus320-portrait.jpg');
+  }
+  .menu-poster[data-model='777'] {
+    background-image: url('/preview-ambaing777-portrait.jpg');
+  }
+  .menu-poster[data-model='787'] {
+    background-image: url('/preview-ambaing787-portrait.jpg');
   }
   .menu-poster[data-model='747'] {
     background-image: url('/preview-ambaing747-portrait.jpg');
@@ -112,9 +142,6 @@
 .pack progress {
   margin-top: 10px;
 }
-.panel.downloads {
-  width: 476px;
-}
 .offline-summary,
 .pack-row,
 .pack-buttons {
@@ -123,7 +150,7 @@
   gap: 14px;
 }
 .offline-summary {
-  background: var(--surface);
+  background: var(--glass-tile);
   padding: 16px;
   margin-bottom: 6px;
   border-radius: 8px;

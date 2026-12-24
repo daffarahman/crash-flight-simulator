@@ -1,21 +1,9 @@
-.panel.credits {
-  width: 1020px;
-  padding-block: 0;
-  scroll-padding-top: 72px;
-}
-.panel.credits header {
-  position: sticky;
-  top: 0;
-  background: var(--bar);
-  margin-bottom: 0;
-  padding-block: 14px;
-}
 .credit-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 36px;
 }
-.panel.credits h3,
+.menu-screen.credits h3,
 .credit-list footer a {
   display: flex;
   align-items: center;
@@ -51,7 +39,7 @@
   font-weight: 620;
   margin: 0;
 }
-.panel.credits p {
+.menu-screen.credits p {
   margin: 5px 0 0;
   line-height: 1.5;
   user-select: text;
@@ -85,11 +73,6 @@
   .credit-list {
     grid-template-columns: 1fr;
     row-gap: 12px;
-  }
-}
-@media (max-height: 500px) {
-  .panel.credits header {
-    padding-block: 4px;
   }
 }
 @media (max-width: 480px) {

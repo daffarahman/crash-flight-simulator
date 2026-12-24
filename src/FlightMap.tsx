@@ -46,9 +46,9 @@ function RegionalMap({ x, z, scale }: { x: (n: number) => number; z: (n: number)
         return (
           <g key={field.id} transform={`translate(${x(field.x)} ${z(field.z)})`}>
             <g transform={`rotate(${field.course})`}>
-              <path d={`M0 0 V${-length}`} stroke="#23190f" strokeWidth="8" />
-              <path d={`M0 0 V${-length}`} stroke="#ff993e" strokeWidth="5" />
-              <path d="M0 0 v50" stroke="#ffae64" strokeWidth="2" strokeDasharray="6 4" />
+              <path d={`M0 0 V${-length}`} stroke="var(--frame)" strokeWidth="8" />
+              <path d={`M0 0 V${-length}`} stroke="var(--accent)" strokeWidth="5" />
+              <path d="M0 0 v50" stroke="var(--accent-hover)" strokeWidth="2" strokeDasharray="6 4" />
             </g>
             <g transform={`translate(${side * 57} 0)`}>
               <rect x="-26" y="-12" width="52" height="24" rx="4" fill="var(--frame)" />

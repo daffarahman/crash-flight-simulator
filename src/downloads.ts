@@ -49,13 +49,7 @@ export const aircraftPacks = Object.fromEntries(
 ) as Record<Model, Pack>
 export const starter = aircraftPacks[starterModel]
 export const offlinePacks = [engadin, starter]
-export const packs = [
-  engadin,
-  france,
-  canaries,
-  starter,
-  ...models.filter((id) => id !== starterModel).map((id) => aircraftPacks[id]),
-]
+export const packs = [engadin, france, canaries, ...models.map((id) => aircraftPacks[id])]
 
 export const mapPack = (field: Field) => (field.island ? canaries : field === S ? engadin : france)
 

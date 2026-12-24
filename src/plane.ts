@@ -1,6 +1,8 @@
 import * as T from 'three'
+import geometry from './jetGeometry.json'
+import { jetMaterial, rotateSurface } from './jetMaterial'
 import { Flight } from './flight'
-import { aircraft, type Model } from './aircraft'
+import { aircraft, type FleetJet, type Model } from './aircraft'
 import { buildStructure, type Seam, type Section } from './structure'
 import { prepareSkin, tornSkin } from './tornSkin'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -13,6 +15,11 @@ import { narrowBodyDeformation, narrowBodyFinish } from './ambaing757Material'
 import { ambaingDeformation, ambaingFinish } from './ambaingMaterial'
 
 const jetShaders = {
+  '777': jetMaterial('777'),
+  '787': jetMaterial('787'),
+  '320': jetMaterial('320'),
+  '175': jetMaterial('175'),
+  '10': jetMaterial('10'),
   '330': { deformation: ambusDeformation, finish: ambusFinish },
   '380': { deformation: doubleDeckDeformation, finish: doubleDeckFinish },
   '747': { deformation: ambaingDeformation, finish: ambaingFinish },
@@ -99,6 +106,7 @@ const deformationFor = (count: number, model: Model, { hull, wingGeometry: { roo
     uniform vec4 dent[${count * 2}],pressure[${count * 2}];
     float failure(int id){return dent[id*2].w;}
     uniform float flap,ailerons,pitch,rudder,propAngle,throttle,bay;
+    ${rotateSurface}
     uniform vec2 flex,bogie,bodyBogie;
     uniform vec4 travel[${Math.ceil(count / 4)}];
     mat4 skinTransform(){
@@ -217,6 +225,7 @@ function finish(count: number, deformation: string, model: Model) {
     uniforms: {
       ...daylight,
       propAngle: { value: 0 },
+      fanAngles: { value: new T.Vector3() },
       previewTime: { value: -1 },
       throttle: { value: 0 },
       powered: { value: false },
@@ -438,15 +447,17 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     const id = ['N', 'L', 'R', 'BL', 'BR'][i]
     const pivot = new T.Group()
     const joint =
-      model === '380'
-        ? new T.Vector3(x, i === 0 ? -2.94 : i > 2 ? -1.85 : -2.14, z)
-        : model === '747'
-          ? new T.Vector3(x, i === 0 ? -2.74 : i > 2 ? -2.98 : -1.45, z)
-          : model === '757'
-            ? new T.Vector3(x, i ? -0.91 : -1.76, z)
-            : light
-              ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
-              : new T.Vector3(x, i ? -0.9 : -2.32, z)
+      model in geometry
+        ? new T.Vector3(x, geometry[model as FleetJet].joints[i ? 1 : 0], z)
+        : model === '380'
+          ? new T.Vector3(x, i === 0 ? -2.94 : i > 2 ? -1.85 : -2.14, z)
+          : model === '747'
+            ? new T.Vector3(x, i === 0 ? -2.74 : i > 2 ? -2.98 : -1.45, z)
+            : model === '757'
+              ? new T.Vector3(x, i ? -0.91 : -1.76, z)
+              : light
+                ? new T.Vector3(i ? x * 0.42 : 0, i ? -0.74 : -0.65, z)
+                : new T.Vector3(x, i ? -0.9 : -2.32, z)
     group.add(pivot)
     const strut = parts['gear' + id]
     pivot.add(strut)
@@ -500,6 +511,8 @@ export function makePlane(geos: PlaneData, model: Model = '330') {
     u.bay.value = f.wheels[0].busted ? 1 : smooth(0, 0.21, f.gear)
     u.previewTime.value = previewTime
     u.propAngle.value = !light && previewTime >= 0 ? previewTime * 19 : f.propAngle
+    if (previewTime >= 0) u.fanAngles.value.setScalar(u.propAngle.value)
+    else u.fanAngles.value.set(f.fanAngles[0], f.fanAngles[1] ?? 0, f.fanAngles[2] ?? 0)
     u.flap.value = light ? f.flaps / 49 : (f.flaps * Math.PI) / 180
     u.spoilers.value = f.spoilerTravel
     u.ailerons.value = f.fbw?.aileron ?? f.rollInput

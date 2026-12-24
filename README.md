@@ -1,6 +1,6 @@
 # Crash Flight Sim
 
-Fly an Ambus 330, Ambus 380, Ambaing 747, Ambaing 757 or Zezna 172 over the Canary Islands or the French and Swiss Alps. All five aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
+Fly nine jets and the Zezna 172 over the Canary Islands or the French and Swiss Alps. All ten aircraft use plain white paint, separate component materials and the same soft-body damage solver. The simulator uses React Three Fiber and Three.js.
 
 ![Normal flight, Free flight and Scenarios above the Ambaing 757 with the aircraft strip along the bottom](flight-preview.jpg)
 
@@ -10,17 +10,19 @@ From the project folder, run `npm ci` once and `npm run dev`. Open the local URL
 
 On localhost, `npm run dev` starts as **Local pilot** when `VITE_GAME_API_ORIGIN` is empty. You can fly every aircraft and route without Google or a backend. Open **Menu → Profile** and choose **Switch to guest** to test the guest limits. The tab remembers your choice across reloads. Choose **Menu → Profile → Switch to local pilot** to restore full access. Switching profiles resets flight setup and keeps downloaded files.
 
-Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free flight** start or fly the **Engadin valley** scenario. Sign in to use the Ambus 330, Ambus 380, Ambaing 747, Ambaing 757, French and Canary Islands airports, other scenarios and routes between airports.
+Guests fly the **Zezna 172 at Samedan (LSZS)**. Fly a circuit using either end of the runway, choose any local **Free flight** start or fly the **Engadin valley** scenario. Sign in to use all nine jets, French and Canary Islands airports, other scenarios and routes between airports. Use the arrows or swipe the aircraft row to browse the fleet from Z to A.
 
 Choose **Normal flight**, **Free flight** or **Scenarios** in the top row. Each choice slides the next step into the same row. Use **Back** or **Esc** to return one step. Available airports appear in color. Locked airports stay gray. The bottom row selects the aircraft for all three modes.
 
-Open **Menu** at the lower left for your account, settings, controls, downloads, installation and updates. Choose **Menu → Credits** to see the creators, sources and licenses for each aircraft and terrain. During a flight, pause and open **Settings → Credits**. **Sound** at the lower right toggles audio without opening the menu.
+Choose **Menu** at the lower left to replace the aircraft preview with a grid. Open **Profile** for your account and flight stats, **Controls** for the flight guide or **Credits** for aircraft and scenery sources. The grid also includes downloads, installation and updates. **Back** or **Esc** returns to the grid. **Close** returns to your flight setup. **Sound** at the lower right toggles audio.
+
+**Menu → Settings** adjusts engine volume, render quality, battery saver and fullscreen where supported. These also work in **Pause → Settings** during a flight, alongside weather, impact camera shake, instrument visibility and touch control mode.
 
 Open **Menu → Profile** to see your stats alongside your pilot details. **Total flight time** counts simulated time airborne in hours, minutes and seconds. Pauses, replays, taxiing and time after a crash are excluded. **Crashes** counts an airframe failure once per flight. **Planes crashed into** counts each aircraft struck directly once per flight, excluding gentle bumps and loose debris. **Favorite airplane** is the model with the most flight starts, including resets. Previews don't count. Ties follow the order of the aircraft strip.
 
 Choose **Time** beside **Start flight** in any mode. Drag the slider to preview the light, set the hour and minute directly, or pick **Sunrise**, **Noon**, **Sunset** or **Night**. Choose **Done** to return to the flight summary. The first flight defaults to 14:30. The selection carries over to later flights in the same session.
 
-Choose **Weather** next to **Time**, or open **Settings → Weather** from the main menu or while paused. Drag **Cloud density** from 0% for clear skies to 100% for overcast. Set the minimum and maximum altitudes between 0 and 12,000 m above sea level in 100 m steps. The panel also shows feet. Moving either limit past the other keeps the layer at least 100 m thick.
+Choose **Weather** next to **Time** during flight setup, or open **Settings → Weather** while paused. Drag **Cloud density** from 0% for clear skies to 100% for overcast. Set the minimum and maximum altitudes between 0 and 12,000 m above sea level in 100 m steps. The panel also shows feet. Moving either limit past the other keeps the layer at least 100 m thick.
 
 For mist on the runway at Samedan, try 95% density from 1,500 to 2,000 m. Changes appear immediately and stay on this device, including offline. **Restore defaults** brings back 50% density from 3,000 to 5,000 m.
 
@@ -74,7 +76,7 @@ Use **←** and **→** to jump one second, **,** and **.** to step one frame, o
 
 Choose **Menu → Install game** to open the browser's install prompt or see instructions for your device. You can choose a mode and aircraft while the scenery loads. The live 3D preview replaces the still image when the scene is ready.
 
-Open **Downloads** from the menu or **Manage downloads** in Settings. Save the Swiss Alps and Zezna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French and Canary Islands airports and all four jets still require an online sign-in.
+Open **Menu → Downloads**. Save the Swiss Alps and Zezna 172. Together these files take about 32.6 MB, plus the game itself. Wait for **Ready for offline flight** before disconnecting. Offline launches use guest access at Samedan. French and Canary Islands airports and all nine jets still require an online sign-in.
 
 | Pack | Saved files | Transfer with Brotli for binary data |
 | --- | ---: | ---: |
@@ -86,6 +88,11 @@ Open **Downloads** from the menu or **Manage downloads** in Settings. Save the S
 | Ambus 380 | 2.95 MB | 0.98 MB |
 | Ambaing 747 | 2.20 MB | 0.87 MB |
 | Ambaing 757 | 6.52 MB | 2.14 MB |
+| Ambus 320 | 3.60 MB | 1.12 MB |
+| Ambarer 175 | 3.17 MB | 1.17 MB |
+| Ambaing 777 | 2.42 MB | 0.83 MB |
+| Ambaing 787 | 6.12 MB | 1.94 MB |
+| Ambadough 10 | 1.75 MB | 0.50 MB |
 
 Progress measures file bytes after decompression. **Retry aircraft** and **Retry scenery** reuse verified files. Removing a pack clears only its saved files. A map or aircraft already loaded in memory remains usable until you close the game. Removing the remembered jet resets the next sign-in to the Zezna. Restore a removed starter aircraft in **Downloads**. Browsers can reclaim site storage, so check your downloads before going offline.
 
@@ -109,7 +116,7 @@ The local pilot is available only on the Vite development server at `localhost`,
 
 Choose a locked tile or **Menu → Profile · Sign in**, then **Sign in with Google**. When configured, the game checks `GET /v1/me` on menu entry, when focus or connectivity returns, in the account panel and before starting a restricted flight. If the check fails, guest flights remain available. Signing out ends the session across games on this browser. Guest play keeps the signed-in pilot's aircraft preference and downloads intact. The browser enforces these gameplay limits locally. The scenery and aircraft packs remain public.
 
-Signed-in stats sync across devices via `POST /v1/flight/stats`. Before releasing the game, run the updated game API’s `migrate` command to add the `flights_757` column and deploy that API. Each browser keeps separate counters for each player. If a save fails, the next checkpoint, sign-in or visit to **Profile** retries it. Guest and local pilot stats stay separate on this device. Clearing site data removes local stats and unsynced changes.
+Signed-in stats sync across devices via `POST /v1/flight/stats`. Before releasing the game, run the updated game API’s `migrate` command to add the aircraft counters, including `flights_320`, `flights_175`, `flights_777`, `flights_787` and `flights_10`, and deploy that API. Each browser keeps separate counters for each player. If a save fails, the next checkpoint, sign-in or visit to **Profile** retries it. Guest and local pilot stats stay separate on this device. Clearing site data removes local stats and unsynced changes.
 
 Run `npm run test:account` for the browser tests with simulated endpoints. They cover player stats, account changes, locked aircraft, per-aircraft saves, download retries and switching aircraft during a download. The button artwork comes from [Google's approved sign-in assets](https://developers.google.com/identity/branding-guidelines).
 
@@ -155,7 +162,7 @@ Open [About](https://fly.madebydap.com/about/) and [Privacy](https://fly.madebyd
 
 Press **I** to move into the left seat or return to Chase. Resetting a flight keeps you in the cockpit. An airframe failure in the cockpit switches to Chase.
 
-The **Ambus 330**, **Ambus 380**, **Ambaing 747** and **Ambaing 757** share a fixed forward view through the captain’s windshield. The Ambaing 747 pilot sits above the main deck. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the throttle on the right and the bottom bar for flaps, gear, speed brakes and reverse thrust. Press **H** to hide or restore the instruments.
+All nine jets share a fixed forward view through the captain’s windshield. The display tracks power for each engine, individual gear locks, flap angle and speed brake travel. The Ambaing 747 pilot sits above the main deck. With Tilt enabled, the view rolls with your device and the green heads-up display stays on the glass. Dragging, pinching or scrolling leaves the framing unchanged. Use the throttle on the right and the bottom bar for flaps, gear, speed brakes and reverse thrust. Press **H** to hide or restore the instruments.
 
 ![Ambus 330 cockpit over the Alps](docs/cockpit-330.jpg)
 
@@ -213,6 +220,22 @@ The simulator uses an estimated mass of 94.5 tonnes, a wing area of 185 m² and 
 
 ![Ambaing 757 with flaps and gear down, white engine casings and dark fans](docs/ambaing-757.png)
 
+### Ambus 320, Ambarer 175, Ambaing 777, Ambaing 787 and Ambadough 10
+
+Use these starting settings in the simulator. The aircraft weights, thrust, handling and rotation speeds are game estimates.
+
+| Aircraft | Controls | Takeoff flaps | Raise the nose at |
+| --- | --- | ---: | ---: |
+| Ambus 320 | Fly-by-wire | 15° | 138 kt |
+| Ambarer 175 | Manual trim | 15° | 136 kt |
+| Ambaing 777 | Fly-by-wire | 10° | 148 kt |
+| Ambaing 787 | Fly-by-wire | 10° | 144 kt |
+| Ambadough 10 | Manual trim | 15° | 143 kt |
+
+Switch to the wing camera and press **F** to watch the flaps travel back and rotate as the slats extend. Press **X** to raise the spoilers. The ailerons, elevators and rudder pivot on separate hinges. Each engine has its own rotating fan and can break away on impact. On the Ambadough 10, the middle gauge shows power from the tail engine, which also supports the fin.
+
+![Ambadough 10 with gear and flaps extended above the French Alps](docs/ambadough-10.jpg)
+
 ## Normal flight
 
 Choose a departure airport and takeoff runway. Signed-in pilots then choose a destination. Guests return to Samedan automatically. Choose the landing runway to see both ends of the route in the top row.
@@ -262,13 +285,13 @@ Open **Free flight** and choose an airport. Select **Runway**, **Taxiway**, **Pa
 | El Hierro (GCHI) | 16, 34 | A, B | 01, 02 |
 | El Berriel (GCLB) | 07, 25 | A, B | 01, 02 |
 
-The orange marker shows your start and heading. The chart rotates to fit the runway. The north arrow shows its orientation. Taxiway and stand names describe the simplified simulator scenery.
+The blue marker shows your start and heading. The chart rotates to fit the runway. The north arrow shows its orientation. Taxiway and stand names describe the simplified simulator scenery.
 
 At Samedan the 1,840 m runway slopes gently down toward the northeast. Runway 21 has a displaced landing threshold. From either stand, turn right along the apron and take the west connector to the runway. The markings in this region come from the aerial photos.
 
 Runway starts have takeoff flaps set. Taxiway and parking starts have flaps retracted. Add a little power with **W** to release the parking brake, steer with **Q / E**, reduce power with **S** and brake with **B**. Follow the yellow lines and the north-up moving map. Set flaps with **F** before takeoff.
 
-For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Zezna on 04. The uphill 22 start and all four jets at Courchevel are available for experiments.
+For an easier departure, try either end of Chambéry’s 2,020 m runway. Courchevel has just 537 m of runway and a steep slope. Try the Zezna on 04. The uphill 22 start and all nine jets at Courchevel are available for experiments.
 
 ## Scenarios
 
@@ -281,9 +304,9 @@ Open **Scenarios** to see the airborne starts. Swipe or use the arrows to browse
 | Engadin valley | Above the Inn valley, heading southwest toward Samedan |
 | Canary Islands | Over the Atlantic off Las Palmas at 1,150 m, heading south |
 
-Press **R** to restart the same flight with the same aircraft. The Zezna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on all four jets.
+Press **R** to restart the same flight with the same aircraft. The Zezna has fixed gear, a single propeller and up to 30° of flaps. Gear retraction, reverse thrust and speed brakes are available on all nine jets.
 
-**Try a takeoff** in any aircraft from **Free flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At around 55 kt in the Zezna, 140 kt in the Ambus 330 or Ambaing 757, or 150 kt in the Ambus 380 or Ambaing 747, gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In any jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
+**Try a takeoff** in any aircraft from **Free flight → Chambéry → Runway → Runway 36 → Start flight**. Hold W until full power. This releases the parking brake. At the rotation speed shown for your aircraft (55 kt for the Zezna or 136–150 kt for the jets), gently hold the down arrow to raise the nose, easing off as the aircraft climbs. In any jet, press G after liftoff. Retract the flaps in steps with V as speed builds.
 
 **Try a landing in the Ambus 330** with **Chambéry → Final approach → Runway 18 → Clear runway**. Let the airplane follow its initial trim down toward the runway. The right-hand readout shows approximate wheel clearance. At about 25–30 ft, bring the throttle to idle with S and briefly pull back with the down arrow. After main-wheel contact, deploy the speed brakes with X and hold B. The touchdown report shows main-gear contact speed in ft/min.
 
@@ -297,7 +320,7 @@ These are instructions for this simulation only. It uses estimated aerodynamic c
 
 On a phone or tablet, hold your device in landscape. If the game shows a rotation prompt, turn your device sideways or tap **Enter fullscreen** when available. Switching to portrait pauses an active flight. Turn back to landscape and tap **Resume flight** to continue.
 
-On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. You can also choose a mode in **Settings** before takeoff to skip the prompt, or change it from the pause menu. Devices without motion support use the joystick automatically.
+On touch devices with motion support, your first flight waits for you to choose **Tilt** or **Joystick** once the aircraft is in place. Your choice lasts until you reload the game. Change it in **Pause → Settings**. Devices without motion support use the joystick automatically.
 
 On touch devices, the joystick and throttle fade out after three seconds without input. The bottom buttons also fade except in the jet cockpit. Tap the view to bring back the controls. They stay visible while you hold a control.
 
@@ -359,7 +382,7 @@ The HUD identifies a damaged wing or tail. A bent panel can lose lift, add drag 
 
 - `src/flight.ts` advances translation and quaternion attitude at 120 Hz. Local airflow, angle of attack, sideslip, density, flap geometry, thrust, stall and drag affect the forces and moments. The gear assemblies use individual suspension, rolling inertia, friction-limited slip, brakes and overload limits. The main tyres on each truck share one contact patch.
 - `src/aerodynamics.ts` estimates lift and roll from six panels on each side. It uses the attached mass, lateral center of gravity, panel positions, angles and available control travel. The wing damage model reflects the relationship between asymmetric lift and roll control described in [NASA Langley's study of damaged transport aircraft](https://ntrs.nasa.gov/citations/20120014568). The coefficients, elastic travel and overload thresholds are simulation estimates for each aircraft.
-- `src/structure.ts` divides the Ambus 380 and Ambaing 747 into 28 main sections each, the Ambus 330 and Ambaing 757 into 26 each and the Zezna into 22. Four attachments at each joint yield independently. Compression, shear and stretching change the rest shape permanently. The side in compression can buckle and hold while the opposite side opens. The section boundaries in each aircraft's `src/*-cuts.json` file determine where the main beams can separate.
+- `src/structure.ts` divides the four-engine jets into 28 main sections each, the Ambadough 10 into 27, the twin-engine jets into 26 each and the Zezna into 22. Four attachments at each joint yield independently. Compression, shear and stretching change the rest shape permanently. The side in compression can buckle and hold while the opposite side opens. The section boundaries in `src/*-cuts.json` and `src/jetGeometry.json` determine where the main beams can separate.
 - `src/shell.ts` wraps each fuselage section in rows of 12 panels. Impact work from the contact impulse and sliding friction permanently displaces local panels. As they collapse, their collision probes move with them. Torn panels stop supporting the shell. A strip that tears off inherits mass, velocity and rotation and can strike terrain, buildings or another aircraft. Missing material weakens the corresponding longitudinal load paths, so a later impact can finish a fracture. Surface contacts on land retain support from the inner structure. Buoyancy still uses the original volume probes.
 - `src/crash.ts` takes over on airframe contact, gear collapse or sustained overload. Each section inherits the aircraft's velocity and rotation. At 240 Hz the solver transfers impulses between connected sections and resolves contacts with terrain, obstacles and separated pieces. A detached wing can hit the ground again, bend and lose an engine. A wing that remains partly attached can still produce lift. Damage follows the initial conditions and controls at each simulation tick.
 - `src/airport.ts` parks Zeznas at Courchevel and Zeznas and Ambus 330s at Chambéry. Each stays idle until an aircraft or a loose part hits it. The solver transfers equal and opposite impulses through the sections in contact. Both aircraft can move, dent and break apart. Resetting the flight restores all parked aircraft.
@@ -390,14 +413,14 @@ The earlier ground-impact examples below were captured in the running simulator 
 
 ## Tests and assets
 
-- `scripts/ambus-test.ts` checks manual trim and steep banks on the Ambaing 747 and Ambaing 757, plus bank hold, flight protections and flare mode on the 330 and 380. All four jets go through flap detents, takeoff and a full-stop landing. The tests also check speed brake deployment, retraction, mid-stroke reversal and replay.
-- `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all five aircraft.
+- `scripts/ambus-test.ts` checks manual trim and steep banks on manually trimmed jets, plus bank hold, flight protections and flare mode on fly-by-wire jets. All nine jets go through flap detents, takeoff and a full-stop landing. The tests also check speed brake deployment, retraction, mid-stroke reversal and replay.
+- `scripts/flight-damage.ts` runs with `npm test` and checks rolling pull-ups, overload, mirrored wing cuts, a bent but attached wing, lost control surfaces and reset on all ten aircraft.
 - `scripts/shell-test.ts` sends a detached nacelle across the Ambus 330 at different speeds, heights and stations. It checks near misses, permanent dents, local roof and belly tears, damage across a joint, mass conservation, repeatable debris trajectories, mesh separation and reset.
-- `npm test` checks all 676 Normal flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all 26 Free flight approach directions, ground starts and resets for all five aircraft at all 74 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
+- `npm test` checks all 676 Normal flight routes for gate order, terrain clearance, map transfers, distance and landing direction. It also covers all 26 Free flight approach directions, ground starts and resets for all ten aircraft at all 74 positions, takeoffs, flight, gear, normal landings, hard touchdowns, water landings, flotation, sliding, mirrored obstacle strikes, nose-first breakup and terrain response. It repeats land and water crashes and compares every section's position, rotation, velocity and attachment wear.
 - `npm run build` type-checks and builds the static app in `dist`. Serve that directory at the web root or run `npm run preview`.
 - `npm run test:pwa` runs against the latest production build with a temporary Chrome profile and preview server. It exercises installation criteria, retry, compressed transfer, offline launch and flight, preferences, independent map and aircraft removal, graphics recovery and updates.
 - `npm run test:browser` starts a local server and drives Chrome with Playwright using a simulated signed-in profile. It delays the jet download and checks that runway obstacles reuse the saved aircraft. It also checks keyboard and touch input, simultaneous gestures, interrupted touches, simulated motion, permission denial, switching between Joystick and Tilt, sensor loss and rotation between portrait and landscape. The local run also compares runway and ocean pixels from 4,200 m above the Atlantic to catch water drawing over Gran Canaria Airport. Set `TEST_URL` to check another server built with an account API origin.
-- Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from the five GLB files in `models/`. It leaves the source files intact. The display names in `src/aircraftNames.json` determine the filenames. For example, `models/ambaing757.glb` and `src/ambaing757-cuts.json` produce `public/ambaing757.bin` and `public/ambaing757.json`. The numeric IDs in preferences and flight counters stay the same. Run `python scripts/ambus380.py`, `python scripts/ambaing.py` or `python scripts/ambaing757.py` to rebuild those jets individually. Run `node scripts/preview-fleet.mjs` to render the aircraft thumbnails. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
+- Runtime assets are included in `public`. No API key or terrain streaming is needed. The optional preprocessing scripts use Python 3.13 with NumPy, SciPy, Pillow and Requests. Run `python scripts/plane.py` to regenerate the aircraft from the ten prepared GLB files in `models/`. It leaves the source files intact. The display names in `src/aircraftNames.json` determine the filenames. For example, `models/ambaing757.glb` and `src/ambaing757-cuts.json` produce `public/ambaing757.bin` and `public/ambaing757.json`. The numeric IDs in preferences and flight counters stay the same. Run `python scripts/ambus380.py`, `python scripts/ambaing.py` or `python scripts/ambaing757.py` to rebuild those jets individually. Run `python scripts/fleet.py` to prepare and bake the 320, 175, 777, 787 and 10, or pass individual IDs. It backs up each fresh source in `.cache/`, applies white paint to the editor GLB and preserves the original material IDs in the mesh metadata. The runtime packs contain the separate control surfaces. `src/jetMaterial.ts` adds the finishes and animates the hinges defined in `src/jetGeometry.json`. Run `node scripts/preview-fleet.mjs` to render the aircraft thumbnails. Run `python scripts/terrain.py` only to refresh the terrain tiles. It uses the network and caches tiles locally.
 
 To regenerate the Canary Islands pack, install pyproj alongside the preprocessing dependencies and run `python scripts/canaries.py`. Source tiles are cached under `.cache/canarias`. The script writes the scenery and `src/canary-grid.json`. Then run `node scripts/preview-canaries.mjs` to capture the nine airports and Las Palmas coast with the in-game terrain and ocean renderer. The IGN service updates its imagery periodically.
 

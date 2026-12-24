@@ -25,7 +25,7 @@
   appearance: none;
   border: none;
   border-radius: 3px;
-  background: linear-gradient(var(--accent, #ff893e) 0 0) center / 38% 100% no-repeat #515255;
+  background: linear-gradient(var(--accent, #3A84EA) 0 0) center / 38% 100% no-repeat #515255;
 }
 .loading-screen progress::-webkit-progress-bar,
 .loading-pack progress:indeterminate::-webkit-progress-bar {

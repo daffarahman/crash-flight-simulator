@@ -79,10 +79,10 @@ def span_cut(chunk, side, station):
     return pair if side > 0 else pair[::-1]
 
 
-def partition(groups, model):
+def partition(groups, model, cuts=None):
     """Split the continuous skin at load-bearing frames, preserving the exact
     position, material and normal on both sides of every shared edge."""
-    cuts = json.loads(Path(f"src/{filename(model)}-cuts.json").read_text())
+    cuts = cuts or json.loads(Path(f"src/{filename(model)}-cuts.json").read_text())
 
     def take(name):
         v, f = groups.pop(name)
@@ -214,8 +214,8 @@ def bake_zezna():
     write_model(groups, "172")
 
 
-def write_model(groups, model, compact=False):
-    groups = partition(groups, model)
+def write_model(groups, model, compact=False, cuts=None):
+    groups = partition(groups, model, cuts)
     data = bytearray()
     meta = {}
     for name, (v, f) in groups.items():
@@ -234,6 +234,7 @@ def write_model(groups, model, compact=False):
 
 
 if __name__ == "__main__":
+    from fleet import MODELS, bake
     from ambus import ambus_parts
     from ambus380 import bake_380
     from ambaing import bake_747
@@ -246,3 +247,5 @@ if __name__ == "__main__":
     bake_380()
     bake_747()
     bake_757()
+    for model in MODELS:
+        bake(model)
